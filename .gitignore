@@ -1,0 +1,57 @@
+# Build outputs
+bin/
+obj/
+publish/
+dist/
+out/
+artifacts/
+TestResults/
+coverage/
+
+# Angular / Node
+node_modules/
+.angular/
+client/.angular/
+npm-debug.log*
+yarn-error.log*
+
+# Angular build copied into the API
+src/EduCore.Api/wwwroot/
+
+# Secrets and environment configuration
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+appsettings.Local.json
+secrets.json
+*.pfx
+*.p12
+*.key
+*.pem
+*.crt
+*.cer
+*.publishsettings
+*.pubxml.user
+
+# Local databases
+*.db
+*.db-shm
+*.db-wal
+*.mdf
+*.ldf
+*.bak
+
+# IDE and OS
+.vs/
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.user
+*.suo
+*.swp
+.DS_Store
+Thumbs.db
+
+# Tooling
+graphify-out/
