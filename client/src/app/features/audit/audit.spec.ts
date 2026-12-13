@@ -157,6 +157,19 @@ describe('audit descriptions', () => {
         entry({ action: 'platform.domain_added', entityRef: 'alnoor.net', details: null }),
       ),
     ).toBe('alnoor.net');
+    expect(
+      describeAudit(
+        entry({ action: 'settings.branding_set', details: JSON.stringify({ primaryColor: null }) }),
+      ),
+    ).toBe('اللون الافتراضي');
+    expect(
+      describeAudit(
+        entry({
+          action: 'settings.branding_set',
+          details: JSON.stringify({ primaryColor: '#0e7c66' }),
+        }),
+      ),
+    ).toBe('#0e7c66');
     expect(describeAudit(entry({ action: 'settings.password_changed', details: null }))).toBe('');
     expect(describeAudit(entry({ action: 'payments.created', details: 'not json' }))).toBe(
       'إيصال رقم 12 بمبلغ ',

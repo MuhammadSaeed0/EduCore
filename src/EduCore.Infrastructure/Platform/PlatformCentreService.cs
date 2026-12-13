@@ -409,6 +409,37 @@ public sealed partial class PlatformCentreService(
         }
     }
 
+    /// <summary>
+    /// Runs centre-scoped work (tenant-filtered services such as branding) for one centre, in a
+    /// fresh scope bound to it, as if the request had come to the centre's own domain. NotFound
+    /// for an unknown centre.
+    /// </summary>
+    public async Task<Result<T>> InCentreAsync<T>(int id, Func<IServiceProvider, Task<Result<T>>> work, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        var centre = await db.Centres.AsNoTracking()
+            .Where(c => c.Id == id)
+            .Select(c => new
+            {
+                c.Id,
+                c.Slug,
+                c.Name,
+                c.Currency,
+                c.Status,
+                Host = c.Domains.Where(d => d.IsPrimary).Select(d => d.HostName).FirstOrDefault(),
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (centre is null)
+        {
+            return Result<T>.NotFound();
+        }
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ITenantContextSetter>().SetTenant(
+            new TenantInfo(centre.Id, centre.Slug, centre.Name, centre.Currency, centre.Status, centre.Host ?? centre.Slug, centre.Host));
+        return await work(scope.ServiceProvider);
+    }
+
     /// <summary>Adds the default grades and subjects, through a context bound to the new centre.</summary>
     private async Task ProvisionAsync(Centre centre, string host, CancellationToken cancellationToken)
     {

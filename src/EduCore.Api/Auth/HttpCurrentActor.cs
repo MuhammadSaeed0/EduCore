@@ -3,12 +3,17 @@ using System.Security.Claims;
 using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Identity;
+using EduCore.Infrastructure.Tenancy;
 
 namespace EduCore.Api.Auth;
 
 /// <summary>The signed-in user of the current request, from the authentication cookie.</summary>
 internal sealed class HttpCurrentActor(IHttpContextAccessor accessor) : ICurrentActor
 {
+    /// <summary>Read from the request's own scope, not from a scope bound to a centre.</summary>
+    public bool OnPlatformSite =>
+        accessor.HttpContext?.RequestServices.GetService<ITenantContext>()?.IsPlatform == true;
+
     public Actor? Actor
     {
         get

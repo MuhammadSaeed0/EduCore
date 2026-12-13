@@ -193,6 +193,32 @@ never IP addresses). The table is not tenant-filtered: reads always name the cen
 forever. The client shows the trail at `/audit` (manager menu item "سجل العمليات") and on each
 centre's page on the platform site.
 
+## Centre branding
+
+Each centre has its own look (`CentreBrandings`, one row per centre, tenant-filtered; pictures in
+`CentreImages`). `GET /api/centre` returns the effective look under `branding`, for every visitor
+of the centre's domains, including the sign-in page.
+
+| Choice | Rule |
+| --- | --- |
+| Primary colour | `#rrggbb`, at least 3:1 contrast on the white page (`low_contrast`); empty for the default. The server derives the text colour on it and a lighter variant for dark screens (4.5:1 on the dark surface). |
+| Logo | PNG, JPEG or WebP up to 200 KB, recognised by its first bytes (SVG and anything else: `invalid_image`) |
+| Density | comfortable (`1`) or compact (`2`) |
+| Layout | sidebar (`1`); top navigation (`2`) needs `advanced_branding` |
+| Sign-in page | plain (`1`), colour band (`2`); a picture (`3`, up to 1 MB) needs `advanced_branding` and an uploaded picture (`missing_image`) |
+| Receipt footer | up to 150 characters |
+
+`advanced_branding` is a full-plan feature, off until the centre switches it on. While it is off
+the advanced choices are kept but not applied, and the sign-in picture is not served.
+
+Endpoints: managers use `GET/PUT /api/branding`, `PUT/DELETE /api/branding/logo` and
+`/api/branding/login-image` (multipart field `file`). Platform admins have the same under
+`/api/platform/centres/{id}/branding`, run through a scope bound to that centre
+(`PlatformCentreService.InCentreAsync`), so the same service, rules and audit apply. Pictures
+are served from `GET /api/centre/logo?v=N` and `/api/centre/login-image?v=N` with their checked
+type, `nosniff` and a sandboxing CSP; the version in the URL changes with every upload, so the
+versioned URL is cached for a year. Every change is recorded in the audit trail (`settings`).
+
 ## Tests
 
 ```bash

@@ -13,6 +13,9 @@ namespace EduCore.Infrastructure.Auditing;
 public interface ICurrentActor
 {
     Actor? Actor { get; }
+
+    /// <summary>Whether the request came to the platform site (even when the work runs in a scope bound to a centre).</summary>
+    bool OnPlatformSite { get; }
 }
 
 /// <summary>Action names: "{area}.{what}". The area is what the trail can be filtered by.</summary>
@@ -29,6 +32,11 @@ public static class AuditActions
     public const string EnrollmentEnded = "students.enrollment_ended";
     public const string FeatureSet = "settings.feature_set";
     public const string PasswordChanged = "settings.password_changed";
+    public const string BrandingSet = "settings.branding_set";
+    public const string LogoSet = "settings.logo_set";
+    public const string LogoRemoved = "settings.logo_removed";
+    public const string LoginImageSet = "settings.login_image_set";
+    public const string LoginImageRemoved = "settings.login_image_removed";
     public const string CentreCreated = "platform.centre_created";
     public const string CentreUpdated = "platform.centre_updated";
     public const string CentreStatusSet = "platform.status_set";
@@ -118,7 +126,7 @@ public sealed class AuditLog(EduCoreDbContext db, ITenantContext tenant, ICurren
             Centre = centre,
             ActorUserId = actor?.UserId,
             ActorName = Truncate(actor?.Name ?? "system", AuditEntry.ActorNameMaxLength),
-            ByPlatform = tenant.IsPlatform,
+            ByPlatform = tenant.IsPlatform || currentActor.OnPlatformSite,
             Action = action,
             EntityType = entityType,
             EntityRef = entityRef is null ? null : Truncate(Convert.ToString(entityRef, System.Globalization.CultureInfo.InvariantCulture) ?? "", AuditEntry.EntityRefMaxLength),

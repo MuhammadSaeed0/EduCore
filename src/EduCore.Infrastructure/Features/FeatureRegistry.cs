@@ -29,6 +29,9 @@ public static class FeatureKeys
     public const string Expenses = "expenses";
     public const string TeacherPayroll = "teacher_payroll";
 
+    /// <summary>Top navigation layout and a sign-in picture, on top of the colour, logo and footer every centre has.</summary>
+    public const string AdvancedBranding = "advanced_branding";
+
     public static readonly IReadOnlyList<FeatureDefinition> All =
     [
         new(Attendance, FeatureTier.Basic, OnByDefault: true, IsAvailable: true),
@@ -37,6 +40,7 @@ public static class FeatureKeys
         new(Exams, FeatureTier.Full, OnByDefault: false, IsAvailable: false),
         new(Expenses, FeatureTier.Full, OnByDefault: false, IsAvailable: false),
         new(TeacherPayroll, FeatureTier.Full, OnByDefault: false, IsAvailable: false),
+        new(AdvancedBranding, FeatureTier.Full, OnByDefault: false, IsAvailable: true),
     ];
 
     public static FeatureDefinition? Find(string? key) =>

@@ -192,6 +192,8 @@ public sealed class FixedTenant(Centre centre) : ITenantContext
 public sealed class NoActor : EduCore.Infrastructure.Auditing.ICurrentActor
 {
     public EduCore.Infrastructure.Common.Actor? Actor => null;
+
+    public bool OnPlatformSite => false;
 }
 
 /// <summary>

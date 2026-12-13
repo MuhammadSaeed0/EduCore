@@ -104,4 +104,9 @@ public static class ErrorCodes
     public const string IsPrimary = "is_primary";
     public const string InvalidEmail = "invalid_email";
     public const string WeakPassword = "weak_password";
+    public const string InvalidColor = "invalid_color";
+    public const string LowContrast = "low_contrast";
+    public const string MissingImage = "missing_image";
+    public const string InvalidImage = "invalid_image";
+    public const string TooLarge = "too_large";
 }

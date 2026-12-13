@@ -22,6 +22,11 @@ const actionNames: Record<string, string> = {
   'students.enrollment_ended': 'إنهاء اشتراك طالب في مجموعة',
   'settings.feature_set': 'تغيير ميزة',
   'settings.password_changed': 'تغيير كلمة المرور',
+  'settings.branding_set': 'تعديل شكل السنتر',
+  'settings.logo_set': 'رفع الشعار',
+  'settings.logo_removed': 'حذف الشعار',
+  'settings.login_image_set': 'رفع صورة صفحة الدخول',
+  'settings.login_image_removed': 'حذف صورة صفحة الدخول',
   'platform.centre_created': 'إنشاء السنتر',
   'platform.centre_updated': 'تعديل بيانات السنتر',
   'platform.status_set': 'تغيير حالة السنتر',
@@ -81,6 +86,8 @@ export function describeAudit(item: AuditItem): string {
       return `${text(d['studentName'])}، آخر يوم ${formatDate(text(d['leftOn']))}`;
     case 'settings.feature_set':
       return `${featureNames[ref] ?? ref}: ${d['enabled'] ? 'تشغيل' : 'إيقاف'}`;
+    case 'settings.branding_set':
+      return text(d['primaryColor']) || 'اللون الافتراضي';
     case 'platform.centre_created':
       return `${text(d['name'])}، ${text(d['hostName'])}`;
     case 'platform.centre_updated':

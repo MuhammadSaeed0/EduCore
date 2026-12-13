@@ -1,5 +1,6 @@
 using System.Reflection;
 using EduCore.Domain.Auditing;
+using EduCore.Domain.Branding;
 using EduCore.Domain.Academics;
 using EduCore.Domain.Attendance;
 using EduCore.Domain.Billing;
@@ -72,6 +73,10 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
     public DbSet<CentreFeature> CentreFeatures => Set<CentreFeature>();
 
     public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+
+    public DbSet<CentreBranding> CentreBrandings => Set<CentreBranding>();
+
+    public DbSet<CentreImage> CentreImages => Set<CentreImage>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

@@ -236,6 +236,7 @@ public sealed class FeatureTests(ApiFixture fixture)
     [
         typeof(AuditController),
         typeof(AuthController),
+        typeof(BrandingController),
         typeof(CentreController),
         typeof(FeaturesController),
         typeof(GradesController),

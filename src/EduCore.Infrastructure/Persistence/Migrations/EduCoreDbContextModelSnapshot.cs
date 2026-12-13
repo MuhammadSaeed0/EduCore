@@ -537,6 +537,100 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EduCore.Domain.Branding.CentreBranding", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<byte>("Density")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte>("Layout")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("LoginImageVersion")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("LoginStyle")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("LogoVersion")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PrimaryColor")
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .IsFixedLength();
+
+                    b.Property<string>("ReceiptFooter")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_CentreBrandings_CentreId_Id");
+
+                    b.HasIndex("CentreId")
+                        .IsUnique();
+
+                    b.ToTable("CentreBrandings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CentreBrandings_PrimaryColor", "[PrimaryColor] IS NULL OR [PrimaryColor] LIKE '#[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'");
+                        });
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Branding.CentreImage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_CentreImages_CentreId_Id");
+
+                    b.HasIndex("CentreId", "Kind")
+                        .IsUnique();
+
+                    b.ToTable("CentreImages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CentreImages_Size", "DATALENGTH([Data]) <= 1048576");
+                        });
+                });
+
             modelBuilder.Entity("EduCore.Domain.Centres.Centre", b =>
                 {
                     b.Property<int>("Id")
@@ -768,6 +862,11 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         {
                             PlanId = 2,
                             FeatureKey = "teacher_payroll"
+                        },
+                        new
+                        {
+                            PlanId = 2,
+                            FeatureKey = "advanced_branding"
                         });
                 });
 
@@ -1378,6 +1477,24 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.Navigation("Charge");
 
                     b.Navigation("Payment");
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Branding.CentreBranding", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Branding.CentreImage", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("EduCore.Domain.Centres.Centre", b =>

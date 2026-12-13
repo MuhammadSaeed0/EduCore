@@ -1,4 +1,7 @@
+using EduCore.Api.Branding;
 using EduCore.Api.Platform;
+using EduCore.Domain.Branding;
+using EduCore.Infrastructure.Branding;
 using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Identity;
@@ -37,6 +40,59 @@ public sealed class PlatformController(PlatformCentreService centres, AuditLog a
         area is not null && !AuditActions.Areas.Contains(area) ? Invalid("area", ErrorCodes.OutOfRange)
         : await centres.ExistsAsync(id, cancellationToken) ? await audit.ListForAsync(id, area, page, cancellationToken)
         : NotFound();
+
+    // ---- Branding: the same service the centre's managers use, run for the given centre ----
+
+    [HttpGet("centres/{id:int}/branding")]
+    public async Task<ActionResult<BrandingSettings>> Branding(int id, CancellationToken cancellationToken) =>
+        FromResult(await centres.InCentreAsync(id, async services =>
+            Result<BrandingSettings>.Ok(await services.GetRequiredService<BrandingService>().GetSettingsAsync(cancellationToken)), cancellationToken));
+
+    [HttpPut("centres/{id:int}/branding")]
+    public async Task<ActionResult<BrandingSettings>> UpdateBranding(int id, BrandingInput request, CancellationToken cancellationToken) =>
+        FromResult(await centres.InCentreAsync(id, services =>
+            services.GetRequiredService<BrandingService>().UpdateAsync(request, cancellationToken), cancellationToken));
+
+    [HttpPut("centres/{id:int}/branding/{image}")]
+    [RequestSizeLimit(BrandingHttp.RequestLimit)]
+    public async Task<ActionResult<BrandingSettings>> SetImage(int id, string image, IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (ImageKind(image) is not { } kind)
+        {
+            return NotFound();
+        }
+
+        var data = await BrandingHttp.ReadAsync(file, kind, cancellationToken);
+        return FromResult(await centres.InCentreAsync(id, services =>
+            services.GetRequiredService<BrandingService>().SetImageAsync(kind, data, cancellationToken), cancellationToken));
+    }
+
+    [HttpDelete("centres/{id:int}/branding/{image}")]
+    public async Task<ActionResult<BrandingSettings>> RemoveImage(int id, string image, CancellationToken cancellationToken) =>
+        ImageKind(image) is { } kind
+            ? FromResult(await centres.InCentreAsync(id, services =>
+                services.GetRequiredService<BrandingService>().RemoveImageAsync(kind, cancellationToken), cancellationToken))
+            : NotFound();
+
+    [HttpGet("centres/{id:int}/branding/{image}")]
+    public async Task<ActionResult> Image(int id, string image, int? v, CancellationToken cancellationToken)
+    {
+        if (ImageKind(image) is not { } kind)
+        {
+            return NotFound();
+        }
+
+        var stored = await centres.InCentreAsync(id, async services =>
+            Result<StoredImage?>.Ok(await services.GetRequiredService<BrandingService>().GetImageAsync(kind, cancellationToken)), cancellationToken);
+        return BrandingHttp.Serve(Response, stored.Value, v);
+    }
+
+    private static CentreImageKind? ImageKind(string image) => image switch
+    {
+        "logo" => CentreImageKind.Logo,
+        "login-image" => CentreImageKind.LoginImage,
+        _ => null,
+    };
 
     [HttpPut("centres/{id:int}")]
     public async Task<ActionResult<CentreDetail>> Update(int id, CentreInput request, CancellationToken cancellationToken) =>

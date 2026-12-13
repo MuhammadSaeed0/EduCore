@@ -11,6 +11,7 @@ export const Feature = {
   exams: 'exams',
   expenses: 'expenses',
   teacherPayroll: 'teacher_payroll',
+  advancedBranding: 'advanced_branding',
 } as const;
 
 export const featureNames: Record<string, string> = {
@@ -20,6 +21,7 @@ export const featureNames: Record<string, string> = {
   exams: 'الامتحانات والنتائج',
   expenses: 'المصروفات',
   teacher_payroll: 'مرتبات المدرسين',
+  advanced_branding: 'تخصيص الشكل المتقدم',
 };
 
 /**
