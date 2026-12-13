@@ -1,4 +1,5 @@
 using EduCore.Domain.Plans;
+using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Persistence;
 using EduCore.Infrastructure.Tenancy;
@@ -24,7 +25,7 @@ public sealed record FeatureToggle(bool Enabled);
 /// Computed per request from the database, never cached across requests, so a change applies
 /// on the next request on every domain of the centre.
 /// </summary>
-public sealed class FeatureService(EduCoreDbContext db, ITenantContext tenant)
+public sealed class FeatureService(EduCoreDbContext db, ITenantContext tenant, AuditLog audit)
 {
     private CentreFeatures? _current;
 
@@ -87,6 +88,7 @@ public sealed class FeatureService(EduCoreDbContext db, ITenantContext tenant)
             row.IsEnabled = input.Enabled;
             row.UpdatedByUserId = actor.UserId;
             row.UpdatedAtUtc = DateTime.UtcNow;
+            audit.Record(AuditActions.FeatureSet, "feature", key, new { input.Enabled });
             try
             {
                 await db.SaveChangesAsync(cancellationToken);

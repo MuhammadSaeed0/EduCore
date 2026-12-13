@@ -138,6 +138,11 @@ export const routes: Routes = [
           import('./features/reports/monthly-report.page').then((m) => m.MonthlyReportPage),
       },
       {
+        path: 'audit',
+        canActivate: [managerGuard],
+        loadComponent: () => import('./features/audit/audit.page').then((m) => m.AuditPage),
+      },
+      {
         path: 'settings',
         canActivate: [managerGuard],
         loadComponent: () =>

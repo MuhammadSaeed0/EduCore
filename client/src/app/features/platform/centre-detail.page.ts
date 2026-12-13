@@ -8,11 +8,12 @@ import { ConfirmService } from '../../shared/confirm';
 import { FieldErrors, failureText, readApiFailure } from '../../shared/errors';
 import { FieldErrorsComponent } from '../../shared/field-errors';
 import { centreStatusNames, planName } from '../../shared/format';
+import { AuditTrailComponent } from '../../shared/audit-trail';
 
 /** One centre: its details, plan, status, domains and managers. */
 @Component({
   selector: 'app-platform-centre-detail-page',
-  imports: [ReactiveFormsModule, RouterLink, FieldErrorsComponent],
+  imports: [ReactiveFormsModule, RouterLink, FieldErrorsComponent, AuditTrailComponent],
   template: `
     <p><a routerLink="/centres">كل السناتر</a></p>
 
@@ -222,6 +223,11 @@ import { centreStatusNames, planName } from '../../shared/format';
             <button type="submit" [disabled]="busy()">إضافة المدير</button>
           </div>
         </form>
+      </section>
+
+      <section class="card" aria-labelledby="audit-title">
+        <h2 id="audit-title">سجل العمليات</h2>
+        <app-audit-trail [centreId]="c.id" />
       </section>
     }
   `,

@@ -1,4 +1,5 @@
 using EduCore.Domain.Academics;
+using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -33,7 +34,7 @@ public sealed record GroupView(
 
 public sealed record GroupFilter(int? SubjectId = null, int? GradeId = null, int? TeacherId = null, bool IncludeArchived = false);
 
-public sealed class GroupService(EduCoreDbContext db)
+public sealed class GroupService(EduCoreDbContext db, AuditLog audit)
 {
     public async Task<IReadOnlyList<GroupView>> ListAsync(GroupFilter filter, CancellationToken cancellationToken = default)
     {
@@ -139,6 +140,11 @@ public sealed class GroupService(EduCoreDbContext db)
         if (group is null)
         {
             return Result<GroupView>.NotFound();
+        }
+
+        if (group.IsActive != active)
+        {
+            audit.Record(active ? AuditActions.GroupRestored : AuditActions.GroupArchived, "group", group.Id, new { group.Name });
         }
 
         group.IsActive = active;

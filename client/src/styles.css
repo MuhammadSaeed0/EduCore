@@ -373,7 +373,8 @@ table.data tr.archived td {
   color: var(--text-muted);
 }
 
-.row-actions {
+.row-actions,
+.nowrap {
   white-space: nowrap;
 }
 

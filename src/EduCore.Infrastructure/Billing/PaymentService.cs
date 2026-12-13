@@ -1,4 +1,5 @@
 using EduCore.Domain.Billing;
+using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Persistence;
 using EduCore.Infrastructure.Students;
@@ -70,7 +71,7 @@ public sealed record StudentBalance(
 /// payments racing for the same charge, or for the next receipt number, make the database refuse
 /// one of them (row version / unique receipt index); that one is re-checked from scratch.
 /// </summary>
-public sealed class PaymentService(EduCoreDbContext db, CentreClock clock)
+public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, AuditLog audit)
 {
     public const int MaxAllocations = 50;
     public const int RecentPayments = 20;
@@ -189,6 +190,8 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock)
         }
 
         db.Payments.Add(payment);
+        audit.Record(AuditActions.PaymentCreated, "payment", payment.ReceiptNumber,
+            new { payment.StudentId, payment.AmountPiasters, payment.PaidOn });
         return (null, payment);
     }
 
@@ -227,6 +230,9 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock)
             {
                 allocation.Charge!.PaidPiasters -= allocation.AmountPiasters;
             }
+
+            audit.Record(AuditActions.PaymentVoided, "payment", payment.ReceiptNumber,
+                new { payment.StudentId, payment.AmountPiasters, Reason = reason });
 
             try
             {

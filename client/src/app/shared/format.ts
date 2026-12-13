@@ -73,6 +73,22 @@ export function formatDate(date: string | null): string {
   return `${day}/${month}/${year}`;
 }
 
+const cairoDateTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Africa/Cairo',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+/** A UTC time from the server (with or without "Z") → "14/12/2026 16:30", Cairo time. */
+export function formatDateTime(utc: string): string {
+  const value = /[zZ]|[+-]\d\d:\d\d$/.test(utc) ? utc : `${utc}Z`;
+  return cairoDateTime.format(new Date(value)).replace(',', '');
+}
+
 export function toWesternDigits(text: string): string {
   return text
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))

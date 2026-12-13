@@ -1,4 +1,5 @@
 using System.Reflection;
+using EduCore.Domain.Auditing;
 using EduCore.Domain.Academics;
 using EduCore.Domain.Attendance;
 using EduCore.Domain.Billing;
@@ -70,6 +71,8 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
 
     public DbSet<CentreFeature> CentreFeatures => Set<CentreFeature>();
 
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
@@ -91,6 +94,7 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        GuardAudit();
         StampTenant();
         StampTimestamps();
         return base.SaveChanges(acceptAllChangesOnSuccess);
@@ -98,9 +102,27 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
 
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        GuardAudit();
         StampTenant();
         StampTimestamps();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <summary>The audit trail is append-only: entries can be added, never changed or deleted.</summary>
+    private void GuardAudit()
+    {
+        foreach (var entry in ChangeTracker.Entries<AuditEntry>())
+        {
+            if (entry.State is EntityState.Modified or EntityState.Deleted)
+            {
+                throw new InvalidOperationException("Audit entries cannot be changed or deleted.");
+            }
+
+            if (entry.State == EntityState.Added)
+            {
+                entry.Entity.CreatedAtUtc = DateTime.UtcNow;
+            }
+        }
     }
 
     /// <summary>

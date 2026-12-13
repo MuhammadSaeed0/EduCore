@@ -46,6 +46,7 @@ const navItems: NavItem[] = [
     exact: false,
     feature: Feature.billing,
   },
+  { path: '/audit', label: 'سجل العمليات', managerOnly: true, exact: false },
   { path: '/settings', label: 'الإعدادات', managerOnly: true, exact: false },
 ];
 

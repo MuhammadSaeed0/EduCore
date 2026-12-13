@@ -166,8 +166,32 @@ form and a page per centre (details, plan, status, domains, managers).
 Rules: a domain is a lower-case DNS name with at least two labels, belongs to one centre, and
 cannot be a platform host (`reserved`). Every change that affects how a host resolves (status,
 name, plan, domains) drops the cached resolution of the centre's hosts, so it applies on the
-next request. Centres are never deleted; suspend them instead. Platform actions are not yet
-audited (phase 8).
+next request. Centres are never deleted; suspend them instead. Every platform action is
+recorded in that centre's audit trail (`GET centres/{id}/audit`).
+
+## Audit trail
+
+`AuditLog.Record` adds an `AuditEntries` row to the same `SaveChanges` as the change it describes,
+so an action and its entry are saved together or not at all (inside retry loops it is called on
+every attempt, after `ChangeTracker.Clear`). Changes saved by Identity (password change, new
+manager) are recorded in a second save right after. Entries are append-only: `SaveChanges`
+throws on any update or delete of one.
+
+| Area | Actions |
+| --- | --- |
+| `payments` | `created`, `voided` (receipt number, amount, reason) |
+| `charges` | `generated` (month, how many), `discount_set` (charge, amount, reason) |
+| `students` | student and group archived / restored (only when the state changes), enrollment ended |
+| `settings` | `feature_set`, `password_changed` |
+| `platform` | centre created / updated, status, plan, domains, manager added |
+
+Each entry keeps the centre, the user's id and name at the time, whether it came from the
+platform site, the action, the entity reference and a small JSON of details (never passwords,
+never IP addresses). The table is not tenant-filtered: reads always name the centre.
+`GET /api/audit?area=&page=` (managers only) shows the request's own centre;
+`GET /api/platform/centres/{id}/audit` shows any centre to platform admins. Entries are kept
+forever. The client shows the trail at `/audit` (manager menu item "سجل العمليات") and on each
+centre's page on the platform site.
 
 ## Tests
 

@@ -1,4 +1,5 @@
 using EduCore.Domain.Students;
+using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -7,7 +8,7 @@ namespace EduCore.Infrastructure.Students;
 
 public sealed record EnrollmentView(int Id, int StudentId, string StudentName, string? StudentPhone, DateOnly EnrolledOn, DateOnly? LeftOn);
 
-public sealed class EnrollmentService(EduCoreDbContext db, CentreClock clock)
+public sealed class EnrollmentService(EduCoreDbContext db, CentreClock clock, AuditLog audit)
 {
     public async Task<Result<IReadOnlyList<EnrollmentView>>> ListForGroupAsync(int groupId, bool includeEnded, CancellationToken cancellationToken = default)
     {
@@ -99,6 +100,8 @@ public sealed class EnrollmentService(EduCoreDbContext db, CentreClock clock)
         }
 
         enrollment.LeftOn = end;
+        audit.Record(AuditActions.EnrollmentEnded, "enrollment", enrollment.Id,
+            new { enrollment.GroupId, enrollment.StudentId, StudentName = enrollment.Student!.FullName, LeftOn = end });
         await db.SaveChangesAsync(cancellationToken);
         return Result<EnrollmentView>.Ok(new EnrollmentView(
             enrollment.Id, enrollment.StudentId, enrollment.Student!.FullName, enrollment.Student.Phone, enrollment.EnrolledOn, enrollment.LeftOn));

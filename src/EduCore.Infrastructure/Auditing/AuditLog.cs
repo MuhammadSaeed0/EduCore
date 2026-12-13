@@ -1,0 +1,130 @@
+using System.Text.Json;
+using EduCore.Domain.Auditing;
+using EduCore.Domain.Centres;
+using EduCore.Infrastructure.Common;
+using EduCore.Infrastructure.Persistence;
+using EduCore.Infrastructure.Students;
+using EduCore.Infrastructure.Tenancy;
+using Microsoft.EntityFrameworkCore;
+
+namespace EduCore.Infrastructure.Auditing;
+
+/// <summary>The signed-in user, for services that do not receive one. Null outside a request.</summary>
+public interface ICurrentActor
+{
+    Actor? Actor { get; }
+}
+
+/// <summary>Action names: "{area}.{what}". The area is what the trail can be filtered by.</summary>
+public static class AuditActions
+{
+    public const string PaymentCreated = "payments.created";
+    public const string PaymentVoided = "payments.voided";
+    public const string ChargesGenerated = "charges.generated";
+    public const string ChargeDiscountSet = "charges.discount_set";
+    public const string StudentArchived = "students.student_archived";
+    public const string StudentRestored = "students.student_restored";
+    public const string GroupArchived = "students.group_archived";
+    public const string GroupRestored = "students.group_restored";
+    public const string EnrollmentEnded = "students.enrollment_ended";
+    public const string FeatureSet = "settings.feature_set";
+    public const string PasswordChanged = "settings.password_changed";
+    public const string CentreCreated = "platform.centre_created";
+    public const string CentreUpdated = "platform.centre_updated";
+    public const string CentreStatusSet = "platform.status_set";
+    public const string CentrePlanSet = "platform.plan_set";
+    public const string DomainAdded = "platform.domain_added";
+    public const string DomainRemoved = "platform.domain_removed";
+    public const string DomainPrimarySet = "platform.domain_primary_set";
+    public const string ManagerAdded = "platform.manager_added";
+
+    /// <summary>The areas the trail can be filtered by.</summary>
+    public static IReadOnlySet<string> Areas { get; } =
+        new HashSet<string>(["payments", "charges", "students", "settings", "platform"], StringComparer.Ordinal);
+}
+
+public sealed record AuditItem(
+    long Id,
+    DateTime CreatedAtUtc,
+    string ActorName,
+    bool ByPlatform,
+    string Action,
+    string EntityType,
+    string? EntityRef,
+    string? Details);
+
+/// <summary>
+/// Records actions in the audit trail and lists them. <see cref="Record"/> only adds the entry
+/// to the context, so it is saved by the same SaveChanges as the change it describes: both are
+/// stored, or neither.
+/// </summary>
+public sealed class AuditLog(EduCoreDbContext db, ITenantContext tenant, ICurrentActor currentActor)
+{
+    public const int PageSize = 50;
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>Adds an entry for the request's centre (or none on the platform site).</summary>
+    public void Record(string action, string entityType, object? entityRef, object? details = null) =>
+        Add(action, entityType, entityRef, details, tenant.IsResolved ? tenant.CentreId : null, null);
+
+    /// <summary>Records and saves at once, for changes that were saved elsewhere (e.g. by Identity).</summary>
+    public async Task RecordNowAsync(string action, string entityType, object? entityRef, object? details = null, CancellationToken cancellationToken = default)
+    {
+        Record(action, entityType, entityRef, details);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>Adds an entry about a given centre (platform administration).</summary>
+    public void RecordFor(int centreId, string action, string entityType, object? entityRef, object? details = null) =>
+        Add(action, entityType, entityRef, details, centreId, null);
+
+    /// <summary>Adds an entry about a centre that is being created in the same save.</summary>
+    public void RecordFor(Centre centre, string action, string entityType, object? entityRef, object? details = null) =>
+        Add(action, entityType, entityRef, details, null, centre);
+
+    /// <summary>The trail of the request's centre, newest first.</summary>
+    public Task<PagedResult<AuditItem>> ListAsync(string? area, int page, CancellationToken cancellationToken = default) =>
+        ListForAsync(tenant.CentreId, area, page, cancellationToken);
+
+    /// <summary>The trail of any centre (platform administration), newest first.</summary>
+    public async Task<PagedResult<AuditItem>> ListForAsync(int centreId, string? area, int page, CancellationToken cancellationToken = default)
+    {
+        page = Math.Clamp(page, 1, 10_000);
+        var query = db.AuditEntries.AsNoTracking().Where(e => e.CentreId == centreId);
+        if (area is not null && AuditActions.Areas.Contains(area))
+        {
+            var prefix = area + ".";
+            query = query.Where(e => e.Action.StartsWith(prefix));
+        }
+
+        var total = await query.CountAsync(cancellationToken);
+        var items = await query
+            .OrderByDescending(e => e.Id)
+            .Skip((page - 1) * PageSize)
+            .Take(PageSize)
+            .Select(e => new AuditItem(e.Id, e.CreatedAtUtc, e.ActorName, e.ByPlatform, e.Action, e.EntityType, e.EntityRef, e.Details))
+            .ToListAsync(cancellationToken);
+        return new PagedResult<AuditItem>(items, total, page, PageSize);
+    }
+
+    private void Add(string action, string entityType, object? entityRef, object? details, int? centreId, Centre? centre)
+    {
+        var actor = currentActor.Actor;
+        var json = details is null ? null : JsonSerializer.Serialize(details, Json);
+        db.AuditEntries.Add(new AuditEntry
+        {
+            CentreId = centreId,
+            Centre = centre,
+            ActorUserId = actor?.UserId,
+            ActorName = Truncate(actor?.Name ?? "system", AuditEntry.ActorNameMaxLength),
+            ByPlatform = tenant.IsPlatform,
+            Action = action,
+            EntityType = entityType,
+            EntityRef = entityRef is null ? null : Truncate(Convert.ToString(entityRef, System.Globalization.CultureInfo.InvariantCulture) ?? "", AuditEntry.EntityRefMaxLength),
+            Details = json is null ? null : Truncate(json, AuditEntry.DetailsMaxLength),
+        });
+    }
+
+    private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
+}

@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using EduCore.Domain.Centres;
 using EduCore.Domain.Plans;
+using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Academics;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Identity;
@@ -59,7 +60,8 @@ public sealed partial class PlatformCentreService(
     ITenantResolver resolver,
     PlatformHosts platformHosts,
     UserAccountService accounts,
-    IServiceScopeFactory scopeFactory)
+    IServiceScopeFactory scopeFactory,
+    AuditLog audit)
 {
     public async Task<IReadOnlyList<PlanView>> PlansAsync(CancellationToken cancellationToken = default) =>
         await db.Plans.AsNoTracking()
@@ -130,6 +132,9 @@ public sealed partial class PlatformCentreService(
     /// Creates a centre with its first (primary) domain and plan, then gives it the default grades
     /// and subjects. The slug is fixed from then on.
     /// </summary>
+    public Task<bool> ExistsAsync(int id, CancellationToken cancellationToken = default) =>
+        db.Centres.AnyAsync(c => c.Id == id, cancellationToken);
+
     public async Task<Result<CentreDetail>> CreateAsync(NewCentreInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -170,6 +175,7 @@ public sealed partial class PlatformCentreService(
             Domains = [new CentreDomain { HostName = host, IsPrimary = true }],
         };
         db.Centres.Add(centre);
+        audit.RecordFor(centre, AuditActions.CentreCreated, "centre", slug, new { Name = name, HostName = host, PlanId = planId });
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -199,7 +205,7 @@ public sealed partial class PlatformCentreService(
             return Result<CentreDetail>.Invalid(errors);
         }
 
-        return await ChangeAsync(id, centre =>
+        return await ChangeAsync(id, AuditActions.CentreUpdated, new { Name = name, Phone = phone, Address = address }, centre =>
         {
             centre.Name = name;
             centre.Phone = phone;
@@ -216,7 +222,7 @@ public sealed partial class PlatformCentreService(
             return Task.FromResult(Result<CentreDetail>.Invalid("status", ErrorCodes.OutOfRange));
         }
 
-        return ChangeAsync(id, centre =>
+        return ChangeAsync(id, AuditActions.CentreStatusSet, new { Status = status.ToString() }, centre =>
         {
             centre.Status = status;
         }, cancellationToken);
@@ -229,14 +235,17 @@ public sealed partial class PlatformCentreService(
     public async Task<Result<CentreDetail>> SetPlanAsync(int id, CentrePlanInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (input.PlanId is not { } planId || !await db.Plans.AnyAsync(p => p.Id == planId, cancellationToken))
+        var plan = input.PlanId is { } planId
+            ? await db.Plans.Where(p => p.Id == planId).Select(p => new { p.Id, p.Code }).FirstOrDefaultAsync(cancellationToken)
+            : null;
+        if (plan is null)
         {
             return Result<CentreDetail>.Invalid("planId", ErrorCodes.NotFound);
         }
 
-        return await ChangeAsync(id, centre =>
+        return await ChangeAsync(id, AuditActions.CentrePlanSet, new { Plan = plan.Code }, centre =>
         {
-            centre.PlanId = planId;
+            centre.PlanId = plan.Id;
         }, cancellationToken);
     }
 
@@ -262,6 +271,7 @@ public sealed partial class PlatformCentreService(
 
         var hasPrimary = await db.CentreDomains.AnyAsync(d => d.CentreId == id && d.IsPrimary, cancellationToken);
         db.CentreDomains.Add(new CentreDomain { CentreId = id, HostName = host, IsPrimary = !hasPrimary });
+        audit.RecordFor(id, AuditActions.DomainAdded, "domain", host);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -292,6 +302,7 @@ public sealed partial class PlatformCentreService(
         }
 
         db.CentreDomains.Remove(domain);
+        audit.RecordFor(id, AuditActions.DomainRemoved, "domain", domain.HostName);
         await db.SaveChangesAsync(cancellationToken);
         resolver.Invalidate(domain.HostName);
         return await GetAsync(id, cancellationToken);
@@ -318,7 +329,9 @@ public sealed partial class PlatformCentreService(
 
             // The old primary must be cleared before the new one is set, or the unique index trips.
             await db.SaveChangesAsync(cancellationToken);
-            domains.Single(d => d.Id == domainId).IsPrimary = true;
+            var primary = domains.Single(d => d.Id == domainId);
+            primary.IsPrimary = true;
+            audit.RecordFor(id, AuditActions.DomainPrimarySet, "domain", primary.HostName);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
         });
@@ -362,10 +375,13 @@ public sealed partial class PlatformCentreService(
         }
 
         var user = result.User!;
+        audit.RecordFor(id, AuditActions.ManagerAdded, "user", user.Id, new { user.FullName });
+        await db.SaveChangesAsync(cancellationToken);
         return Result<ManagerView>.Ok(new ManagerView(user.Id, user.FullName, user.Email, user.PhoneNumber, user.IsActive));
     }
 
-    private async Task<Result<CentreDetail>> ChangeAsync(int id, Action<Centre> change, CancellationToken cancellationToken)
+    private async Task<Result<CentreDetail>> ChangeAsync(
+        int id, string action, object details, Action<Centre> change, CancellationToken cancellationToken)
     {
         var centre = await db.Centres.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
         if (centre is null)
@@ -374,6 +390,7 @@ public sealed partial class PlatformCentreService(
         }
 
         change(centre);
+        audit.RecordFor(id, action, "centre", centre.Slug, details);
 
         await db.SaveChangesAsync(cancellationToken);
         await InvalidateHostsAsync(id, cancellationToken);

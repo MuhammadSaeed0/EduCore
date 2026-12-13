@@ -222,7 +222,8 @@ public sealed class FeatureTests(ApiFixture fixture)
     public async Task Nothing_is_on_for_a_suspended_centre()
     {
         await using var db = fixture.CreateDbContext(fixture.Centres.Suspended);
-        var service = new FeatureService(db, new FixedTenant(fixture.Centres.Suspended));
+        var tenant = new FixedTenant(fixture.Centres.Suspended);
+        var service = new FeatureService(db, tenant, new EduCore.Infrastructure.Auditing.AuditLog(db, tenant, new NoActor()));
         Assert.Empty(await service.EnabledKeysAsync());
         Assert.False(await service.IsEnabledAsync(FeatureKeys.Attendance));
     }
@@ -233,6 +234,7 @@ public sealed class FeatureTests(ApiFixture fixture)
     /// </summary>
     private static readonly Type[] CoreControllers =
     [
+        typeof(AuditController),
         typeof(AuthController),
         typeof(CentreController),
         typeof(FeaturesController),

@@ -37,6 +37,8 @@ public static class AuthSetup
     {
         services.Configure<PlatformOptions>(configuration.GetSection(PlatformOptions.Section));
         services.Configure<SecurityOptions>(configuration.GetSection(SecurityOptions.Section));
+        services.AddHttpContextAccessor();
+        services.AddScoped<EduCore.Infrastructure.Auditing.ICurrentActor, HttpCurrentActor>();
         services.AddSingleton(sp => new PlatformHosts(
             sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<PlatformOptions>>().Value.Hosts));
 

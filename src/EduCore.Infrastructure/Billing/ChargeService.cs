@@ -1,4 +1,5 @@
 using EduCore.Domain.Billing;
+using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Persistence;
 using EduCore.Infrastructure.Students;
@@ -48,7 +49,7 @@ public sealed record DiscountInput(int DiscountPiasters, string? Reason);
 /// of it (<see cref="Membership.DuringMonth"/>); groups with no fee are skipped. Generating is
 /// safe to repeat: existing charges are kept as they are and only missing ones are added.
 /// </summary>
-public sealed class ChargeService(EduCoreDbContext db, CentreClock clock)
+public sealed class ChargeService(EduCoreDbContext db, CentreClock clock, AuditLog audit)
 {
     public async Task<Result<GenerateResult>> GenerateAsync(DateOnly month, CancellationToken cancellationToken = default)
     {
@@ -80,6 +81,11 @@ public sealed class ChargeService(EduCoreDbContext db, CentreClock clock)
                 Month = month,
                 AmountPiasters = d.Fee,
             }));
+            if (missing.Count > 0)
+            {
+                audit.Record(AuditActions.ChargesGenerated, "month", Months.Format(month),
+                    new { Created = missing.Count, Existing = due.Count - missing.Count });
+            }
 
             try
             {
@@ -175,6 +181,8 @@ public sealed class ChargeService(EduCoreDbContext db, CentreClock clock)
 
             charge.DiscountPiasters = input.DiscountPiasters;
             charge.DiscountReason = input.DiscountPiasters == 0 ? null : reason;
+            audit.Record(AuditActions.ChargeDiscountSet, "charge", charge.Id,
+                new { charge.StudentId, charge.GroupId, Month = Months.Format(charge.Month), input.DiscountPiasters, Reason = charge.DiscountReason });
 
             try
             {

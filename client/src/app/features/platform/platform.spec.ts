@@ -3,7 +3,12 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { PlatformCentre, PlatformCentreSummary, PlatformPlan } from '../../core/api/models';
+import {
+  AuditItem,
+  PlatformCentre,
+  PlatformCentreSummary,
+  PlatformPlan,
+} from '../../core/api/models';
 import { ConfirmService } from '../../shared/confirm';
 import { type } from '../../testing/test-helpers';
 import { PlatformCentreDetailPage } from './centre-detail.page';
@@ -154,16 +159,39 @@ describe('platform pages', () => {
   });
 
   describe('centre detail', () => {
-    async function openDetail(value: PlatformCentre = centre) {
+    async function openDetail(value: PlatformCentre = centre, audit: AuditItem[] = []) {
       const harness = await RouterTestingHarness.create('/centres/5');
       http.expectOne('/api/platform/centres/5').flush(value);
       http.expectOne('/api/platform/plans').flush(plans);
+      await harness.fixture.whenStable();
+      http
+        .expectOne('/api/platform/centres/5/audit?page=1')
+        .flush({ items: audit, total: audit.length, page: 1, pageSize: 50 });
       await harness.fixture.whenStable();
       return { harness, el: harness.routeNativeElement! };
     }
 
     const domainsSection = (el: Element) =>
       el.querySelector('section[aria-labelledby="domains-title"]')!;
+
+    it('shows the centre’s audit trail, platform actions marked', async () => {
+      const { el } = await openDetail(centre, [
+        {
+          id: 3,
+          createdAtUtc: '2026-12-14T08:05:00Z',
+          actorName: 'مدير المنصة',
+          byPlatform: true,
+          action: 'platform.domain_added',
+          entityType: 'domain',
+          entityRef: 'alnoor.net',
+          details: null,
+        },
+      ]);
+      const section = el.querySelector('section[aria-labelledby="audit-title"]')!;
+      expect(rows(section).map((r) => r.map((c) => c.replace(/\s+/g, ' ')))).toEqual([
+        ['14/12/2026 10:05', 'مدير المنصة إدارة المنصة', 'إضافة نطاق', 'alnoor.net'],
+      ]);
+    });
 
     it('shows domains with the primary one marked and not removable', async () => {
       const { el } = await openDetail();

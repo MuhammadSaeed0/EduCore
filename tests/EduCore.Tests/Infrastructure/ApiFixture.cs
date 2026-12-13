@@ -188,6 +188,12 @@ public sealed class FixedTenant(Centre centre) : ITenantContext
     public int CentreId => centre.Id;
 }
 
+/// <summary>No signed-in user (services used outside a request).</summary>
+public sealed class NoActor : EduCore.Infrastructure.Auditing.ICurrentActor
+{
+    public EduCore.Infrastructure.Common.Actor? Actor => null;
+}
+
 /// <summary>
 /// One teacher, group, student and active enrollment seeded into a centre, plus a session with
 /// the student present, the September 2026 charge and a partial payment of it.

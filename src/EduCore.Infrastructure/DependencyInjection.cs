@@ -1,4 +1,5 @@
 using EduCore.Infrastructure.Academics;
+using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Attendance;
 using EduCore.Infrastructure.Billing;
 using EduCore.Infrastructure.Features;
@@ -56,6 +57,7 @@ public static class DependencyInjection
         services.AddScoped<BillingReportService>();
         services.AddScoped<FeatureService>();
         services.AddScoped<PlatformCentreService>();
+        services.AddScoped<AuditLog>();
 
         services.AddDataProtection().SetApplicationName("EduCore");
         services.AddSingleton<IConfigureOptions<KeyManagementOptions>>(sp =>

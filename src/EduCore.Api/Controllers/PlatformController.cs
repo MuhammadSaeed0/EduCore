@@ -1,6 +1,9 @@
 using EduCore.Api.Platform;
+using EduCore.Infrastructure.Auditing;
+using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Platform;
+using EduCore.Infrastructure.Students;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -11,7 +14,7 @@ namespace EduCore.Api.Controllers;
 [PlatformOnly]
 [Authorize(Roles = Roles.PlatformAdmin)]
 [Route("api/platform")]
-public sealed class PlatformController(PlatformCentreService centres) : EduCoreControllerBase
+public sealed class PlatformController(PlatformCentreService centres, AuditLog audit) : EduCoreControllerBase
 {
     [HttpGet("plans")]
     public async Task<IReadOnlyList<PlanView>> Plans(CancellationToken cancellationToken) =>
@@ -28,6 +31,12 @@ public sealed class PlatformController(PlatformCentreService centres) : EduCoreC
     [HttpPost("centres")]
     public async Task<ActionResult<CentreDetail>> Create(NewCentreInput request, CancellationToken cancellationToken) =>
         FromResult(await centres.CreateAsync(request, cancellationToken), created: true);
+
+    [HttpGet("centres/{id:int}/audit")]
+    public async Task<ActionResult<PagedResult<AuditItem>>> Audit(int id, string? area, int page = 1, CancellationToken cancellationToken = default) =>
+        area is not null && !AuditActions.Areas.Contains(area) ? Invalid("area", ErrorCodes.OutOfRange)
+        : await centres.ExistsAsync(id, cancellationToken) ? await audit.ListForAsync(id, area, page, cancellationToken)
+        : NotFound();
 
     [HttpPut("centres/{id:int}")]
     public async Task<ActionResult<CentreDetail>> Update(int id, CentreInput request, CancellationToken cancellationToken) =>

@@ -1,0 +1,101 @@
+import { AuditArea, AuditItem } from '../core/api/models';
+import { featureNames } from '../core/features';
+import { centreStatusNames, formatDate, formatMoney, formatMonth, planName } from './format';
+
+export const auditAreaNames: Record<AuditArea, string> = {
+  payments: 'المدفوعات',
+  charges: 'الاشتراكات',
+  students: 'الطلاب والمجموعات',
+  settings: 'الإعدادات',
+  platform: 'إدارة المنصة',
+};
+
+const actionNames: Record<string, string> = {
+  'payments.created': 'تسجيل دفعة',
+  'payments.voided': 'إلغاء دفعة',
+  'charges.generated': 'إنشاء اشتراكات الشهر',
+  'charges.discount_set': 'تعديل خصم',
+  'students.student_archived': 'أرشفة طالب',
+  'students.student_restored': 'استعادة طالب',
+  'students.group_archived': 'أرشفة مجموعة',
+  'students.group_restored': 'استعادة مجموعة',
+  'students.enrollment_ended': 'إنهاء اشتراك طالب في مجموعة',
+  'settings.feature_set': 'تغيير ميزة',
+  'settings.password_changed': 'تغيير كلمة المرور',
+  'platform.centre_created': 'إنشاء السنتر',
+  'platform.centre_updated': 'تعديل بيانات السنتر',
+  'platform.status_set': 'تغيير حالة السنتر',
+  'platform.plan_set': 'تغيير الخطة',
+  'platform.domain_added': 'إضافة نطاق',
+  'platform.domain_removed': 'حذف نطاق',
+  'platform.domain_primary_set': 'تعيين النطاق الأساسي',
+  'platform.manager_added': 'إضافة مدير',
+};
+
+export function auditActionName(action: string): string {
+  return actionNames[action] ?? action;
+}
+
+type Details = Record<string, unknown>;
+
+function parse(details: string | null): Details {
+  if (!details) {
+    return {};
+  }
+  try {
+    const value: unknown = JSON.parse(details);
+    return value && typeof value === 'object' ? (value as Details) : {};
+  } catch {
+    return {};
+  }
+}
+
+const text = (value: unknown): string =>
+  typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+const money = (value: unknown): string => (typeof value === 'number' ? formatMoney(value) : '');
+const withReason = (line: string, reason: unknown): string =>
+  text(reason) ? `${line}، السبب: ${text(reason)}` : line;
+
+/** One line in Arabic describing what the entry changed. */
+export function describeAudit(item: AuditItem): string {
+  const d = parse(item.details);
+  const ref = item.entityRef ?? '';
+  switch (item.action) {
+    case 'payments.created':
+      return `إيصال رقم ${ref} بمبلغ ${money(d['amountPiasters'])}`;
+    case 'payments.voided':
+      return withReason(`إيصال رقم ${ref} بمبلغ ${money(d['amountPiasters'])}`, d['reason']);
+    case 'charges.generated':
+      return `شهر ${formatMonth(ref)}: ${text(d['created'])} اشتراك جديد`;
+    case 'charges.discount_set':
+      return withReason(
+        `خصم ${money(d['discountPiasters'])} على اشتراك شهر ${formatMonth(text(d['month']))}`,
+        d['reason'],
+      );
+    case 'students.student_archived':
+    case 'students.student_restored':
+    case 'students.group_archived':
+    case 'students.group_restored':
+      return text(d['name']);
+    case 'students.enrollment_ended':
+      return `${text(d['studentName'])}، آخر يوم ${formatDate(text(d['leftOn']))}`;
+    case 'settings.feature_set':
+      return `${featureNames[ref] ?? ref}: ${d['enabled'] ? 'تشغيل' : 'إيقاف'}`;
+    case 'platform.centre_created':
+      return `${text(d['name'])}، ${text(d['hostName'])}`;
+    case 'platform.centre_updated':
+      return text(d['name']);
+    case 'platform.status_set':
+      return d['status'] === 'Suspended' ? centreStatusNames[2] : centreStatusNames[1];
+    case 'platform.plan_set':
+      return planName(text(d['plan']));
+    case 'platform.domain_added':
+    case 'platform.domain_removed':
+    case 'platform.domain_primary_set':
+      return ref;
+    case 'platform.manager_added':
+      return text(d['fullName']);
+    default:
+      return '';
+  }
+}

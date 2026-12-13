@@ -1,5 +1,6 @@
 using System.Globalization;
 using EduCore.Domain.Students;
+using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Persistence;
@@ -63,7 +64,7 @@ public sealed record StudentQuery(
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 
-public sealed class StudentService(EduCoreDbContext db, CentreClock clock)
+public sealed class StudentService(EduCoreDbContext db, CentreClock clock, AuditLog audit)
 {
     public async Task<PagedResult<StudentListItem>> ListAsync(StudentQuery query, CancellationToken cancellationToken = default)
     {
@@ -214,6 +215,11 @@ public sealed class StudentService(EduCoreDbContext db, CentreClock clock)
         if (student is null)
         {
             return Result<StudentView>.NotFound();
+        }
+
+        if (student.IsActive != active)
+        {
+            audit.Record(active ? AuditActions.StudentRestored : AuditActions.StudentArchived, "student", student.Id, new { Name = student.FullName });
         }
 
         student.IsActive = active;

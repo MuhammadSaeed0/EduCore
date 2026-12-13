@@ -155,6 +155,21 @@ export interface PagedResult<T> {
   pageSize: number;
 }
 
+/** Areas the audit trail can be filtered by. */
+export type AuditArea = 'payments' | 'charges' | 'students' | 'settings' | 'platform';
+
+/** One audit trail entry. `details` is a JSON object whose fields depend on the action. */
+export interface AuditItem {
+  id: number;
+  createdAtUtc: string;
+  actorName: string;
+  byPlatform: boolean;
+  action: string;
+  entityType: string;
+  entityRef: string | null;
+  details: string | null;
+}
+
 /** 1 = present, 2 = absent, 3 = excused (server enum values). */
 export type AttendanceStatus = 1 | 2 | 3;
 

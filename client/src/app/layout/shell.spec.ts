@@ -30,7 +30,7 @@ describe('ShellComponent', () => {
     );
   }
 
-  it('shows settings to managers', async () => {
+  it('shows the audit trail and settings to managers', async () => {
     await signInAs('Manager');
     expect(await navLabels()).toEqual([
       'الرئيسية',
@@ -40,6 +40,7 @@ describe('ShellComponent', () => {
       'الاشتراكات',
       'المدفوعات',
       'التقارير',
+      'سجل العمليات',
       'الإعدادات',
     ]);
   });
@@ -60,7 +61,14 @@ describe('ShellComponent', () => {
   it('hides billing pages and reports when billing is off', async () => {
     useCentre(['attendance']);
     await signInAs('Manager');
-    expect(await navLabels()).toEqual(['الرئيسية', 'الطلاب', 'المجموعات', 'المدرسون', 'الإعدادات']);
+    expect(await navLabels()).toEqual([
+      'الرئيسية',
+      'الطلاب',
+      'المجموعات',
+      'المدرسون',
+      'سجل العمليات',
+      'الإعدادات',
+    ]);
   });
 
   it('shows only platform pages on the platform site', async () => {

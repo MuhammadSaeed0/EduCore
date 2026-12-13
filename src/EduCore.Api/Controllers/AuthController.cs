@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using EduCore.Api.Auth;
+using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.Antiforgery;
@@ -27,7 +28,8 @@ public sealed class AuthController(
     SignInManager<ApplicationUser> signInManager,
     IPasswordHasher<ApplicationUser> passwordHasher,
     IAntiforgery antiforgery,
-    ITenantContext tenant) : ControllerBase
+    ITenantContext tenant,
+    AuditLog audit) : ControllerBase
 {
     private const int MaxLoginLength = 256;
     private const int MaxPasswordLength = 128;
@@ -144,6 +146,7 @@ public sealed class AuthController(
                 await HttpContext.SignInAsync(IdentityConstants.ApplicationScheme, principal);
                 HttpContext.User = principal;
                 IssueXsrfCookie();
+                await audit.RecordNowAsync(AuditActions.PasswordChanged, "user", user.Id, cancellationToken: HttpContext.RequestAborted);
                 return NoContent();
             }
 

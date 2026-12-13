@@ -30,4 +30,7 @@ public static class Months
     public static DateOnly Start(DateOnly day) => new(day.Year, day.Month, 1);
 
     public static bool IsMonthStart(DateOnly day) => day.Day == 1;
+
+    /// <summary>"yyyy-MM", as months are shown and referenced.</summary>
+    public static string Format(DateOnly month) => month.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
 }
