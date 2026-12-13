@@ -1,0 +1,35 @@
+namespace EduCore.Domain.Centres;
+
+/// <summary>
+/// An educational centre: the tenant of the platform. Global (not tenant-scoped).
+/// </summary>
+public class Centre
+{
+    public const int NameMaxLength = 150;
+    public const int SlugMaxLength = 63;
+    public const int PhoneMaxLength = 30;
+    public const int AddressMaxLength = 300;
+    public const int CurrencyLength = 3;
+
+    public int Id { get; set; }
+
+    /// <summary>Stable, URL-safe identifier used by platform administration. Unique.</summary>
+    public string Slug { get; set; } = "";
+
+    public string Name { get; set; } = "";
+
+    public string? Phone { get; set; }
+
+    public string? Address { get; set; }
+
+    /// <summary>ISO 4217 currency code.</summary>
+    public string Currency { get; set; } = "EGP";
+
+    public CentreStatus Status { get; set; } = CentreStatus.Active;
+
+    public DateTime CreatedAtUtc { get; set; }
+
+    public DateTime? UpdatedAtUtc { get; set; }
+
+    public List<CentreDomain> Domains { get; set; } = [];
+}

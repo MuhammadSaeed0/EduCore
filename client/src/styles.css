@@ -1,0 +1,26 @@
+:root {
+  color-scheme: light dark;
+  --text: #1f2933;
+  --surface: #ffffff;
+  --surface-muted: #f1f4f7;
+  --success: #1d7a46;
+  --danger: #b42318;
+  font-family: system-ui, 'Segoe UI', Tahoma, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e4e7eb;
+    --surface: #12161b;
+    --surface-muted: #1f252c;
+    --success: #6fd49a;
+    --danger: #f59a92;
+  }
+}
+
+body {
+  margin: 0;
+  color: var(--text);
+  background: var(--surface);
+  line-height: 1.6;
+}

@@ -1,0 +1,13 @@
+<main class="shell">
+  <h1>EduCore</h1>
+  <p class="status" role="status" [attr.data-state]="state()">
+    @switch (state()) {
+      @case ('checking') { جاري الاتصال بالخادم… }
+      @case ('ok') { الخادم وقاعدة البيانات يعملان. }
+      @case ('degraded') { الخادم يعمل، لكن قاعدة البيانات غير متاحة. }
+      @case ('offline') { تعذر الاتصال بالخادم. }
+    }
+  </p>
+</main>
+
+<router-outlet />

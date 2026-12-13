@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EduCore.Api/EduCore.Api.csproj" />
+    <Project Path="src/EduCore.Domain/EduCore.Domain.csproj" />
+    <Project Path="src/EduCore.Infrastructure/EduCore.Infrastructure.csproj" />
+  </Folder>
+</Solution>
