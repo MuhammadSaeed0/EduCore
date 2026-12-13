@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard } from './core/auth.guard';
+import { authGuard, guestGuard, managerGuard } from './core/auth.guard';
 
 export const routes: Routes = [
   {
@@ -9,9 +9,47 @@ export const routes: Routes = [
   },
   {
     path: '',
-    pathMatch: 'full',
     canActivate: [authGuard],
-    loadComponent: () => import('./pages/home/home.page').then((m) => m.HomePage),
+    loadComponent: () => import('./layout/shell').then((m) => m.ShellComponent),
+    children: [
+      {
+        path: '',
+        pathMatch: 'full',
+        loadComponent: () => import('./pages/home/home.page').then((m) => m.HomePage),
+      },
+      {
+        path: 'teachers',
+        loadComponent: () =>
+          import('./features/teachers/teachers.page').then((m) => m.TeachersPage),
+      },
+      {
+        path: 'groups',
+        loadComponent: () => import('./features/groups/groups.page').then((m) => m.GroupsPage),
+      },
+      {
+        path: 'groups/new',
+        canActivate: [managerGuard],
+        loadComponent: () =>
+          import('./features/groups/group-form.page').then((m) => m.GroupFormPage),
+      },
+      {
+        path: 'groups/:id',
+        loadComponent: () =>
+          import('./features/groups/group-detail.page').then((m) => m.GroupDetailPage),
+      },
+      {
+        path: 'groups/:id/edit',
+        canActivate: [managerGuard],
+        loadComponent: () =>
+          import('./features/groups/group-form.page').then((m) => m.GroupFormPage),
+      },
+      {
+        path: 'settings',
+        canActivate: [managerGuard],
+        loadComponent: () =>
+          import('./features/settings/settings.page').then((m) => m.SettingsPage),
+      },
+    ],
   },
   { path: '**', redirectTo: '' },
 ];

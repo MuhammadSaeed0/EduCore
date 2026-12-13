@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { App } from './app';
+import { CentreService } from './core/centre.service';
 
 describe('App', () => {
   let http: HttpTestingController;
@@ -26,7 +27,7 @@ describe('App', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('shows the centre resolved by the server and uses its name as the page title', async () => {
+  it('opens the app for the centre resolved by the server and uses its name as the page title', async () => {
     const el = await render((req) =>
       req.flush({
         slug: 'alnoor',
@@ -36,7 +37,8 @@ describe('App', () => {
       }),
     );
 
-    expect(el.querySelector('h1')?.textContent).toContain('Alnoor Centre');
+    expect(el.querySelector('router-outlet')).not.toBeNull();
+    expect(TestBed.inject(CentreService).centre()?.name).toBe('Alnoor Centre');
     expect(TestBed.inject(Title).getTitle()).toBe('Alnoor Centre');
   });
 
@@ -46,7 +48,7 @@ describe('App', () => {
     );
 
     expect(el.querySelector('.status')?.getAttribute('data-state')).toBe('suspended');
-    expect(el.querySelector('h1')).toBeNull();
+    expect(el.querySelector('router-outlet')).toBeNull();
   });
 
   it('explains when the domain is not registered', async () => {

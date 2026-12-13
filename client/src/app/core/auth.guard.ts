@@ -18,3 +18,11 @@ export const guestGuard: CanActivateFn = () => {
     .session()
     .pipe(map((user) => (user ? router.createUrlTree(['/']) : true)));
 };
+
+/** Managers only. Employees are sent to the home page; the API refuses them anyway. */
+export const managerGuard: CanActivateFn = () => {
+  const router = inject(Router);
+  return inject(AuthService)
+    .session()
+    .pipe(map((user) => (user?.roles.includes('Manager') ? true : router.createUrlTree(['/']))));
+};

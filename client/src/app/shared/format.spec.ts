@@ -1,0 +1,59 @@
+import {
+  formatMoney,
+  formatTime,
+  moneyInput,
+  parseMoney,
+  toApiTime,
+  toInputTime,
+  toWesternDigits,
+} from './format';
+
+describe('format', () => {
+  it('formats piasters as pounds with western digits', () => {
+    expect(formatMoney(30000)).toBe('300 ج.م');
+    expect(formatMoney(27550)).toBe('275.5 ج.م');
+    expect(formatMoney(0)).toBe('0 ج.م');
+  });
+
+  it('parses amounts typed in pounds', () => {
+    expect(parseMoney('300')).toBe(30000);
+    expect(parseMoney(' 275.5 ')).toBe(27550);
+    expect(parseMoney('275.05')).toBe(27505);
+    expect(parseMoney('٣٠٠')).toBe(30000);
+    expect(parseMoney('1,250')).toBe(125000);
+    expect(parseMoney('0')).toBe(0);
+  });
+
+  it('rejects amounts that are not valid', () => {
+    for (const text of ['', 'abc', '-5', '1.234', '1.', '.5']) {
+      expect(parseMoney(text)).toBeNull();
+    }
+  });
+
+  it('turns piasters back into the text of an amount field', () => {
+    expect(moneyInput(30000)).toBe('300');
+    expect(moneyInput(27550)).toBe('275.5');
+    expect(moneyInput(27505)).toBe('275.05');
+    for (const piasters of [0, 1, 99, 100, 27550, 27505, 10000000]) {
+      expect(parseMoney(moneyInput(piasters))).toBe(piasters);
+    }
+  });
+
+  it('formats times in 12-hour Arabic form', () => {
+    expect(formatTime('16:30:00')).toBe('4:30 م');
+    expect(formatTime('09:05:00')).toBe('9:05 ص');
+    expect(formatTime('00:00:00')).toBe('12:00 ص');
+    expect(formatTime('12:15:00')).toBe('12:15 م');
+  });
+
+  it('converts between input and API times', () => {
+    expect(toApiTime('16:30')).toBe('16:30:00');
+    expect(toApiTime('16:30:00')).toBe('16:30:00');
+    expect(toInputTime('16:30:00')).toBe('16:30');
+  });
+
+  it('converts Arabic-Indic and Eastern Arabic-Indic digits', () => {
+    expect(toWesternDigits('٠١٢٣٤٥٦٧٨٩')).toBe('0123456789');
+    expect(toWesternDigits('۰۱۲۳۴۵۶۷۸۹')).toBe('0123456789');
+  });
+});

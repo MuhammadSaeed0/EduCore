@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService, LoginFailure } from '../../core/auth.service';
+import { CentreService } from '../../core/centre.service';
 
 const messages: Record<LoginFailure, string> = {
   invalid: 'بيانات الدخول غير صحيحة.',
@@ -14,7 +15,8 @@ const messages: Record<LoginFailure, string> = {
   selector: 'app-login-page',
   imports: [ReactiveFormsModule],
   template: `
-    <form class="card" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <form class="card login" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <h1>{{ centres.centre()?.name }}</h1>
       <h2>تسجيل الدخول</h2>
 
       <label for="login">رقم الموبايل أو البريد الإلكتروني</label>
@@ -30,7 +32,7 @@ const messages: Record<LoginFailure, string> = {
       />
 
       @if (error(); as reason) {
-        <p class="status" role="alert" [attr.data-error]="reason">{{ messages[reason] }}</p>
+        <p class="status error" role="alert" [attr.data-error]="reason">{{ messages[reason] }}</p>
       }
 
       <button type="submit" [disabled]="busy()">دخول</button>
@@ -40,6 +42,7 @@ const messages: Record<LoginFailure, string> = {
 export class LoginPage {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  protected readonly centres = inject(CentreService);
 
   protected readonly messages = messages;
   protected readonly busy = signal(false);

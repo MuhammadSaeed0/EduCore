@@ -1,0 +1,79 @@
+import { DayOfWeek } from '../core/api/models';
+
+/** Western digits in Arabic text (decided for EduCore: clearer next to phone numbers). */
+const numberFormat = new Intl.NumberFormat('ar-EG-u-nu-latn', {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 2,
+});
+
+export const dayNames: Record<DayOfWeek, string> = {
+  0: 'الأحد',
+  1: 'الاثنين',
+  2: 'الثلاثاء',
+  3: 'الأربعاء',
+  4: 'الخميس',
+  5: 'الجمعة',
+  6: 'السبت',
+};
+
+/** Days in the order an Egyptian week is read (Saturday first). */
+export const weekOrder: DayOfWeek[] = [6, 0, 1, 2, 3, 4, 5];
+
+/** 30000 → "300 ج.م" */
+export function formatMoney(piasters: number): string {
+  return `${numberFormat.format(piasters / 100)} ج.م`;
+}
+
+/** Pounds as typed by a user ("300", "275.5", "٣٠٠") → piasters, or null when not a valid amount. */
+export function parseMoney(text: string): number | null {
+  const normalized = toWesternDigits(text)
+    .trim()
+    .replace(/[,،\s]/g, '')
+    .replace('٫', '.');
+  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) {
+    return null;
+  }
+  const [whole, fraction = ''] = normalized.split('.');
+  return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+}
+
+/** Piasters → the text shown in an amount field ("300", "275.5"). */
+export function moneyInput(piasters: number): string {
+  const whole = Math.trunc(piasters / 100);
+  const fraction = piasters % 100;
+  return fraction === 0
+    ? String(whole)
+    : `${whole}.${String(fraction).padStart(2, '0').replace(/0$/, '')}`;
+}
+
+/** "16:30:00" → "4:30 م" */
+export function formatTime(time: string): string {
+  const [h, m] = time.split(':').map(Number);
+  const period = h < 12 ? 'ص' : 'م';
+  const hour12 = h % 12 === 0 ? 12 : h % 12;
+  return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
+}
+
+/** "16:30" (from <input type=time>) → "16:30:00"; "16:30:00" passes through. */
+export function toApiTime(value: string): string {
+  return value.length === 5 ? `${value}:00` : value;
+}
+
+/** "16:30:00" → "16:30" for <input type=time>. */
+export function toInputTime(value: string): string {
+  return value.slice(0, 5);
+}
+
+export function toWesternDigits(text: string): string {
+  return text
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+}
+
+export function roleName(role: string): string {
+  return (
+    ({ Manager: 'مدير', Employee: 'موظف', PlatformAdmin: 'مدير المنصة' } as Record<string, string>)[
+      role
+    ] ?? role
+  );
+}

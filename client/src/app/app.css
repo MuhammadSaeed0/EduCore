@@ -1,9 +1,3 @@
-.shell {
-  max-width: 40rem;
-  margin: 4rem auto;
-  padding: 0 1rem;
-}
-
 .status[data-state='suspended'],
 .status[data-state='unknown'],
 .status[data-state='offline'] {

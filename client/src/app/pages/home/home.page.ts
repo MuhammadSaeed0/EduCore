@@ -1,81 +1,43 @@
-import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { GroupsApi } from '../../core/api/groups.api';
+import { TeachersApi } from '../../core/api/teachers.api';
 
-interface UserListItem {
-  id: number;
-  fullName: string;
-  email: string | null;
-  phone: string | null;
-  roles: string[];
-  isActive: boolean;
-}
-
-const roleLabels: Record<string, string> = {
-  Manager: 'مدير',
-  Employee: 'موظف',
-  PlatformAdmin: 'مدير المنصة',
-};
-
+/** Landing page after sign-in: a greeting, a few counts and quick links. */
 @Component({
   selector: 'app-home-page',
+  imports: [RouterLink],
   template: `
     @let user = auth.user();
-    @if (user) {
-      <section class="card">
-        <p class="welcome">أهلًا، {{ user.fullName }}</p>
-        <p class="muted">الصلاحية: {{ roles(user.roles) }}</p>
-        <button type="button" (click)="logout()">تسجيل الخروج</button>
-      </section>
+    <h1>أهلًا، {{ user?.fullName }}</h1>
 
-      @if (users(); as list) {
-        <section class="card">
-          <h2>مستخدمو السنتر</h2>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">الاسم</th>
-                <th scope="col">الدخول</th>
-                <th scope="col">الصلاحية</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (item of list; track item.id) {
-                <tr>
-                  <td>{{ item.fullName }}</td>
-                  <td dir="ltr">{{ item.email ?? item.phone }}</td>
-                  <td>{{ roles(item.roles) }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </section>
-      }
-    }
+    <div class="stats">
+      <a class="stat card" routerLink="/groups">
+        <span class="stat-value">{{ groups() ?? '—' }}</span>
+        <span class="stat-label">مجموعة نشطة</span>
+      </a>
+      <a class="stat card" routerLink="/teachers">
+        <span class="stat-value">{{ teachers() ?? '—' }}</span>
+        <span class="stat-label">مدرس</span>
+      </a>
+    </div>
   `,
 })
 export class HomePage implements OnInit {
   protected readonly auth = inject(AuthService);
-  private readonly http = inject(HttpClient);
-  private readonly router = inject(Router);
+  private readonly groupsApi = inject(GroupsApi);
+  private readonly teachersApi = inject(TeachersApi);
 
-  protected readonly users = signal<UserListItem[] | null>(null);
+  protected readonly groups = signal<number | null>(null);
+  protected readonly teachers = signal<number | null>(null);
 
   ngOnInit(): void {
-    if (this.auth.isManager()) {
-      this.http.get<UserListItem[]>('/api/users').subscribe({
-        next: (list) => this.users.set(list),
-        error: () => this.users.set(null),
-      });
-    }
-  }
-
-  protected roles(roles: string[]): string {
-    return roles.map((role) => roleLabels[role] ?? role).join('، ');
-  }
-
-  logout(): void {
-    this.auth.logout().subscribe(() => void this.router.navigateByUrl('/login'));
+    this.groupsApi
+      .list()
+      .subscribe({ next: (list) => this.groups.set(list.length), error: () => undefined });
+    this.teachersApi
+      .list()
+      .subscribe({ next: (list) => this.teachers.set(list.length), error: () => undefined });
   }
 }

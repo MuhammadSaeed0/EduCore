@@ -1,0 +1,44 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import { Enrollment, Group, GroupFilter, GroupInput } from './models';
+
+@Injectable({ providedIn: 'root' })
+export class GroupsApi {
+  private readonly http = inject(HttpClient);
+
+  list(filter: GroupFilter = {}): Observable<Group[]> {
+    let params = new HttpParams();
+    for (const key of ['subjectId', 'gradeId', 'teacherId'] as const) {
+      const value = filter[key];
+      if (value != null) {
+        params = params.set(key, String(value));
+      }
+    }
+    if (filter.includeArchived) {
+      params = params.set('includeArchived', 'true');
+    }
+    return this.http.get<Group[]>('/api/groups', { params });
+  }
+
+  get(id: number): Observable<Group> {
+    return this.http.get<Group>(`/api/groups/${id}`);
+  }
+
+  create(input: GroupInput): Observable<Group> {
+    return this.http.post<Group>('/api/groups', input);
+  }
+
+  update(id: number, input: GroupInput): Observable<Group> {
+    return this.http.put<Group>(`/api/groups/${id}`, input);
+  }
+
+  setActive(id: number, active: boolean): Observable<Group> {
+    return this.http.post<Group>(`/api/groups/${id}/${active ? 'restore' : 'archive'}`, null);
+  }
+
+  enrollments(id: number, includeEnded = false): Observable<Enrollment[]> {
+    const params = includeEnded ? new HttpParams().set('includeEnded', 'true') : new HttpParams();
+    return this.http.get<Enrollment[]>(`/api/groups/${id}/enrollments`, { params });
+  }
+}

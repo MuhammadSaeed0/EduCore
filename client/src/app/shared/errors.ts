@@ -1,0 +1,58 @@
+import { HttpErrorResponse } from '@angular/common/http';
+
+/** Field name → error codes, as returned by the API (camelCase field names). */
+export type FieldErrors = Record<string, string[]>;
+
+const messages: Record<string, string> = {
+  required: 'هذا الحقل مطلوب.',
+  too_long: 'النص أطول من المسموح.',
+  out_of_range: 'القيمة خارج النطاق المسموح.',
+  invalid_phone: 'رقم الموبايل غير صحيح.',
+  invalid_amount: 'اكتب المبلغ بالجنيه، بحد أقصى رقمين بعد العلامة العشرية.',
+  not_found: 'العنصر المختار غير موجود.',
+  archived: 'العنصر المختار مؤرشف.',
+  duplicate: 'الاسم مستخدم بالفعل.',
+  already_enrolled: 'الطالب مسجل بالفعل في هذه المجموعة.',
+  already_ended: 'تم إنهاء هذا التسجيل من قبل.',
+  invalid_times: 'وقت النهاية لازم يكون بعد وقت البداية.',
+  too_many: 'العدد أكبر من المسموح.',
+  before_start: 'التاريخ قبل تاريخ البداية.',
+};
+
+export function errorMessage(code: string): string {
+  return messages[code] ?? 'قيمة غير صحيحة.';
+}
+
+export interface ApiFailure {
+  /** Messages for specific fields. */
+  fields: FieldErrors;
+  /** A message for the whole form, when the failure is not about one field. */
+  general: string | null;
+}
+
+/** Turns an HTTP failure into field errors and/or one general message in Arabic. */
+export function readApiFailure(error: unknown): ApiFailure {
+  if (!(error instanceof HttpErrorResponse)) {
+    return { fields: {}, general: 'حدث خطأ غير متوقع.' };
+  }
+
+  const body = error.error as { errors?: FieldErrors } | null;
+  if (
+    (error.status === 400 || error.status === 409) &&
+    body?.errors &&
+    Object.keys(body.errors).length > 0
+  ) {
+    return { fields: body.errors, general: null };
+  }
+
+  switch (error.status) {
+    case 0:
+      return { fields: {}, general: 'تعذر الاتصال بالخادم. حاول مرة أخرى.' };
+    case 403:
+      return { fields: {}, general: 'ليس لديك صلاحية لتنفيذ هذا الإجراء.' };
+    case 404:
+      return { fields: {}, general: 'العنصر غير موجود. ربما تم حذفه أو لا يخص هذا السنتر.' };
+    default:
+      return { fields: {}, general: 'تعذر حفظ البيانات. حاول مرة أخرى.' };
+  }
+}

@@ -1,0 +1,87 @@
+import { Component, inject, signal } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { AuthService } from '../core/auth.service';
+import { CentreService } from '../core/centre.service';
+import { ConfirmDialogComponent } from '../shared/confirm';
+import { roleName } from '../shared/format';
+
+interface NavItem {
+  path: string;
+  label: string;
+  managerOnly: boolean;
+  exact: boolean;
+}
+
+const navItems: NavItem[] = [
+  { path: '/', label: 'الرئيسية', managerOnly: false, exact: true },
+  { path: '/groups', label: 'المجموعات', managerOnly: false, exact: false },
+  { path: '/teachers', label: 'المدرسون', managerOnly: false, exact: false },
+  { path: '/settings', label: 'الإعدادات', managerOnly: true, exact: false },
+];
+
+/** Frame of the signed-in app: centre name, navigation, user and sign-out. */
+@Component({
+  selector: 'app-shell',
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, ConfirmDialogComponent],
+  template: `
+    <header class="topbar">
+      <button
+        type="button"
+        class="menu-toggle secondary"
+        [attr.aria-expanded]="menuOpen()"
+        aria-controls="main-nav"
+        (click)="menuOpen.set(!menuOpen())"
+      >
+        القائمة
+      </button>
+      <span class="brand">{{ centres.centre()?.name }}</span>
+      @if (auth.user(); as user) {
+        <span class="who">{{ user.fullName }} · {{ roles(user.roles) }}</span>
+      }
+      <button type="button" class="secondary" (click)="logout()">تسجيل الخروج</button>
+    </header>
+
+    <div class="layout">
+      <nav id="main-nav" class="sidenav" [class.open]="menuOpen()" aria-label="القائمة الرئيسية">
+        <ul>
+          @for (item of items(); track item.path) {
+            <li>
+              <a
+                [routerLink]="item.path"
+                routerLinkActive="active"
+                [routerLinkActiveOptions]="{ exact: item.exact }"
+                (click)="menuOpen.set(false)"
+                >{{ item.label }}</a
+              >
+            </li>
+          }
+        </ul>
+      </nav>
+      <main class="content">
+        <router-outlet />
+      </main>
+    </div>
+
+    <app-confirm-dialog />
+  `,
+})
+export class ShellComponent {
+  protected readonly auth = inject(AuthService);
+  protected readonly centres = inject(CentreService);
+  private readonly router = inject(Router);
+
+  protected readonly menuOpen = signal(false);
+
+  protected items(): NavItem[] {
+    const manager = this.auth.isManager();
+    return navItems.filter((item) => manager || !item.managerOnly);
+  }
+
+  protected roles(roles: string[]): string {
+    return roles.map(roleName).join('، ');
+  }
+
+  logout(): void {
+    this.auth.logout().subscribe(() => void this.router.navigateByUrl('/login'));
+  }
+}
