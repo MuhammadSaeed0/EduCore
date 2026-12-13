@@ -14,6 +14,7 @@ import { choose, signInAs, type } from '../../testing/test-helpers';
 import { GroupDetailPage } from './group-detail.page';
 import { GroupFormPage } from './group-form.page';
 import { GroupsPage } from './groups.page';
+import { useCentre } from '../../testing/centre';
 
 const subjects = [
   { id: 1, name: 'رياضيات', isActive: true },
@@ -63,6 +64,7 @@ describe('groups pages', () => {
         { provide: Clock, useValue: { today: () => '2026-12-13' } },
       ],
     });
+    useCentre();
     http = TestBed.inject(HttpTestingController);
   });
 
@@ -367,6 +369,17 @@ describe('groups pages', () => {
         (a) => a.textContent!.trim() === 'تسجيل حضور اليوم',
       )!;
       expect(today.getAttribute('href')).toBe('/groups/5/attendance/2026-12-13');
+    });
+
+    it('hides sessions and asks for none when attendance is off', async () => {
+      useCentre(['billing']);
+      await signInAs('Employee');
+      const page = await open('/groups/5');
+      get('/api/groups/5').flush(group);
+      get('/api/groups/5/enrollments').flush([]);
+      await page.harness.fixture.whenStable();
+      http.expectNone('/api/groups/5/sessions');
+      expect(page.el.querySelector('section[aria-labelledby="sessions-title"]')).toBeNull();
     });
 
     it('loads students who left when asked', async () => {

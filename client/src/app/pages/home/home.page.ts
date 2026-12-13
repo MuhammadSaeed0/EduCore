@@ -1,6 +1,8 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { CentreService } from '../../core/centre.service';
+import { Feature } from '../../core/features';
 import { GroupsApi } from '../../core/api/groups.api';
 import { Group, Schedule } from '../../core/api/models';
 import { StudentsApi } from '../../core/api/students.api';
@@ -49,9 +51,11 @@ import { formatTime } from '../../shared/format';
               </td>
               <td>{{ time(item.slot.startTime) }} - {{ time(item.slot.endTime) }}</td>
               <td class="row-actions">
-                <a class="button" [routerLink]="['/groups', item.group.id, 'attendance', today]">
-                  تسجيل الحضور
-                </a>
+                @if (attendanceOn()) {
+                  <a class="button" [routerLink]="['/groups', item.group.id, 'attendance', today]">
+                    تسجيل الحضور
+                  </a>
+                }
               </td>
             </tr>
           } @empty {
@@ -69,6 +73,8 @@ export class HomePage implements OnInit {
   private readonly groupsApi = inject(GroupsApi);
   private readonly teachersApi = inject(TeachersApi);
   private readonly studentsApi = inject(StudentsApi);
+  private readonly centres = inject(CentreService);
+  protected readonly attendanceOn = computed(() => this.centres.hasFeature(Feature.attendance));
 
   protected readonly students = signal<number | null>(null);
   protected readonly groups = signal<number | null>(null);

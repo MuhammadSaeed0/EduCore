@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { CentreService } from '../core/centre.service';
+import { Feature } from '../core/features';
 import { ConfirmDialogComponent } from '../shared/confirm';
 import { roleName } from '../shared/format';
 
@@ -10,6 +11,8 @@ interface NavItem {
   label: string;
   managerOnly: boolean;
   exact: boolean;
+  /** Shown only when this feature is on. */
+  feature?: string;
 }
 
 const navItems: NavItem[] = [
@@ -17,9 +20,27 @@ const navItems: NavItem[] = [
   { path: '/students', label: 'الطلاب', managerOnly: false, exact: false },
   { path: '/groups', label: 'المجموعات', managerOnly: false, exact: false },
   { path: '/teachers', label: 'المدرسون', managerOnly: false, exact: false },
-  { path: '/charges', label: 'الاشتراكات', managerOnly: false, exact: false },
-  { path: '/payments', label: 'المدفوعات', managerOnly: false, exact: false },
-  { path: '/reports', label: 'التقارير', managerOnly: false, exact: false },
+  {
+    path: '/charges',
+    label: 'الاشتراكات',
+    managerOnly: false,
+    exact: false,
+    feature: Feature.billing,
+  },
+  {
+    path: '/payments',
+    label: 'المدفوعات',
+    managerOnly: false,
+    exact: false,
+    feature: Feature.billing,
+  },
+  {
+    path: '/reports',
+    label: 'التقارير',
+    managerOnly: false,
+    exact: false,
+    feature: Feature.billing,
+  },
   { path: '/settings', label: 'الإعدادات', managerOnly: true, exact: false },
 ];
 
@@ -78,7 +99,10 @@ export class ShellComponent {
 
   protected items(): NavItem[] {
     const manager = this.auth.isManager();
-    return navItems.filter((item) => manager || !item.managerOnly);
+    return navItems.filter(
+      (item) =>
+        (manager || !item.managerOnly) && (!item.feature || this.centres.hasFeature(item.feature)),
+    );
   }
 
   protected roles(roles: string[]): string {

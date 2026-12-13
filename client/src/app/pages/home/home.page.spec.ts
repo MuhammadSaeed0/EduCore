@@ -7,6 +7,7 @@ import { Group } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
 import { signInAs } from '../../testing/test-helpers';
 import { HomePage } from './home.page';
+import { useCentre } from '../../testing/centre';
 
 const base: Omit<Group, 'id' | 'name' | 'schedules'> = {
   subjectId: 1,
@@ -33,6 +34,7 @@ describe('home page', () => {
         { provide: Clock, useValue: { today: () => '2026-12-13' } },
       ],
     });
+    useCentre();
     http = TestBed.inject(HttpTestingController);
   });
 
@@ -83,6 +85,30 @@ describe('home page', () => {
     expect(section.querySelector('a.button')!.getAttribute('href')).toBe(
       '/groups/3/attendance/2026-12-13',
     );
+  });
+
+  it('lists today’s groups without the attendance link when attendance is off', async () => {
+    useCentre(['billing']);
+    await signInAs('Employee');
+    const harness = await RouterTestingHarness.create('/');
+    http
+      .expectOne((r) => r.url === '/api/students')
+      .flush({ items: [], total: 0, page: 1, pageSize: 1 });
+    http.expectOne('/api/teachers').flush([]);
+    http.expectOne('/api/groups').flush([
+      {
+        ...base,
+        id: 3,
+        name: 'صباح الأحد',
+        schedules: [{ day: 0, startTime: '09:00:00', endTime: '10:30:00' }],
+      },
+    ]);
+    await harness.fixture.whenStable();
+    const section = harness.routeNativeElement!.querySelector(
+      'section[aria-labelledby="today-title"]',
+    )!;
+    expect(section.querySelector('tbody td')!.textContent!.trim()).toBe('صباح الأحد');
+    expect(section.querySelector('a.button')).toBeNull();
   });
 
   it('says when no group meets today', async () => {

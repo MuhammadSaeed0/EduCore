@@ -355,3 +355,21 @@ export interface MonthlyReport {
   groups: MonthlyGroupLine[];
   teachers: MonthlyTeacherLine[];
 }
+
+/** 1 = basic, 2 = full. */
+export type FeatureTier = 1 | 2;
+
+export interface FeatureState {
+  key: string;
+  tier: FeatureTier;
+  /** False while the feature is planned but not built yet. */
+  isAvailable: boolean;
+  inPlan: boolean;
+  isEnabled: boolean;
+}
+
+export interface CentreFeatures {
+  planCode: string;
+  planName: string;
+  features: FeatureState[];
+}

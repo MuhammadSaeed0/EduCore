@@ -1,6 +1,8 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { CentreService } from '../../core/centre.service';
+import { Feature } from '../../core/features';
 import { AttendanceApi } from '../../core/api/attendance.api';
 import { GroupsApi } from '../../core/api/groups.api';
 import { Enrollment, Group, SessionSummary, StudentListItem } from '../../core/api/models';
@@ -113,46 +115,48 @@ import { scheduleText } from './schedule-text';
         </table>
       </section>
 
-      <section class="card" aria-labelledby="sessions-title">
-        <div class="page-header">
-          <h2 id="sessions-title">الحصص</h2>
-          @if (g.isActive) {
-            <a class="button" [routerLink]="['/groups', g.id, 'attendance', today]">
-              تسجيل حضور اليوم
-            </a>
-          }
-        </div>
-        <table class="data">
-          <thead>
-            <tr>
-              <th scope="col">التاريخ</th>
-              <th scope="col">حاضر</th>
-              <th scope="col">غائب</th>
-              <th scope="col">بعذر</th>
-              <th scope="col">ملاحظات</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (s of sessions(); track s.id) {
-              <tr>
-                <td>
-                  <a dir="ltr" [routerLink]="['/groups', g.id, 'attendance', s.date]">{{
-                    date(s.date)
-                  }}</a>
-                </td>
-                <td>{{ s.present }}</td>
-                <td>{{ s.absent }}</td>
-                <td>{{ s.excused }}</td>
-                <td>{{ s.notes }}</td>
-              </tr>
-            } @empty {
-              <tr>
-                <td colspan="5">لم تسجل حصص في آخر 90 يومًا.</td>
-              </tr>
+      @if (attendanceOn()) {
+        <section class="card" aria-labelledby="sessions-title">
+          <div class="page-header">
+            <h2 id="sessions-title">الحصص</h2>
+            @if (g.isActive) {
+              <a class="button" [routerLink]="['/groups', g.id, 'attendance', today]">
+                تسجيل حضور اليوم
+              </a>
             }
-          </tbody>
-        </table>
-      </section>
+          </div>
+          <table class="data">
+            <thead>
+              <tr>
+                <th scope="col">التاريخ</th>
+                <th scope="col">حاضر</th>
+                <th scope="col">غائب</th>
+                <th scope="col">بعذر</th>
+                <th scope="col">ملاحظات</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (s of sessions(); track s.id) {
+                <tr>
+                  <td>
+                    <a dir="ltr" [routerLink]="['/groups', g.id, 'attendance', s.date]">{{
+                      date(s.date)
+                    }}</a>
+                  </td>
+                  <td>{{ s.present }}</td>
+                  <td>{{ s.absent }}</td>
+                  <td>{{ s.excused }}</td>
+                  <td>{{ s.notes }}</td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="5">لم تسجل حصص في آخر 90 يومًا.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </section>
+      }
     }
   `,
 })
@@ -161,8 +165,10 @@ export class GroupDetailPage implements OnInit {
   private readonly api = inject(GroupsApi);
   private readonly attendance = inject(AttendanceApi);
   private readonly confirm = inject(ConfirmService);
+  private readonly centres = inject(CentreService);
   private readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
 
+  protected readonly attendanceOn = computed(() => this.centres.hasFeature(Feature.attendance));
   protected readonly group = signal<Group | null>(null);
   protected readonly enrollments = signal<Enrollment[]>([]);
   protected readonly sessions = signal<SessionSummary[]>([]);
@@ -180,10 +186,12 @@ export class GroupDetailPage implements OnInit {
   ngOnInit(): void {
     this.loadGroup();
     this.loadEnrollments();
-    this.attendance.sessions(this.id).subscribe({
-      next: (sessions) => this.sessions.set(sessions),
-      error: () => this.sessions.set([]),
-    });
+    if (this.attendanceOn()) {
+      this.attendance.sessions(this.id).subscribe({
+        next: (sessions) => this.sessions.set(sessions),
+        error: () => this.sessions.set([]),
+      });
+    }
   }
 
   loadGroup(): void {

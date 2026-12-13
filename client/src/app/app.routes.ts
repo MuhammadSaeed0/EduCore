@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard, guestGuard, managerGuard } from './core/auth.guard';
+import { Feature, featureGuard } from './core/features';
 import { unsavedChangesGuard } from './shared/unsaved-changes';
 
 export const routes: Routes = [
@@ -66,35 +67,41 @@ export const routes: Routes = [
       },
       {
         path: 'groups/:id/attendance/:date',
+        canActivate: [featureGuard(Feature.attendance)],
         canDeactivate: [unsavedChangesGuard],
         loadComponent: () =>
           import('./features/attendance/attendance.page').then((m) => m.AttendancePage),
       },
       {
         path: 'charges',
+        canActivate: [featureGuard(Feature.billing)],
         loadComponent: () => import('./features/billing/charges.page').then((m) => m.ChargesPage),
       },
       {
         path: 'payments',
+        canActivate: [featureGuard(Feature.billing)],
         loadComponent: () => import('./features/billing/payments.page').then((m) => m.PaymentsPage),
       },
       {
         path: 'payments/new',
+        canActivate: [featureGuard(Feature.billing)],
         loadComponent: () =>
           import('./features/billing/payment-form.page').then((m) => m.PaymentFormPage),
       },
       {
         path: 'payments/:id',
+        canActivate: [featureGuard(Feature.billing)],
         loadComponent: () => import('./features/billing/receipt.page').then((m) => m.ReceiptPage),
       },
       { path: 'reports', pathMatch: 'full', redirectTo: 'reports/overdue' },
       {
         path: 'reports/overdue',
+        canActivate: [featureGuard(Feature.billing)],
         loadComponent: () => import('./features/reports/overdue.page').then((m) => m.OverduePage),
       },
       {
         path: 'reports/monthly',
-        canActivate: [managerGuard],
+        canActivate: [managerGuard, featureGuard(Feature.billing, Feature.monthlyReport)],
         loadComponent: () =>
           import('./features/reports/monthly-report.page').then((m) => m.MonthlyReportPage),
       },

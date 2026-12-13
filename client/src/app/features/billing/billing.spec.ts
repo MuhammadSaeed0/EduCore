@@ -4,7 +4,6 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Charge, Payment, StudentBalance } from '../../core/api/models';
-import { CentreService } from '../../core/centre.service';
 import { Clock } from '../../shared/clock';
 import { ConfirmService } from '../../shared/confirm';
 import { choose, signInAs, type } from '../../testing/test-helpers';
@@ -12,6 +11,7 @@ import { ChargesPage } from './charges.page';
 import { PaymentFormPage } from './payment-form.page';
 import { PaymentsPage } from './payments.page';
 import { ReceiptPage } from './receipt.page';
+import { useCentre } from '../../testing/centre';
 
 const charge = (
   id: number,
@@ -98,6 +98,7 @@ describe('billing pages', () => {
         { provide: Clock, useValue: { today: () => '2026-12-13' } },
       ],
     });
+    useCentre();
     http = TestBed.inject(HttpTestingController);
   });
 
@@ -206,12 +207,6 @@ describe('billing pages', () => {
   describe('receipt', () => {
     async function openReceipt(role: 'Manager' | 'Employee', value: Payment = payment) {
       await signInAs(role);
-      TestBed.inject(CentreService).centre.set({
-        slug: 'alnoor',
-        name: 'سنتر النور',
-        currency: 'EGP',
-        primaryHostName: null,
-      });
       const harness = await RouterTestingHarness.create('/payments/40');
       http.expectOne('/api/payments/40').flush(value);
       await harness.fixture.whenStable();

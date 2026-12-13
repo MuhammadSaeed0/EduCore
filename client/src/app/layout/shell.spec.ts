@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { signInAs } from '../testing/test-helpers';
 import { ShellComponent } from './shell';
+import { useCentre } from '../testing/centre';
 
 describe('ShellComponent', () => {
   beforeEach(() => {
@@ -15,6 +16,7 @@ describe('ShellComponent', () => {
         provideHttpClientTesting(),
       ],
     });
+    useCentre();
   });
 
   afterEach(() => TestBed.inject(HttpTestingController).verify());
@@ -52,5 +54,11 @@ describe('ShellComponent', () => {
       'المدفوعات',
       'التقارير',
     ]);
+  });
+
+  it('hides billing pages and reports when billing is off', async () => {
+    useCentre(['attendance']);
+    await signInAs('Manager');
+    expect(await navLabels()).toEqual(['الرئيسية', 'الطلاب', 'المجموعات', 'المدرسون', 'الإعدادات']);
   });
 });

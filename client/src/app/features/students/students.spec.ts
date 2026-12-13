@@ -19,6 +19,7 @@ import { choose, signInAs, type } from '../../testing/test-helpers';
 import { StudentDetailPage } from './student-detail.page';
 import { StudentFormPage } from './student-form.page';
 import { StudentsPage } from './students.page';
+import { useCentre } from '../../testing/centre';
 
 const grades = [
   { id: 10, name: 'الصف الأول الثانوي', sortOrder: 10, isActive: true },
@@ -120,6 +121,7 @@ describe('student pages', () => {
         provideHttpClientTesting(),
       ],
     });
+    useCentre();
     http = TestBed.inject(HttpTestingController);
   });
 
@@ -360,6 +362,21 @@ describe('student pages', () => {
       expect(section.querySelector('a.button')!.getAttribute('href')).toBe(
         '/payments/new?studentId=7',
       );
+    });
+
+    it('hides the account and attendance, and asks for neither, when their features are off', async () => {
+      useCentre([]);
+      await signInAs('Employee');
+      const harness = await RouterTestingHarness.create('/students/7');
+      http.expectOne('/api/students/7').flush(student);
+      http.expectOne('/api/groups').flush(groups);
+      await harness.fixture.whenStable();
+      http.expectNone('/api/students/7/attendance');
+      http.expectNone('/api/students/7/balance');
+      const el = harness.routeNativeElement!;
+      expect(el.querySelector('section[aria-labelledby="account-title"]')).toBeNull();
+      expect(el.querySelector('section[aria-labelledby="attendance-title"]')).toBeNull();
+      expect(el.querySelector('section[aria-labelledby="groups-title"]')).not.toBeNull();
     });
 
     it('lets employees edit but not archive', async () => {

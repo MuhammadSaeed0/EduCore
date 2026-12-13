@@ -4,12 +4,14 @@ import { UsersApi } from '../../core/api/users.api';
 import { readApiFailure } from '../../shared/errors';
 import { roleName } from '../../shared/format';
 import { CatalogEditorComponent } from './catalog-editor';
+import { FeaturesEditorComponent } from './features-editor';
 
 @Component({
   selector: 'app-settings-page',
-  imports: [CatalogEditorComponent],
+  imports: [CatalogEditorComponent, FeaturesEditorComponent],
   template: `
     <h1>الإعدادات</h1>
+    <app-features-editor />
     <app-catalog-editor kind="grades" />
     <app-catalog-editor kind="subjects" />
 

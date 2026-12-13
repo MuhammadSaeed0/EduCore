@@ -120,7 +120,7 @@ it off; full-plan features start off. Switching on a key outside the plan answer
 `409 not_in_plan`.
 
 | Key | Tier | Covers |
-|---|---|---|
+| --- | --- | --- |
 | `attendance` | basic | attendance sheets |
 | `billing` | basic | charges, payments, receipts, balances, overdue report |
 | `monthly_report` | basic | the monthly report (also needs `billing`) |
@@ -129,7 +129,8 @@ it off; full-plan features start off. Switching on a key outside the plan answer
 Controllers or actions marked `[RequireFeature(key)]` answer `403 feature_disabled` when the
 feature is off. A test requires every endpoint to carry a feature or to be in the short list of
 core controllers (sign-in, centre, students, groups, teachers, grades, subjects, users,
-features). The client hides switched-off parts using `features` from `GET /api/centre`; that is
+features). The client hides switched-off parts using `features` from `GET /api/centre` (menu
+items, cards, the monthly tab, guarded routes) and managers switch them in Settings; that is
 only for display. Plans are assigned to centres by the platform administration (phase 7).
 
 ## Tests

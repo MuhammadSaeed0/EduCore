@@ -8,6 +8,7 @@ import { Clock } from '../../shared/clock';
 import { signInAs } from '../../testing/test-helpers';
 import { MonthlyReportPage } from './monthly-report.page';
 import { OverduePage } from './overdue.page';
+import { useCentre } from '../../testing/centre';
 
 const report: MonthlyReport = {
   month: '2026-12-01',
@@ -61,6 +62,7 @@ describe('report pages', () => {
         { provide: Clock, useValue: { today: () => '2026-12-13' } },
       ],
     });
+    useCentre();
     http = TestBed.inject(HttpTestingController);
   });
 
@@ -116,6 +118,17 @@ describe('report pages', () => {
     http
       .expectOne('/api/reports/overdue?page=2')
       .flush({ items: [], total: 51, page: 2, pageSize: 50 });
+  });
+
+  it('hides the monthly tab from managers when the monthly report is off', async () => {
+    useCentre(['attendance', 'billing']);
+    await signInAs('Manager');
+    const harness = await RouterTestingHarness.create('/reports/overdue');
+    http.expectOne('/api/reports/overdue').flush({ items: [], total: 0, page: 1, pageSize: 50 });
+    await harness.fixture.whenStable();
+    const tabs = harness.routeNativeElement!.querySelector('.tabs')!;
+    expect(tabs.textContent).toContain('المتأخرات');
+    expect(tabs.textContent).not.toContain('التقرير الشهري');
   });
 
   it('shows the month’s totals, per group and per teacher, and loads another month', async () => {

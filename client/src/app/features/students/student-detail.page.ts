@@ -1,6 +1,8 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { CentreService } from '../../core/centre.service';
+import { Feature } from '../../core/features';
 import { AttendanceApi } from '../../core/api/attendance.api';
 import { BillingApi } from '../../core/api/billing.api';
 import { GroupsApi } from '../../core/api/groups.api';
@@ -144,117 +146,121 @@ import { attendanceNames, formatDate, formatMoney, formatMonth } from '../../sha
         </table>
       </section>
 
-      <section class="card" aria-labelledby="account-title">
-        <div class="page-header">
-          <h2 id="account-title">الحساب</h2>
-          <a class="button" routerLink="/payments/new" [queryParams]="{ studentId: s.id }"
-            >تسجيل دفعة</a
-          >
-        </div>
-        @if (balance(); as b) {
-          <dl class="details">
-            <dt>المستحق حتى الآن</dt>
-            <dd>{{ money(b.duePiasters) }}</dd>
-            <dt>اشتراكات شهور قادمة</dt>
-            <dd>{{ money(b.upcomingPiasters) }}</dd>
-            <dt>إجمالي المدفوع</dt>
-            <dd>{{ money(b.paidPiasters) }}</dd>
-          </dl>
+      @if (billingOn()) {
+        <section class="card" aria-labelledby="account-title">
+          <div class="page-header">
+            <h2 id="account-title">الحساب</h2>
+            <a class="button" routerLink="/payments/new" [queryParams]="{ studentId: s.id }"
+              >تسجيل دفعة</a
+            >
+          </div>
+          @if (balance(); as b) {
+            <dl class="details">
+              <dt>المستحق حتى الآن</dt>
+              <dd>{{ money(b.duePiasters) }}</dd>
+              <dt>اشتراكات شهور قادمة</dt>
+              <dd>{{ money(b.upcomingPiasters) }}</dd>
+              <dt>إجمالي المدفوع</dt>
+              <dd>{{ money(b.paidPiasters) }}</dd>
+            </dl>
 
-          <h3>الاشتراكات غير المدفوعة</h3>
-          <table class="data unpaid">
+            <h3>الاشتراكات غير المدفوعة</h3>
+            <table class="data unpaid">
+              <thead>
+                <tr>
+                  <th scope="col">الشهر</th>
+                  <th scope="col">المجموعة</th>
+                  <th scope="col">المطلوب</th>
+                  <th scope="col">الباقي</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (c of unpaid(); track c.id) {
+                  <tr>
+                    <td>{{ month(c.month) }}</td>
+                    <td>{{ c.groupName }}</td>
+                    <td>{{ money(c.netPiasters) }}</td>
+                    <td>{{ money(c.remainingPiasters) }}</td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="4">لا توجد اشتراكات غير مدفوعة.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+
+            <h3>آخر المدفوعات</h3>
+            <table class="data payments">
+              <thead>
+                <tr>
+                  <th scope="col">رقم الإيصال</th>
+                  <th scope="col">التاريخ</th>
+                  <th scope="col">المبلغ</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of b.recentPayments; track p.id) {
+                  <tr [class.archived]="p.isVoided">
+                    <td>
+                      <a [routerLink]="['/payments', p.id]" dir="ltr">{{ p.receiptNumber }}</a>
+                      @if (p.isVoided) {
+                        <span class="badge">ملغي</span>
+                      }
+                    </td>
+                    <td dir="ltr">{{ date(p.paidOn) }}</td>
+                    <td>{{ money(p.amountPiasters) }}</td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="3">لا توجد مدفوعات.</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </section>
+      }
+
+      @if (attendanceOn()) {
+        <section class="card" aria-labelledby="attendance-title">
+          <h2 id="attendance-title">الحضور</h2>
+          @if (attendance().length > 0) {
+            <p class="counts">
+              حاضر {{ attendanceCounts()[1] }} · غائب {{ attendanceCounts()[2] }} · بعذر
+              {{ attendanceCounts()[3] }}
+            </p>
+          }
+          <table class="data">
             <thead>
               <tr>
-                <th scope="col">الشهر</th>
-                <th scope="col">المجموعة</th>
-                <th scope="col">المطلوب</th>
-                <th scope="col">الباقي</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (c of unpaid(); track c.id) {
-                <tr>
-                  <td>{{ month(c.month) }}</td>
-                  <td>{{ c.groupName }}</td>
-                  <td>{{ money(c.netPiasters) }}</td>
-                  <td>{{ money(c.remainingPiasters) }}</td>
-                </tr>
-              } @empty {
-                <tr>
-                  <td colspan="4">لا توجد اشتراكات غير مدفوعة.</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-
-          <h3>آخر المدفوعات</h3>
-          <table class="data payments">
-            <thead>
-              <tr>
-                <th scope="col">رقم الإيصال</th>
                 <th scope="col">التاريخ</th>
-                <th scope="col">المبلغ</th>
+                <th scope="col">المجموعة</th>
+                <th scope="col">الحضور</th>
               </tr>
             </thead>
             <tbody>
-              @for (p of b.recentPayments; track p.id) {
-                <tr [class.archived]="p.isVoided">
+              @for (a of attendance(); track a.sessionId) {
+                <tr>
                   <td>
-                    <a [routerLink]="['/payments', p.id]" dir="ltr">{{ p.receiptNumber }}</a>
-                    @if (p.isVoided) {
-                      <span class="badge">ملغي</span>
-                    }
+                    <a dir="ltr" [routerLink]="['/groups', a.groupId, 'attendance', a.date]">{{
+                      date(a.date)
+                    }}</a>
                   </td>
-                  <td dir="ltr">{{ date(p.paidOn) }}</td>
-                  <td>{{ money(p.amountPiasters) }}</td>
+                  <td>
+                    <a [routerLink]="['/groups', a.groupId]">{{ a.groupName }}</a>
+                  </td>
+                  <td [attr.data-status]="a.status">{{ attendanceNames[a.status] }}</td>
                 </tr>
               } @empty {
                 <tr>
-                  <td colspan="3">لا توجد مدفوعات.</td>
+                  <td colspan="3">لم يسجل له حضور بعد.</td>
                 </tr>
               }
             </tbody>
           </table>
-        }
-      </section>
-
-      <section class="card" aria-labelledby="attendance-title">
-        <h2 id="attendance-title">الحضور</h2>
-        @if (attendance().length > 0) {
-          <p class="counts">
-            حاضر {{ attendanceCounts()[1] }} · غائب {{ attendanceCounts()[2] }} · بعذر
-            {{ attendanceCounts()[3] }}
-          </p>
-        }
-        <table class="data">
-          <thead>
-            <tr>
-              <th scope="col">التاريخ</th>
-              <th scope="col">المجموعة</th>
-              <th scope="col">الحضور</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (a of attendance(); track a.sessionId) {
-              <tr>
-                <td>
-                  <a dir="ltr" [routerLink]="['/groups', a.groupId, 'attendance', a.date]">{{
-                    date(a.date)
-                  }}</a>
-                </td>
-                <td>
-                  <a [routerLink]="['/groups', a.groupId]">{{ a.groupName }}</a>
-                </td>
-                <td [attr.data-status]="a.status">{{ attendanceNames[a.status] }}</td>
-              </tr>
-            } @empty {
-              <tr>
-                <td colspan="3">لم يسجل له حضور بعد.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </section>
+        </section>
+      }
     }
   `,
 })
@@ -265,8 +271,11 @@ export class StudentDetailPage implements OnInit {
   private readonly attendanceApi = inject(AttendanceApi);
   private readonly billingApi = inject(BillingApi);
   private readonly confirm = inject(ConfirmService);
+  private readonly centres = inject(CentreService);
   private readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
 
+  protected readonly attendanceOn = computed(() => this.centres.hasFeature(Feature.attendance));
+  protected readonly billingOn = computed(() => this.centres.hasFeature(Feature.billing));
   protected readonly student = signal<Student | null>(null);
   protected readonly groups = signal<Group[]>([]);
   protected readonly attendance = signal<StudentAttendanceItem[]>([]);
@@ -303,12 +312,16 @@ export class StudentDetailPage implements OnInit {
     this.groupsApi
       .list()
       .subscribe({ next: (groups) => this.groups.set(groups), error: () => undefined });
-    this.attendanceApi
-      .forStudent(this.id)
-      .subscribe({ next: (items) => this.attendance.set(items), error: () => undefined });
-    this.billingApi
-      .balance(this.id)
-      .subscribe({ next: (balance) => this.balance.set(balance), error: () => undefined });
+    if (this.attendanceOn()) {
+      this.attendanceApi
+        .forStudent(this.id)
+        .subscribe({ next: (items) => this.attendance.set(items), error: () => undefined });
+    }
+    if (this.billingOn()) {
+      this.billingApi
+        .balance(this.id)
+        .subscribe({ next: (balance) => this.balance.set(balance), error: () => undefined });
+    }
   }
 
   load(): void {

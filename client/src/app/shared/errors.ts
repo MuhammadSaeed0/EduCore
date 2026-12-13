@@ -25,6 +25,7 @@ const messages: Record<string, string> = {
   below_paid: 'لا يمكن أن يقل الاشتراك بعد الخصم عن المدفوع بالفعل.',
   already_voided: 'تم إلغاء هذا الإيصال من قبل.',
   busy: 'تم تعديل نفس البيانات في نفس اللحظة. حاول مرة أخرى.',
+  not_in_plan: 'هذه الميزة غير متاحة في خطة السنتر.',
 };
 
 export function errorMessage(code: string): string {
@@ -57,7 +58,9 @@ export function readApiFailure(error: unknown): ApiFailure {
     case 0:
       return { fields: {}, general: 'تعذر الاتصال بالخادم. حاول مرة أخرى.' };
     case 403:
-      return { fields: {}, general: 'ليس لديك صلاحية لتنفيذ هذا الإجراء.' };
+      return (error.error as { code?: string } | null)?.code === 'feature_disabled'
+        ? { fields: {}, general: 'هذه الميزة غير مفعلة لهذا السنتر.' }
+        : { fields: {}, general: 'ليس لديك صلاحية لتنفيذ هذا الإجراء.' };
     case 404:
       return { fields: {}, general: 'العنصر غير موجود. ربما تم حذفه أو لا يخص هذا السنتر.' };
     default:
