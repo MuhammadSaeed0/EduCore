@@ -6,10 +6,12 @@
     @switch (result.kind) {
       @case ('ok') {
         <h1>{{ result.centre.name }}</h1>
-        <p class="status" role="status" data-state="ok">النظام متصل.</p>
+        <router-outlet />
       }
       @case ('suspended') {
-        <p class="status" role="alert" data-state="suspended">هذا السنتر موقوف حاليًا. برجاء التواصل مع إدارة المنصة.</p>
+        <p class="status" role="alert" data-state="suspended">
+          هذا السنتر موقوف حاليًا. برجاء التواصل مع إدارة المنصة.
+        </p>
       }
       @case ('unknown') {
         <p class="status" role="alert" data-state="unknown">هذا النطاق غير مسجل.</p>
@@ -20,5 +22,3 @@
     }
   }
 </main>
-
-<router-outlet />

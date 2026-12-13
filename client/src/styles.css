@@ -24,3 +24,93 @@ body {
   background: var(--surface);
   line-height: 1.6;
 }
+
+:root {
+  --border: #d5dbe1;
+  --accent: #1f5fae;
+  --accent-text: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --border: #343c45;
+    --accent: #6ea8ec;
+    --accent-text: #0b1220;
+  }
+}
+
+.card {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+
+.card h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.card label {
+  font-weight: 600;
+}
+
+.card input {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.card button {
+  justify-self: start;
+  padding: 0.55rem 1.4rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--accent);
+  color: var(--accent-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.card button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.card table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.card th,
+.card td {
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+}
+
+.status {
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--surface-muted);
+}
+
+.status[data-error] {
+  color: var(--danger);
+}
+
+.muted {
+  margin: 0;
+  opacity: 0.75;
+}
+
+.welcome {
+  margin: 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+}

@@ -1,18 +1,25 @@
 using EduCore.Domain.Centres;
+using EduCore.Infrastructure.Identity;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace EduCore.Infrastructure.Persistence;
 
-public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options) : DbContext(options)
+public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options)
+    : IdentityDbContext<ApplicationUser, IdentityRole<int>, int>(options)
 {
     public DbSet<Centre> Centres => Set<Centre>();
 
     public DbSet<CentreDomain> CentreDomains => Set<CentreDomain>();
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
     {
-        ArgumentNullException.ThrowIfNull(modelBuilder);
-        modelBuilder.ApplyConfigurationsFromAssembly(typeof(EduCoreDbContext).Assembly);
+        ArgumentNullException.ThrowIfNull(builder);
+        base.OnModelCreating(builder);
+        builder.ApplyConfigurationsFromAssembly(typeof(EduCoreDbContext).Assembly);
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
@@ -50,6 +57,14 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options) : DbCo
                 entry.Entity.HostName = CentreDomain.Normalize(entry.Entity.HostName);
             }
 
+            if (entry.State == EntityState.Added)
+            {
+                entry.Entity.CreatedAtUtc = now;
+            }
+        }
+
+        foreach (var entry in ChangeTracker.Entries<ApplicationUser>())
+        {
             if (entry.State == EntityState.Added)
             {
                 entry.Entity.CreatedAtUtc = now;

@@ -43,8 +43,26 @@ database is seeded with fictional centres, so open one of:
 | <http://mostakbal.localhost:5080> | Mostakbal centre |
 | <http://suspended.localhost:5080> | Suspended centre: API returns 403 |
 | <http://localhost:5080> | Unregistered host: 404 |
+| <http://admin.localhost:5080> | Platform host (`Platform:Hosts`): platform admin sign-in API only |
 
 `GET /api/health` works on any host and returns no tenant data.
+
+### Development accounts
+
+An empty `Users` table is seeded with fictional accounts. They all use the password
+`EduCore-dev-2026`, which exists only in the local development database. Sign in with either the
+e-mail or the phone number (`+20 100 000 0001` and Arabic digits also work).
+
+| Host | Sign in with | Role |
+| --- | --- | --- |
+| alnoor.localhost | `manager@alnoor.test` or `01000000001` | Manager |
+| alnoor.localhost | `01000000002` | Employee |
+| mostakbal.localhost | `manager@mostakbal.test` or `01000000001` | Manager |
+| admin.localhost | `admin@educore.test` | PlatformAdmin |
+
+Accounts belong to one centre: an Alnoor account cannot sign in on Mostakbal's domain, and a
+sign-in cookie copied to another centre's domain is ignored. Platform admins sign in only on the
+hosts listed in `Platform:Hosts`.
 
 For frontend development with live reload, run the API as above and `npx ng serve` in `client/`
 (requests to `/api` are proxied to port 5080).
@@ -54,6 +72,15 @@ For frontend development with live reload, run the API as above and `npx ng serv
 The connection string is `ConnectionStrings:EduCore`. Development uses the LocalDB value in
 `appsettings.Development.json`. Other environments must set the environment variable
 `ConnectionStrings__EduCore`; never commit credentials.
+
+| Setting | Purpose |
+| --- | --- |
+| `Platform:Hosts` | Host names of the platform admin site (empty by default: no platform sign-in) |
+| `Security:LoginAttemptsPerMinute` | Sign-in attempts allowed per IP and host per minute (default 10) |
+
+Sign-in uses an HttpOnly cookie (`EduCore.Auth`). Unsafe requests need the `X-XSRF-TOKEN` header
+matching the `XSRF-TOKEN` cookie issued by `GET /api/auth/session`. Data-protection keys are
+stored in the database table `DataProtectionKeys`, so sessions survive restarts.
 
 ## Tests
 

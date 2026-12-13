@@ -1,20 +1,32 @@
+using EduCore.Api.Auth;
+using EduCore.Domain.Centres;
 using EduCore.Infrastructure.Tenancy;
+using Microsoft.Extensions.Options;
 
 namespace EduCore.Api.Tenancy;
 
 /// <summary>
-/// Resolves the centre for every request from the Host header and stores it in the
-/// request-scoped tenant context.
+/// Resolves what the request host is, and stores it in the request-scoped tenant context:
 /// <list type="bullet">
-/// <item>Unknown host: 404. No tenant data, no Angular shell, no default centre.</item>
-/// <item>Suspended centre: API requests get 403; the static shell still loads so it can explain.</item>
+/// <item>A configured platform host: platform administration. Only auth and platform APIs exist there.</item>
+/// <item>A registered centre domain: that centre. A suspended centre gets 403 on API requests;
+/// the static shell still loads so it can explain.</item>
+/// <item>Anything else: 404. No tenant data, no Angular shell, no default centre.</item>
 /// </list>
 /// Only the Host header is used. Client-supplied centre ids and X-Forwarded-Host are ignored.
 /// </summary>
-public sealed class TenantResolutionMiddleware(RequestDelegate next)
+public sealed class TenantResolutionMiddleware(RequestDelegate next, IOptions<PlatformOptions> platformOptions)
 {
     /// <summary>Endpoints that never touch tenant data and must work on any host.</summary>
     private static readonly PathString[] TenantAgnosticPaths = [new("/api/health")];
+
+    /// <summary>API areas available on platform hosts.</summary>
+    private static readonly PathString[] PlatformApiPaths = [new("/api/auth"), new("/api/platform")];
+
+    private readonly HashSet<string> _platformHosts = platformOptions.Value.Hosts
+        .Select(CentreDomain.Normalize)
+        .Where(h => h.Length > 0)
+        .ToHashSet(StringComparer.Ordinal);
 
     public async Task InvokeAsync(HttpContext context, ITenantResolver resolver, ITenantContextSetter tenantContext)
     {
@@ -26,7 +38,23 @@ public sealed class TenantResolutionMiddleware(RequestDelegate next)
         }
 
         var isApi = path.StartsWithSegments("/api");
-        var tenant = await resolver.ResolveAsync(context.Request.Host.Host, context.RequestAborted);
+        var host = CentreDomain.Normalize(context.Request.Host.Host);
+
+        if (_platformHosts.Contains(host))
+        {
+            if (isApi && !Array.Exists(PlatformApiPaths, p => path.StartsWithSegments(p)))
+            {
+                await RejectAsync(context, isApi, StatusCodes.Status404NotFound, "not_found",
+                    "Not available on the platform site.", "غير متاح.");
+                return;
+            }
+
+            tenantContext.SetPlatform();
+            await next(context);
+            return;
+        }
+
+        var tenant = await resolver.ResolveAsync(host, context.RequestAborted);
 
         if (tenant is null)
         {

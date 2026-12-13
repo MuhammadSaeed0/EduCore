@@ -4,16 +4,6 @@
   padding: 0 1rem;
 }
 
-.status {
-  padding: 0.75rem 1rem;
-  border-radius: 0.5rem;
-  background: var(--surface-muted);
-}
-
-.status[data-state='ok'] {
-  color: var(--success);
-}
-
 .status[data-state='suspended'],
 .status[data-state='unknown'],
 .status[data-state='offline'] {

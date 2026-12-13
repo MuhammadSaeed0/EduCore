@@ -1,12 +1,14 @@
+using EduCore.Api.Auth;
 using EduCore.Api.Development;
 using EduCore.Api.Tenancy;
 using EduCore.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers();
+builder.Services.AddControllers(options => options.AddAntiforgeryValidation());
 builder.Services.AddProblemDetails();
 builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddEduCoreAuth(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
@@ -28,13 +30,19 @@ app.UseMiddleware<TenantResolutionMiddleware>();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
+app.UseRouting();
+app.UseAuthentication();
+// A sign-in cookie only counts on the centre (or platform host) it was issued for.
+app.UseMiddleware<SignedInUserGuardMiddleware>();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapControllers();
 
 // Unknown API routes return 404 instead of falling through to the Angular shell.
-app.MapFallback("/api/{*path}", () => Results.NotFound());
-app.MapFallbackToFile("index.html");
+app.MapFallback("/api/{*path}", () => Results.NotFound()).AllowAnonymous();
+// The shell itself is public; the data behind it is not.
+app.MapFallbackToFile("index.html").AllowAnonymous();
 
 await app.RunAsync();
 

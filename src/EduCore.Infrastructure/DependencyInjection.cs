@@ -1,8 +1,13 @@
+using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Persistence;
 using EduCore.Infrastructure.Tenancy;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace EduCore.Infrastructure;
 
@@ -31,6 +36,21 @@ public static class DependencyInjection
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.AddScoped<ITenantContextSetter>(sp => sp.GetRequiredService<TenantContext>());
 
+        services.AddDataProtection().SetApplicationName("EduCore");
+        services.AddSingleton<IConfigureOptions<KeyManagementOptions>>(sp =>
+            new ConfigureOptions<KeyManagementOptions>(o =>
+                o.XmlRepository = new DataProtectionKeyStore(sp.GetRequiredService<IServiceScopeFactory>())));
+
         return services;
+    }
+
+    /// <summary>Registers the EF Core user and role stores and EduCore's account services.</summary>
+    public static IdentityBuilder AddEduCoreStores(this IdentityBuilder builder)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        builder.AddEntityFrameworkStores<EduCoreDbContext>()
+            .AddClaimsPrincipalFactory<EduCoreClaimsPrincipalFactory>();
+        builder.Services.AddScoped<UserAccountService>();
+        return builder;
     }
 }

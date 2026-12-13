@@ -1,10 +1,12 @@
 using EduCore.Infrastructure.Tenancy;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace EduCore.Api.Controllers;
 
 /// <summary>Public identity of the centre that owns the requested domain.</summary>
 [ApiController]
+[AllowAnonymous]
 [Route("api/centre")]
 public sealed class CentreController(ITenantContext tenant) : ControllerBase
 {

@@ -1,0 +1,85 @@
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import {
+  ActivatedRouteSnapshot,
+  Router,
+  RouterStateSnapshot,
+  UrlTree,
+  provideRouter,
+} from '@angular/router';
+import { Observable, firstValueFrom } from 'rxjs';
+import { authGuard, guestGuard } from './auth.guard';
+import { authInterceptor } from './auth.interceptor';
+import { AuthService } from './auth.service';
+
+describe('auth guards and interceptor', () => {
+  let http: HttpTestingController;
+  let router: Router;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    router = TestBed.inject(Router);
+  });
+
+  afterEach(() => http.verify());
+
+  function run(guard: typeof authGuard): Promise<boolean | UrlTree> {
+    const result = TestBed.runInInjectionContext(() =>
+      guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
+    ) as Observable<boolean | UrlTree>;
+    const value = firstValueFrom(result);
+    http.expectOne('/api/auth/session').flush(session);
+    return value;
+  }
+
+  let session: { authenticated: boolean; user: unknown };
+
+  it('sends visitors who are not signed in to the sign-in page', async () => {
+    session = { authenticated: false, user: null };
+    const result = await run(authGuard);
+    expect(router.serializeUrl(result as UrlTree)).toBe('/login');
+  });
+
+  it('lets signed-in users through', async () => {
+    session = { authenticated: true, user: { id: 1, roles: [] } };
+    expect(await run(authGuard)).toBe(true);
+  });
+
+  it('sends signed-in users away from the sign-in page', async () => {
+    session = { authenticated: true, user: { id: 1, roles: [] } };
+    const result = await run(guestGuard);
+    expect(router.serializeUrl(result as UrlTree)).toBe('/');
+  });
+
+  it('forgets the user and goes to sign-in when the API answers 401', async () => {
+    const auth = TestBed.inject(AuthService);
+    const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    const request = firstValueFrom(TestBed.inject(HttpClient).get('/api/users')).catch(() => null);
+    http.expectOne('/api/users').flush(null, { status: 401, statusText: 'Unauthorized' });
+    await request;
+
+    expect(auth.user()).toBeNull();
+    expect(navigate).toHaveBeenCalledWith('/login');
+  });
+
+  it('does not redirect when the sign-in request itself is rejected', async () => {
+    const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    const request = firstValueFrom(TestBed.inject(HttpClient).post('/api/auth/login', {})).catch(
+      () => null,
+    );
+    http.expectOne('/api/auth/login').flush(null, { status: 401, statusText: 'Unauthorized' });
+    await request;
+
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});

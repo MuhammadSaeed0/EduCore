@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
 import { App } from './app';
 
 describe('App', () => {
@@ -10,7 +11,7 @@ describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
     http = TestBed.inject(HttpTestingController);
   });
@@ -27,7 +28,12 @@ describe('App', () => {
 
   it('shows the centre resolved by the server and uses its name as the page title', async () => {
     const el = await render((req) =>
-      req.flush({ slug: 'alnoor', name: 'Alnoor Centre', currency: 'EGP', primaryHostName: 'alnoor.test' }),
+      req.flush({
+        slug: 'alnoor',
+        name: 'Alnoor Centre',
+        currency: 'EGP',
+        primaryHostName: 'alnoor.test',
+      }),
     );
 
     expect(el.querySelector('h1')?.textContent).toContain('Alnoor Centre');

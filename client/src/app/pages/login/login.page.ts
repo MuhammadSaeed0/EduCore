@@ -1,0 +1,76 @@
+import { Component, inject, signal } from '@angular/core';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { Router } from '@angular/router';
+import { AuthService, LoginFailure } from '../../core/auth.service';
+
+const messages: Record<LoginFailure, string> = {
+  invalid: 'بيانات الدخول غير صحيحة.',
+  throttled: 'محاولات كثيرة. برجاء المحاولة بعد دقيقة.',
+  suspended: 'هذا السنتر موقوف حاليًا.',
+  offline: 'تعذر الاتصال بالخادم. برجاء المحاولة مرة أخرى.',
+};
+
+@Component({
+  selector: 'app-login-page',
+  imports: [ReactiveFormsModule],
+  template: `
+    <form class="card" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <h2>تسجيل الدخول</h2>
+
+      <label for="login">رقم الموبايل أو البريد الإلكتروني</label>
+      <input id="login" formControlName="login" autocomplete="username" dir="ltr" />
+
+      <label for="password">كلمة المرور</label>
+      <input
+        id="password"
+        type="password"
+        formControlName="password"
+        autocomplete="current-password"
+        dir="ltr"
+      />
+
+      @if (error(); as reason) {
+        <p class="status" role="alert" [attr.data-error]="reason">{{ messages[reason] }}</p>
+      }
+
+      <button type="submit" [disabled]="busy()">دخول</button>
+    </form>
+  `,
+})
+export class LoginPage {
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+
+  protected readonly messages = messages;
+  protected readonly busy = signal(false);
+  protected readonly error = signal<LoginFailure | null>(null);
+  protected readonly form = inject(NonNullableFormBuilder).group({
+    login: ['', Validators.required],
+    password: ['', Validators.required],
+  });
+
+  submit(): void {
+    if (this.busy()) {
+      return;
+    }
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      this.error.set('invalid');
+      return;
+    }
+
+    this.busy.set(true);
+    this.error.set(null);
+    const { login, password } = this.form.getRawValue();
+
+    this.auth.login(login, password).subscribe((result) => {
+      this.busy.set(false);
+      if (result.ok) {
+        void this.router.navigateByUrl('/');
+      } else {
+        this.error.set(result.reason);
+        this.form.controls.password.reset();
+      }
+    });
+  }
+}
