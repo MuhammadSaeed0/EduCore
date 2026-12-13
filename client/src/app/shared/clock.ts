@@ -37,3 +37,9 @@ export function weekdayOf(value: string): DayOfWeek {
   const [year, month, day] = value.split('-').map(Number);
   return new Date(Date.UTC(year, month - 1, day)).getUTCDay() as DayOfWeek;
 }
+
+/** "2026-12" → "2027-01". */
+export function nextMonth(month: string): string {
+  const [year, m] = month.split('-').map(Number);
+  return m === 12 ? `${year + 1}-01` : `${year}-${String(m + 1).padStart(2, '0')}`;
+}

@@ -87,6 +87,17 @@ export const routes: Routes = [
         path: 'payments/:id',
         loadComponent: () => import('./features/billing/receipt.page').then((m) => m.ReceiptPage),
       },
+      { path: 'reports', pathMatch: 'full', redirectTo: 'reports/overdue' },
+      {
+        path: 'reports/overdue',
+        loadComponent: () => import('./features/reports/overdue.page').then((m) => m.OverduePage),
+      },
+      {
+        path: 'reports/monthly',
+        canActivate: [managerGuard],
+        loadComponent: () =>
+          import('./features/reports/monthly-report.page').then((m) => m.MonthlyReportPage),
+      },
       {
         path: 'settings',
         canActivate: [managerGuard],

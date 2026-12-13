@@ -4,7 +4,7 @@ import { AuthService } from '../../core/auth.service';
 import { BillingApi } from '../../core/api/billing.api';
 import { GroupsApi } from '../../core/api/groups.api';
 import { Charge, ChargeStatusFilter, Group, PagedResult } from '../../core/api/models';
-import { Clock } from '../../shared/clock';
+import { Clock, nextMonth } from '../../shared/clock';
 import { ConfirmService } from '../../shared/confirm';
 import { failureText, readApiFailure } from '../../shared/errors';
 import { formatMoney, formatMonth, moneyInput, parseMoney } from '../../shared/format';
@@ -340,10 +340,4 @@ export class ChargesPage implements OnInit {
         error: (error: unknown) => this.error.set(readApiFailure(error).general),
       });
   }
-}
-
-/** "2026-12" → "2027-01". */
-export function nextMonth(month: string): string {
-  const [year, m] = month.split('-').map(Number);
-  return m === 12 ? `${year + 1}-01` : `${year}-${String(m + 1).padStart(2, '0')}`;
 }

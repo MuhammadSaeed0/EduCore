@@ -1,4 +1,4 @@
-import { addDays, isIsoDate, weekdayOf } from './clock';
+import { addDays, isIsoDate, nextMonth, weekdayOf } from './clock';
 
 describe('date helpers', () => {
   it('accepts only real dates written as yyyy-MM-dd', () => {
@@ -18,5 +18,10 @@ describe('date helpers', () => {
   it('gives the day of the week with Sunday as 0', () => {
     expect(weekdayOf('2026-12-13')).toBe(0);
     expect(weekdayOf('2026-12-12')).toBe(6);
+  });
+
+  it('moves to the next month across a year', () => {
+    expect(nextMonth('2026-12')).toBe('2027-01');
+    expect(nextMonth('2026-09')).toBe('2026-10');
   });
 });
