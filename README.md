@@ -101,6 +101,15 @@ explicitly.
 Application code must not use `IgnoreQueryFilters`, `ExecuteSql*`, `FromSql*` or `SqlQuery`;
 a test scans `src/` for them. Money is stored in piasters (integers).
 
+Billing rules that the database itself enforces:
+
+- A monthly charge cannot be paid beyond its net amount (`CK_MonthlyCharges_Paid`).
+- `MonthlyCharges.Version` is a `rowversion`: two payments or voids that read the same charge
+  cannot both save, so a lost update cannot overpay it. The losing request retries, then answers
+  `409 busy`.
+- Receipt numbers are unique per centre; payments are voided, never deleted, and the person who
+  recorded or voided a payment comes from the signed-in session, never from the request.
+
 ## Tests
 
 ```bash

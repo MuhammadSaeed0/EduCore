@@ -119,6 +119,87 @@ public sealed class TenantIsolationDataTests(ApiFixture fixture)
 
         error = await Assert.ThrowsAsync<SqlException>(() => command.ExecuteNonQueryAsync());
         Assert.Equal(547, error.Number);
+
+        // Money and attendance rows of one centre cannot point at another centre's rows either.
+        var crossCentreRows = new (string Sql, (string Name, int Value)[] Values)[]
+        {
+            (
+                "INSERT INTO PaymentAllocations (CentreId, PaymentId, ChargeId, AmountPiasters) VALUES (@centre, @own, @other, 100)",
+                [("@own", fixture.Alnoor.PaymentId), ("@other", fixture.Mostakbal.ChargeId)]
+            ),
+            (
+                "INSERT INTO MonthlyCharges (CentreId, StudentId, GroupId, Month, AmountPiasters, DiscountPiasters, PaidPiasters, CreatedAtUtc) " +
+                "VALUES (@centre, @other, @own, '2020-01-01', 100, 0, 0, SYSUTCDATETIME())",
+                [("@own", fixture.Alnoor.GroupId), ("@other", fixture.Mostakbal.StudentId)]
+            ),
+            (
+                "INSERT INTO Payments (CentreId, ReceiptNumber, StudentId, AmountPiasters, PaidOn, RecordedByUserId, RecordedByName, CreatedAtUtc) " +
+                "VALUES (@centre, 999999, @other, 100, '2026-09-01', @own, N'x', SYSUTCDATETIME())",
+                [("@own", fixture.Users.AlnoorManager.Id), ("@other", fixture.Mostakbal.StudentId)]
+            ),
+            (
+                "INSERT INTO AttendanceRecords (CentreId, SessionId, StudentId, Status) VALUES (@centre, @own, @other, 1)",
+                [("@own", fixture.Alnoor.SessionId), ("@other", fixture.Mostakbal.StudentId)]
+            ),
+            (
+                "INSERT INTO GroupSessions (CentreId, GroupId, Date, CreatedAtUtc) VALUES (@centre, @other, '2020-01-01', SYSUTCDATETIME())",
+                [("@other", fixture.Mostakbal.GroupId)]
+            ),
+        };
+        foreach (var (sql, values) in crossCentreRows)
+        {
+            command.CommandText = sql;
+            command.Parameters.Clear();
+            command.Parameters.AddWithValue("@centre", fixture.Centres.Alnoor.Id);
+            foreach (var (name, value) in values)
+            {
+                command.Parameters.AddWithValue(name, value);
+            }
+
+            error = await Assert.ThrowsAsync<SqlException>(() => command.ExecuteNonQueryAsync());
+            Assert.True(error.Number == 547, $"{sql} failed with {error.Number}: {error.Message}");
+        }
+    }
+
+    [Fact]
+    public async Task Database_refuses_paying_a_charge_beyond_its_net_amount()
+    {
+        await using var connection = new SqlConnection(fixture.ConnectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE MonthlyCharges SET PaidPiasters = AmountPiasters - DiscountPiasters + 1 WHERE Id = @id";
+        command.Parameters.AddWithValue("@id", fixture.Alnoor.ChargeId);
+
+        var error = await Assert.ThrowsAsync<SqlException>(() => command.ExecuteNonQueryAsync());
+        Assert.Equal(547, error.Number); // check constraint violation
+    }
+
+    /// <summary>
+    /// Two payments that read the same charge before either is saved: the second save must fail,
+    /// or its paid amount silently overwrites the first one's.
+    /// </summary>
+    [Fact]
+    public async Task Charges_changed_by_someone_else_since_they_were_read_cannot_be_saved()
+    {
+        await using var first = fixture.CreateDbContext(fixture.Centres.Alnoor);
+        await using var second = fixture.CreateDbContext(fixture.Centres.Alnoor);
+        var firstCopy = await first.MonthlyCharges.SingleAsync(c => c.Id == fixture.Alnoor.ChargeId);
+        var secondCopy = await second.MonthlyCharges.SingleAsync(c => c.Id == fixture.Alnoor.ChargeId);
+        try
+        {
+            firstCopy.PaidPiasters += 100;
+            await first.SaveChangesAsync();
+
+            secondCopy.PaidPiasters += 100;
+            await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => second.SaveChangesAsync());
+        }
+        finally
+        {
+            await using var restore = fixture.CreateDbContext(fixture.Centres.Alnoor);
+            var charge = await restore.MonthlyCharges.SingleAsync(c => c.Id == fixture.Alnoor.ChargeId);
+            charge.PaidPiasters = CentreData.PaidPiasters;
+            await restore.SaveChangesAsync();
+        }
     }
 
     [Fact]

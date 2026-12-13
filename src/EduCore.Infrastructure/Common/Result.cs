@@ -89,4 +89,12 @@ public static class ErrorCodes
     public const string InvalidTimes = "invalid_times";
     public const string TooMany = "too_many";
     public const string BeforeStart = "before_start";
+    public const string InFuture = "in_future";
+    public const string NotEnrolled = "not_enrolled";
+    public const string Duplicated = "duplicated";
+    public const string WrongStudent = "wrong_student";
+    public const string ExceedsRemaining = "exceeds_remaining";
+    public const string BelowPaid = "below_paid";
+    public const string AlreadyVoided = "already_voided";
+    public const string Busy = "busy";
 }

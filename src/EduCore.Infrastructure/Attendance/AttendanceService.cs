@@ -1,0 +1,230 @@
+using EduCore.Domain.Attendance;
+using EduCore.Infrastructure.Common;
+using EduCore.Infrastructure.Persistence;
+using EduCore.Infrastructure.Students;
+using Microsoft.EntityFrameworkCore;
+
+namespace EduCore.Infrastructure.Attendance;
+
+public sealed record AttendanceRow(int StudentId, string StudentName, string? StudentPhone, AttendanceStatus? Status);
+
+/// <summary>A group's attendance sheet for one day; <see cref="Exists"/> is false until it is first saved.</summary>
+public sealed record SessionView(
+    int GroupId,
+    string GroupName,
+    DateOnly Date,
+    bool Exists,
+    string? Notes,
+    IReadOnlyList<AttendanceRow> Students);
+
+public sealed record SessionSummary(int Id, DateOnly Date, int Present, int Absent, int Excused, string? Notes);
+
+public sealed record AttendanceInputRow(int StudentId, AttendanceStatus Status);
+
+public sealed record SessionInput(string? Notes, IReadOnlyList<AttendanceInputRow>? Records);
+
+public sealed record StudentAttendanceItem(int SessionId, int GroupId, string GroupName, DateOnly Date, AttendanceStatus Status);
+
+/// <summary>
+/// Attendance per group and day. Only students who were in the group on that day
+/// (<see cref="Membership.OnDay"/>) can be recorded, and only up to today.
+/// </summary>
+public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock)
+{
+    public const int MaxListed = 200;
+
+    public async Task<Result<SessionView>> GetSessionAsync(int groupId, DateOnly date, CancellationToken cancellationToken = default)
+    {
+        var group = await db.Groups.AsNoTracking()
+            .Where(g => g.Id == groupId)
+            .Select(g => new { g.Name })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (group is null)
+        {
+            return Result<SessionView>.NotFound();
+        }
+
+        if (date > clock.Today)
+        {
+            return Result<SessionView>.Invalid("date", ErrorCodes.InFuture);
+        }
+
+        var session = await db.GroupSessions.AsNoTracking()
+            .Where(s => s.GroupId == groupId && s.Date == date)
+            .Select(s => new { s.Notes, Records = s.Records.Select(r => new { r.StudentId, r.Status }).ToList() })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        // Members on that day, plus anyone already recorded (e.g. an enrollment changed afterwards).
+        var memberIds = await db.Enrollments.Where(e => e.GroupId == groupId).Where(Membership.OnDay(date))
+            .Select(e => e.StudentId)
+            .ToListAsync(cancellationToken);
+        var recorded = session?.Records.ToDictionary(r => r.StudentId, r => r.Status) ?? [];
+        var ids = memberIds.Concat(recorded.Keys).Distinct().ToList();
+
+        var students = await db.Students.AsNoTracking()
+            .Where(s => ids.Contains(s.Id))
+            .OrderBy(s => s.FullName).ThenBy(s => s.Id)
+            .Select(s => new { s.Id, s.FullName, s.Phone })
+            .ToListAsync(cancellationToken);
+
+        var rows = students
+            .Select(s => new AttendanceRow(s.Id, s.FullName, s.Phone, recorded.TryGetValue(s.Id, out var status) ? status : null))
+            .ToList();
+        return Result<SessionView>.Ok(new SessionView(groupId, group.Name, date, session is not null, session?.Notes, rows));
+    }
+
+    /// <summary>Creates or replaces the day's sheet: students left out of <paramref name="input"/> lose their record.</summary>
+    public async Task<Result<SessionView>> SaveSessionAsync(
+        int groupId, DateOnly date, SessionInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        for (var attempt = 1; ; attempt++)
+        {
+            var result = await TrySaveAsync(groupId, date, input, cancellationToken);
+            if (result is not null)
+            {
+                return result;
+            }
+
+            // Someone else created the same day's session at the same moment: start again on top of theirs.
+            db.ChangeTracker.Clear();
+            if (attempt == 3)
+            {
+                return Result<SessionView>.Conflict("date", ErrorCodes.Busy);
+            }
+        }
+    }
+
+    private async Task<Result<SessionView>?> TrySaveAsync(
+        int groupId, DateOnly date, SessionInput input, CancellationToken cancellationToken)
+    {
+        var group = await db.Groups.Where(g => g.Id == groupId).Select(g => new { g.IsActive }).FirstOrDefaultAsync(cancellationToken);
+        if (group is null)
+        {
+            return Result<SessionView>.NotFound();
+        }
+
+        var errors = new ValidationErrors();
+        if (date > clock.Today)
+        {
+            errors.Add("date", ErrorCodes.InFuture);
+        }
+
+        var notes = Input.OptionalText(input.Notes, GroupSession.NotesMaxLength, "notes", errors);
+        var records = input.Records ?? [];
+        if (records.Any(r => !Enum.IsDefined(r.Status)))
+        {
+            errors.Add("records", ErrorCodes.OutOfRange);
+        }
+
+        if (records.Select(r => r.StudentId).Distinct().Count() != records.Count)
+        {
+            errors.Add("records", ErrorCodes.Duplicated);
+        }
+
+        var session = await db.GroupSessions.Include(s => s.Records)
+            .FirstOrDefaultAsync(s => s.GroupId == groupId && s.Date == date, cancellationToken);
+        if (session is null && !group.IsActive)
+        {
+            errors.Add("groupId", ErrorCodes.Archived);
+        }
+
+        var requested = records.Select(r => r.StudentId).ToList();
+        var members = await db.Enrollments.Where(e => e.GroupId == groupId && requested.Contains(e.StudentId))
+            .Where(Membership.OnDay(date))
+            .Select(e => e.StudentId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        if (requested.Except(members).Any())
+        {
+            errors.Add("records", ErrorCodes.NotEnrolled);
+        }
+
+        if (errors.Any)
+        {
+            return Result<SessionView>.Invalid(errors);
+        }
+
+        if (session is null)
+        {
+            session = new GroupSession { GroupId = groupId, Date = date };
+            db.GroupSessions.Add(session);
+        }
+
+        session.Notes = notes;
+        var wanted = records.ToDictionary(r => r.StudentId, r => r.Status);
+        foreach (var record in session.Records.ToList())
+        {
+            if (wanted.Remove(record.StudentId, out var status))
+            {
+                record.Status = status;
+            }
+            else
+            {
+                db.AttendanceRecords.Remove(record);
+            }
+        }
+
+        foreach (var (studentId, status) in wanted)
+        {
+            session.Records.Add(new AttendanceRecord { StudentId = studentId, Status = status });
+        }
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
+        {
+            return null;
+        }
+
+        db.ChangeTracker.Clear();
+        return await GetSessionAsync(groupId, date, cancellationToken);
+    }
+
+    /// <summary>The group's sessions between two dates (default: the last 90 days), newest first.</summary>
+    public async Task<Result<IReadOnlyList<SessionSummary>>> ListSessionsAsync(
+        int groupId, DateOnly? from, DateOnly? to, CancellationToken cancellationToken = default)
+    {
+        if (!await db.Groups.AnyAsync(g => g.Id == groupId, cancellationToken))
+        {
+            return Result<IReadOnlyList<SessionSummary>>.NotFound();
+        }
+
+        var end = to ?? clock.Today;
+        var start = from ?? end.AddDays(-90);
+        var sessions = await db.GroupSessions.AsNoTracking()
+            .Where(s => s.GroupId == groupId && s.Date >= start && s.Date <= end)
+            .OrderByDescending(s => s.Date)
+            .Take(MaxListed)
+            .Select(s => new SessionSummary(
+                s.Id,
+                s.Date,
+                s.Records.Count(r => r.Status == AttendanceStatus.Present),
+                s.Records.Count(r => r.Status == AttendanceStatus.Absent),
+                s.Records.Count(r => r.Status == AttendanceStatus.Excused),
+                s.Notes))
+            .ToListAsync(cancellationToken);
+        return Result<IReadOnlyList<SessionSummary>>.Ok(sessions);
+    }
+
+    /// <summary>A student's attendance, newest first (at most <see cref="MaxListed"/> rows).</summary>
+    public async Task<Result<IReadOnlyList<StudentAttendanceItem>>> ForStudentAsync(
+        int studentId, CancellationToken cancellationToken = default)
+    {
+        if (!await db.Students.AnyAsync(s => s.Id == studentId, cancellationToken))
+        {
+            return Result<IReadOnlyList<StudentAttendanceItem>>.NotFound();
+        }
+
+        var items = await db.AttendanceRecords.AsNoTracking()
+            .Where(r => r.StudentId == studentId)
+            .OrderByDescending(r => r.Session!.Date).ThenBy(r => r.Session!.Group!.Name)
+            .Take(MaxListed)
+            .Select(r => new StudentAttendanceItem(r.SessionId, r.Session!.GroupId, r.Session.Group!.Name, r.Session.Date, r.Status))
+            .ToListAsync(cancellationToken);
+        return Result<IReadOnlyList<StudentAttendanceItem>>.Ok(items);
+    }
+}

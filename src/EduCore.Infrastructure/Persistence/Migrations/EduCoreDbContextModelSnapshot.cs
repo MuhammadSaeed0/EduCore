@@ -227,6 +227,263 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.ToTable("Teachers", (string)null);
                 });
 
+            modelBuilder.Entity("EduCore.Domain.Attendance.AttendanceRecord", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SessionId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Status")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_AttendanceRecords_CentreId_Id");
+
+                    b.HasIndex("CentreId", "StudentId");
+
+                    b.HasIndex("CentreId", "SessionId", "StudentId")
+                        .IsUnique();
+
+                    b.ToTable("AttendanceRecords", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AttendanceRecords_Status", "[Status] IN (1, 2, 3)");
+                        });
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Attendance.GroupSession", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_GroupSessions_CentreId_Id");
+
+                    b.HasIndex("CentreId", "GroupId", "Date")
+                        .IsUnique();
+
+                    b.ToTable("GroupSessions", (string)null);
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Billing.MonthlyCharge", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AmountPiasters")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<int>("DiscountPiasters")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DiscountReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date");
+
+                    b.Property<int>("PaidPiasters")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_MonthlyCharges_CentreId_Id");
+
+                    b.HasIndex("CentreId", "GroupId");
+
+                    b.HasIndex("CentreId", "Month", "GroupId");
+
+                    b.HasIndex("CentreId", "StudentId", "GroupId", "Month")
+                        .IsUnique();
+
+                    b.ToTable("MonthlyCharges", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MonthlyCharges_Amount", "[AmountPiasters] >= 0");
+
+                            t.HasCheckConstraint("CK_MonthlyCharges_Discount", "[DiscountPiasters] >= 0 AND [DiscountPiasters] <= [AmountPiasters]");
+
+                            t.HasCheckConstraint("CK_MonthlyCharges_Month", "DATEPART(day, [Month]) = 1");
+
+                            t.HasCheckConstraint("CK_MonthlyCharges_Paid", "[PaidPiasters] >= 0 AND [PaidPiasters] <= [AmountPiasters] - [DiscountPiasters]");
+                        });
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Billing.Payment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AmountPiasters")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateOnly>("PaidOn")
+                        .HasColumnType("date");
+
+                    b.Property<int>("ReceiptNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RecordedByName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("RecordedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime?>("VoidedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<string>("VoidedByName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int?>("VoidedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_Payments_CentreId_Id");
+
+                    b.HasIndex("RecordedByUserId");
+
+                    b.HasIndex("VoidedByUserId");
+
+                    b.HasIndex("CentreId", "PaidOn");
+
+                    b.HasIndex("CentreId", "ReceiptNumber")
+                        .IsUnique();
+
+                    b.HasIndex("CentreId", "StudentId");
+
+                    b.ToTable("Payments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Payments_Amount", "[AmountPiasters] > 0");
+
+                            t.HasCheckConstraint("CK_Payments_Receipt", "[ReceiptNumber] > 0");
+
+                            t.HasCheckConstraint("CK_Payments_Void", "([VoidedAtUtc] IS NULL AND [VoidedByUserId] IS NULL AND [VoidReason] IS NULL) OR ([VoidedAtUtc] IS NOT NULL AND [VoidedByUserId] IS NOT NULL AND [VoidReason] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Billing.PaymentAllocation", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AmountPiasters")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ChargeId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PaymentId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_PaymentAllocations_CentreId_Id");
+
+                    b.HasIndex("CentreId", "ChargeId");
+
+                    b.HasIndex("CentreId", "PaymentId", "ChargeId")
+                        .IsUnique();
+
+                    b.ToTable("PaymentAllocations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PaymentAllocations_Amount", "[AmountPiasters] > 0");
+                        });
+                });
+
             modelBuilder.Entity("EduCore.Domain.Centres.Centre", b =>
                 {
                     b.Property<int>("Id")
@@ -789,6 +1046,134 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("EduCore.Domain.Attendance.AttendanceRecord", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Domain.Attendance.GroupSession", "Session")
+                        .WithMany("Records")
+                        .HasForeignKey("CentreId", "SessionId")
+                        .HasPrincipalKey("CentreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Domain.Students.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("CentreId", "StudentId")
+                        .HasPrincipalKey("CentreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Session");
+
+                    b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Attendance.GroupSession", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Domain.Academics.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("CentreId", "GroupId")
+                        .HasPrincipalKey("CentreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Billing.MonthlyCharge", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Domain.Academics.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("CentreId", "GroupId")
+                        .HasPrincipalKey("CentreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Domain.Students.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("CentreId", "StudentId")
+                        .HasPrincipalKey("CentreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+
+                    b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Billing.Payment", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("RecordedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("VoidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("EduCore.Domain.Students.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("CentreId", "StudentId")
+                        .HasPrincipalKey("CentreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Billing.PaymentAllocation", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Domain.Billing.MonthlyCharge", "Charge")
+                        .WithMany()
+                        .HasForeignKey("CentreId", "ChargeId")
+                        .HasPrincipalKey("CentreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Domain.Billing.Payment", "Payment")
+                        .WithMany("Allocations")
+                        .HasForeignKey("CentreId", "PaymentId")
+                        .HasPrincipalKey("CentreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Charge");
+
+                    b.Navigation("Payment");
+                });
+
             modelBuilder.Entity("EduCore.Domain.Centres.CentreDomain", b =>
                 {
                     b.HasOne("EduCore.Domain.Centres.Centre", "Centre")
@@ -909,6 +1294,16 @@ namespace EduCore.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("EduCore.Domain.Academics.Group", b =>
                 {
                     b.Navigation("Schedules");
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Attendance.GroupSession", b =>
+                {
+                    b.Navigation("Records");
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Billing.Payment", b =>
+                {
+                    b.Navigation("Allocations");
                 });
 
             modelBuilder.Entity("EduCore.Domain.Centres.Centre", b =>

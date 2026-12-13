@@ -1,4 +1,6 @@
 using EduCore.Domain.Academics;
+using EduCore.Domain.Attendance;
+using EduCore.Domain.Billing;
 using EduCore.Domain.Centres;
 using EduCore.Domain.Students;
 using EduCore.Infrastructure.Academics;
@@ -82,8 +84,8 @@ public sealed class ApiFixture : IAsyncLifetime
         await using var scope = _factory.Services.CreateAsyncScope();
         Users = await TestUsers.SeedAsync(scope.ServiceProvider.GetRequiredService<UserAccountService>(), Centres);
 
-        Alnoor = await CentreData.SeedAsync(CreateDbContext(Centres.Alnoor), "Alnoor");
-        Mostakbal = await CentreData.SeedAsync(CreateDbContext(Centres.Mostakbal), "Mostakbal");
+        Alnoor = await CentreData.SeedAsync(CreateDbContext(Centres.Alnoor), "Alnoor", Users.AlnoorManager);
+        Mostakbal = await CentreData.SeedAsync(CreateDbContext(Centres.Mostakbal), "Mostakbal", Users.MostakbalManager);
     }
 
     public async Task DisposeAsync()
@@ -184,24 +186,62 @@ public sealed class FixedTenant(Centre centre) : ITenantContext
     public int CentreId => centre.Id;
 }
 
-/// <summary>One teacher, group, student and active enrollment seeded into a centre.</summary>
-public sealed record CentreData(int GradeId, int SubjectId, int TeacherId, int GroupId, int StudentId, int EnrollmentId)
+/// <summary>
+/// One teacher, group, student and active enrollment seeded into a centre, plus a session with
+/// the student present, the September 2026 charge and a partial payment of it.
+/// </summary>
+public sealed record CentreData(
+    int GradeId,
+    int SubjectId,
+    int TeacherId,
+    int GroupId,
+    int StudentId,
+    int EnrollmentId,
+    int SessionId,
+    int ChargeId,
+    int PaymentId)
 {
-    public static async Task<CentreData> SeedAsync(EduCoreDbContext db, string label)
+    public static readonly DateOnly SessionDate = new(2026, 9, 5);
+    public static readonly DateOnly ChargeMonth = new(2026, 9, 1);
+    public const int FeePiasters = 25000;
+    public const int PaidPiasters = 10000;
+
+    public static async Task<CentreData> SeedAsync(EduCoreDbContext db, string label, ApplicationUser recorder)
     {
         ArgumentNullException.ThrowIfNull(db);
+        ArgumentNullException.ThrowIfNull(recorder);
         await using (db)
         {
             await CentreCatalogDefaults.ProvisionAsync(db);
             var grade = await db.Grades.OrderBy(g => g.SortOrder).FirstAsync();
             var subject = await db.Subjects.OrderBy(s => s.Name).FirstAsync();
             var teacher = new Teacher { FullName = $"{label} Teacher", Phone = "01100000001" };
-            var group = new Group { Name = $"{label} Group", Subject = subject, Grade = grade, Teacher = teacher, MonthlyFeePiasters = 25000 };
+            var group = new Group { Name = $"{label} Group", Subject = subject, Grade = grade, Teacher = teacher, MonthlyFeePiasters = FeePiasters };
             var student = new Student { FullName = $"{label} Student", Phone = "01200000001", Grade = grade, JoinedOn = new DateOnly(2026, 9, 1) };
             var enrollment = new Enrollment { Student = student, Group = group, EnrolledOn = new DateOnly(2026, 9, 1) };
-            db.AddRange(teacher, group, student, enrollment);
+            var session = new GroupSession
+            {
+                Group = group,
+                Date = SessionDate,
+                Records = [new AttendanceRecord { Student = student, Status = AttendanceStatus.Present }],
+            };
+            var charge = new MonthlyCharge
+            {
+                Student = student, Group = group, Month = ChargeMonth, AmountPiasters = FeePiasters, PaidPiasters = PaidPiasters,
+            };
+            var payment = new Payment
+            {
+                Student = student,
+                ReceiptNumber = 1,
+                AmountPiasters = PaidPiasters,
+                PaidOn = new DateOnly(2026, 9, 3),
+                RecordedByUserId = recorder.Id,
+                RecordedByName = recorder.FullName,
+                Allocations = [new PaymentAllocation { Charge = charge, AmountPiasters = PaidPiasters }],
+            };
+            db.AddRange(teacher, group, student, enrollment, session, charge, payment);
             await db.SaveChangesAsync();
-            return new CentreData(grade.Id, subject.Id, teacher.Id, group.Id, student.Id, enrollment.Id);
+            return new CentreData(grade.Id, subject.Id, teacher.Id, group.Id, student.Id, enrollment.Id, session.Id, charge.Id, payment.Id);
         }
     }
 }

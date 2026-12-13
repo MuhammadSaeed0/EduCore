@@ -1,3 +1,4 @@
+using System.Globalization;
 using EduCore.Domain.Students;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Identity;
@@ -57,6 +58,7 @@ public sealed record StudentQuery(
     public const int MaxPageSize = 100;
     public const int MaxSearchLength = 100;
     public const int MaxPage = 100_000;
+    public const int MinPhoneDigits = 4;
 }
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
@@ -75,7 +77,9 @@ public sealed class StudentService(EduCoreDbContext db, CentreClock clock)
         if (!string.IsNullOrEmpty(search))
         {
             search = search.Length > StudentQuery.MaxSearchLength ? search[..StudentQuery.MaxSearchLength] : search;
-            var phone = LoginIdentifier.NormalizePhone(search);
+            // A full number, or at least MinPhoneDigits digits (Arabic digits allowed), searches the
+            // student's and the guardian's phone; anything else searches the name.
+            var phone = LoginIdentifier.NormalizePhone(search) ?? PartialPhone(search);
             if (phone is not null)
             {
                 var phonePattern = $"%{phone}%";
@@ -228,6 +232,17 @@ public sealed class StudentService(EduCoreDbContext db, CentreClock clock)
 
         await db.SaveChangesAsync(cancellationToken);
         return await GetAsync(id, cancellationToken);
+    }
+
+    /// <summary>Digits only, at least <see cref="StudentQuery.MinPhoneDigits"/> of them, as western digits; otherwise null.</summary>
+    private static string? PartialPhone(string search)
+    {
+        if (search.Length < StudentQuery.MinPhoneDigits || !search.All(char.IsDigit))
+        {
+            return null;
+        }
+
+        return string.Concat(search.Select(c => ((int)char.GetNumericValue(c)).ToString(CultureInfo.InvariantCulture)));
     }
 
     private static string EscapeLike(string value) =>

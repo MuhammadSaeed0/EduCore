@@ -307,6 +307,29 @@ public sealed class AcademicsApiTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Students_are_found_by_part_of_their_or_their_guardians_phone()
+    {
+        using var browser = await ManagerAsync();
+        var guardianPhone = "0129" + Random.Shared.Next(1_000_000, 9_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var student = await ReadAsync<StudentView>(
+            await browser.PostAsync("/api/students", new { fullName = Unique("Phone Search"), gradeId = Own.GradeId, guardianPhone }), HttpStatusCode.Created);
+        var part = guardianPhone[3..9];
+        var arabicPart = string.Concat(part.Select(c => (char)('\u0660' + (c - '0'))));
+
+        foreach (var term in new[] { part, arabicPart, guardianPhone })
+        {
+            var found = await ReadAsync<PagedResult<StudentListItem>>(
+                await browser.GetAsync($"/api/students?search={Uri.EscapeDataString(term)}&pageSize=100"), HttpStatusCode.OK);
+            Assert.Contains(student.Id, found.Items.Select(s => s.Id));
+        }
+
+        // Fewer than four digits is not treated as a phone number.
+        var tooShort = await ReadAsync<PagedResult<StudentListItem>>(
+            await browser.GetAsync($"/api/students?search={guardianPhone[4..7]}&pageSize=100"), HttpStatusCode.OK);
+        Assert.DoesNotContain(student.Id, tooShort.Items.Select(s => s.Id));
+    }
+
+    [Fact]
     public async Task Grade_and_subject_names_are_unique_within_the_centre()
     {
         using var browser = await ManagerAsync();

@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using EduCore.Infrastructure.Academics;
+using EduCore.Infrastructure.Billing;
 using EduCore.Infrastructure.Persistence;
 using EduCore.Infrastructure.Students;
 using EduCore.Tests.Infrastructure;
@@ -48,13 +49,21 @@ public sealed class TenantIsolationApiTests(ApiFixture fixture)
     [InlineData("/api/teachers/{teacher}")]
     [InlineData("/api/groups/{group}")]
     [InlineData("/api/groups/{group}/enrollments")]
+    [InlineData("/api/groups/{group}/sessions")]
+    [InlineData("/api/groups/{group}/sessions/2026-09-05")]
+    [InlineData("/api/students/{student}/attendance")]
+    [InlineData("/api/students/{student}/balance")]
+    [InlineData("/api/charges/{charge}")]
+    [InlineData("/api/payments/{payment}")]
     public async Task Other_centres_rows_are_not_found_by_id(string template)
     {
         using var browser = await AlnoorManagerAsync();
         var path = template
             .Replace("{student}", Other.StudentId.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
             .Replace("{teacher}", Other.TeacherId.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
-            .Replace("{group}", Other.GroupId.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
+            .Replace("{group}", Other.GroupId.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{charge}", Other.ChargeId.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
+            .Replace("{payment}", Other.PaymentId.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
 
         using var response = await browser.GetAsync(path);
 
@@ -237,5 +246,84 @@ public sealed class TenantIsolationApiTests(ApiFixture fixture)
             .Select(s => s.CentreId)
             .SingleAsync();
         Assert.Equal(fixture.Centres.Alnoor.Id, centreId);
+    }
+
+    // ---- Attendance and money (scenario 2: Centre A cannot modify Centre B's payments) --------
+
+    [Fact]
+    public async Task Billing_lists_contain_only_the_centres_own_rows()
+    {
+        using var browser = await AlnoorManagerAsync();
+
+        var charges = await (await browser.GetAsync("/api/charges?pageSize=200")).Content.ReadFromJsonAsync<PagedResult<ChargeView>>();
+        var payments = await (await browser.GetAsync("/api/payments?pageSize=200")).Content.ReadFromJsonAsync<PagedResult<PaymentListItem>>();
+        var overdue = await (await browser.GetAsync("/api/reports/overdue?pageSize=200")).Content.ReadFromJsonAsync<PagedResult<OverdueItem>>();
+
+        await using var db = fixture.CreateDbContext(fixture.Centres.Alnoor);
+        Assert.Equal(await db.MonthlyCharges.CountAsync(), charges!.Total);
+        Assert.Equal(await db.Payments.CountAsync(), payments!.Total);
+        Assert.Contains(charges.Items, c => c.Id == Own.ChargeId);
+        Assert.DoesNotContain(charges.Items, c => c.Id == Other.ChargeId);
+        Assert.DoesNotContain(payments.Items, p => p.Id == Other.PaymentId);
+        Assert.DoesNotContain(overdue!.Items, o => o.StudentId == Other.StudentId);
+    }
+
+    [Fact]
+    public async Task Other_centres_payments_charges_and_attendance_cannot_be_changed()
+    {
+        using var browser = await AlnoorManagerAsync();
+
+        using var voided = await browser.PostAsync($"/api/payments/{Other.PaymentId}/void", new { reason = "not ours" });
+        Assert.Equal(HttpStatusCode.NotFound, voided.StatusCode);
+
+        using var discounted = await browser.SendAsync(HttpMethod.Put, $"/api/charges/{Other.ChargeId}/discount", new { discountPiasters = 100 });
+        Assert.Equal(HttpStatusCode.NotFound, discounted.StatusCode);
+
+        using var attendance = await browser.SendAsync(HttpMethod.Put, $"/api/groups/{Other.GroupId}/sessions/2026-09-05", new
+        {
+            records = new[] { new { studentId = Other.StudentId, status = 2 } },
+        });
+        Assert.Equal(HttpStatusCode.NotFound, attendance.StatusCode);
+
+        // Paying another centre's charge, or for another centre's student.
+        using var foreignCharge = await browser.PostAsync("/api/payments", new
+        {
+            studentId = Own.StudentId,
+            allocations = new[] { new { chargeId = Other.ChargeId, amountPiasters = 100 } },
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, foreignCharge.StatusCode);
+        Assert.Contains("not_found", await ErrorCodesAsync(foreignCharge, "allocations"));
+
+        using var foreignStudent = await browser.PostAsync("/api/payments", new
+        {
+            studentId = Other.StudentId,
+            allocations = new[] { new { chargeId = Other.ChargeId, amountPiasters = 100 } },
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, foreignStudent.StatusCode);
+        Assert.Contains("not_found", await ErrorCodesAsync(foreignStudent, "studentId"));
+
+        // Nothing of Mostakbal's changed.
+        await using var db = fixture.CreateDbContext(fixture.Centres.Mostakbal);
+        var charge = await db.MonthlyCharges.SingleAsync(c => c.Id == Other.ChargeId);
+        Assert.Equal((0, CentreData.PaidPiasters), (charge.DiscountPiasters, charge.PaidPiasters));
+        Assert.Null((await db.Payments.SingleAsync(p => p.Id == Other.PaymentId)).VoidedAtUtc);
+        Assert.Equal(1, await db.PaymentAllocations.CountAsync(a => a.ChargeId == Other.ChargeId));
+        var record = await db.AttendanceRecords.SingleAsync(r => r.SessionId == Other.SessionId);
+        Assert.Equal(EduCore.Domain.Attendance.AttendanceStatus.Present, record.Status);
+    }
+
+    [Fact]
+    public async Task Generating_a_month_charges_only_the_centres_own_students()
+    {
+        using var browser = await AlnoorManagerAsync();
+        await using var other = fixture.CreateDbContext(fixture.Centres.Mostakbal);
+        var before = await other.MonthlyCharges.CountAsync();
+
+        using var response = await browser.PostAsync("/api/charges/generate?month=2026-10");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        Assert.Equal(before, await other.MonthlyCharges.CountAsync());
+        await using var own = fixture.CreateDbContext(fixture.Centres.Alnoor);
+        Assert.True(await own.MonthlyCharges.AnyAsync(c => c.StudentId == Own.StudentId && c.Month == new DateOnly(2026, 10, 1)));
     }
 }

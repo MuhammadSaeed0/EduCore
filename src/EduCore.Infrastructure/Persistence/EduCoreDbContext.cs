@@ -1,5 +1,7 @@
 using System.Reflection;
 using EduCore.Domain.Academics;
+using EduCore.Domain.Attendance;
+using EduCore.Domain.Billing;
 using EduCore.Domain.Centres;
 using EduCore.Domain.Common;
 using EduCore.Domain.Students;
@@ -50,6 +52,16 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
     public DbSet<Student> Students => Set<Student>();
 
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
+
+    public DbSet<GroupSession> GroupSessions => Set<GroupSession>();
+
+    public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
+
+    public DbSet<MonthlyCharge> MonthlyCharges => Set<MonthlyCharge>();
+
+    public DbSet<Payment> Payments => Set<Payment>();
+
+    public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
