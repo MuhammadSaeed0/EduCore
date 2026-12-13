@@ -20,6 +20,11 @@ const messages: Record<string, string> = {
   in_future: 'لا يمكن اختيار تاريخ لم يأت بعد.',
   not_enrolled: 'أحد الطلاب لم يكن في المجموعة في هذا اليوم.',
   duplicated: 'تم تكرار نفس العنصر أكثر من مرة.',
+  wrong_student: 'أحد الاشتراكات المختارة يخص طالبًا آخر.',
+  exceeds_remaining: 'المبلغ أكبر من الباقي على الاشتراك.',
+  below_paid: 'لا يمكن أن يقل الاشتراك بعد الخصم عن المدفوع بالفعل.',
+  already_voided: 'تم إلغاء هذا الإيصال من قبل.',
+  busy: 'تم تعديل نفس البيانات في نفس اللحظة. حاول مرة أخرى.',
 };
 
 export function errorMessage(code: string): string {

@@ -7,7 +7,13 @@ import {
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Student, StudentAttendanceItem, StudentListItem } from '../../core/api/models';
+import {
+  Charge,
+  Student,
+  StudentAttendanceItem,
+  StudentBalance,
+  StudentListItem,
+} from '../../core/api/models';
 import { ConfirmService } from '../../shared/confirm';
 import { choose, signInAs, type } from '../../testing/test-helpers';
 import { StudentDetailPage } from './student-detail.page';
@@ -56,6 +62,47 @@ const attendance: StudentAttendanceItem[] = [
   { sessionId: 2, groupId: 5, groupName: 'رياضيات أولى', date: '2026-12-10', status: 2 },
   { sessionId: 1, groupId: 5, groupName: 'رياضيات أولى', date: '2026-12-03', status: 1 },
 ];
+
+const charge = (id: number, month: string, net: number, paid: number): Charge => ({
+  id,
+  studentId: 7,
+  studentName: 'سارة محمود',
+  groupId: 5,
+  groupName: 'رياضيات أولى',
+  month,
+  amountPiasters: net,
+  discountPiasters: 0,
+  discountReason: null,
+  netPiasters: net,
+  paidPiasters: paid,
+  remainingPiasters: net - paid,
+});
+
+const balance: StudentBalance = {
+  studentId: 7,
+  studentName: 'سارة محمود',
+  netPiasters: 90000,
+  paidPiasters: 40000,
+  duePiasters: 20000,
+  upcomingPiasters: 30000,
+  charges: [
+    charge(3, '2027-01-01', 30000, 0),
+    charge(1, '2026-11-01', 30000, 30000),
+    charge(2, '2026-12-01', 30000, 10000),
+  ],
+  recentPayments: [
+    {
+      id: 11,
+      receiptNumber: 12,
+      studentId: 7,
+      studentName: 'سارة محمود',
+      amountPiasters: 10000,
+      paidOn: '2026-12-02',
+      recordedByName: 'موظف',
+      isVoided: true,
+    },
+  ],
+};
 
 describe('student pages', () => {
   let http: HttpTestingController;
@@ -257,6 +304,7 @@ describe('student pages', () => {
       http.expectOne('/api/students/7').flush(value);
       http.expectOne('/api/groups').flush(groups);
       http.expectOne('/api/students/7/attendance').flush(attendance);
+      http.expectOne('/api/students/7/balance').flush(balance);
       await harness.fixture.whenStable();
       return { harness, el: harness.routeNativeElement! };
     }
@@ -293,6 +341,24 @@ describe('student pages', () => {
       ]);
       expect(section.querySelector('a')!.getAttribute('href')).toBe(
         '/groups/5/attendance/2026-12-10',
+      );
+    });
+
+    it('shows the account: what is due, unpaid months oldest first, and recent receipts', async () => {
+      const { el } = await openDetail('Employee');
+      const section = el.querySelector('section[aria-labelledby="account-title"]')!;
+      expect(section.querySelector('dl')!.textContent).toContain('200 ج.م');
+      expect(section.querySelector('dl')!.textContent).toContain('300 ج.م');
+      const unpaid = Array.from(section.querySelectorAll('table.unpaid tbody tr')).map((r) =>
+        Array.from(r.querySelectorAll('td')).map((td) => td.textContent!.trim()),
+      );
+      expect(unpaid).toEqual([
+        ['ديسمبر 2026', 'رياضيات أولى', '300 ج.م', '200 ج.م'],
+        ['يناير 2027', 'رياضيات أولى', '300 ج.م', '300 ج.م'],
+      ]);
+      expect(section.querySelector('table.payments tbody td')!.textContent).toContain('ملغي');
+      expect(section.querySelector('a.button')!.getAttribute('href')).toBe(
+        '/payments/new?studentId=7',
       );
     });
 

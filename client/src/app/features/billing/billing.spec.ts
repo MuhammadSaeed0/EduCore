@@ -1,0 +1,392 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { Charge, Payment, StudentBalance } from '../../core/api/models';
+import { CentreService } from '../../core/centre.service';
+import { Clock } from '../../shared/clock';
+import { ConfirmService } from '../../shared/confirm';
+import { choose, signInAs, type } from '../../testing/test-helpers';
+import { ChargesPage } from './charges.page';
+import { PaymentFormPage } from './payment-form.page';
+import { PaymentsPage } from './payments.page';
+import { ReceiptPage } from './receipt.page';
+
+const charge = (
+  id: number,
+  month: string,
+  remaining: number,
+  extra: Partial<Charge> = {},
+): Charge => ({
+  id,
+  studentId: 7,
+  studentName: 'سارة محمود',
+  groupId: 5,
+  groupName: 'رياضيات أولى',
+  month,
+  amountPiasters: 30000,
+  discountPiasters: 0,
+  discountReason: null,
+  netPiasters: 30000,
+  paidPiasters: 30000 - remaining,
+  remainingPiasters: remaining,
+  ...extra,
+});
+
+const balance: StudentBalance = {
+  studentId: 7,
+  studentName: 'سارة محمود',
+  netPiasters: 90000,
+  paidPiasters: 40000,
+  duePiasters: 20000,
+  upcomingPiasters: 30000,
+  charges: [
+    charge(3, '2027-01-01', 30000),
+    charge(1, '2026-11-01', 0),
+    charge(2, '2026-12-01', 20000),
+  ],
+  recentPayments: [],
+};
+
+const payment: Payment = {
+  id: 40,
+  receiptNumber: 17,
+  studentId: 7,
+  studentName: 'سارة محمود',
+  amountPiasters: 25000,
+  paidOn: '2026-12-13',
+  notes: null,
+  recordedByName: 'موظف الاستقبال',
+  createdAtUtc: '2026-12-13T10:00:00Z',
+  isVoided: false,
+  voidedAtUtc: null,
+  voidedByName: null,
+  voidReason: null,
+  allocations: [
+    {
+      chargeId: 2,
+      groupId: 5,
+      groupName: 'رياضيات أولى',
+      month: '2026-12-01',
+      amountPiasters: 20000,
+    },
+    {
+      chargeId: 3,
+      groupId: 5,
+      groupName: 'رياضيات أولى',
+      month: '2027-01-01',
+      amountPiasters: 5000,
+    },
+  ],
+};
+
+describe('billing pages', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'charges', component: ChargesPage },
+          { path: 'payments', component: PaymentsPage },
+          { path: 'payments/new', component: PaymentFormPage },
+          { path: 'payments/:id', component: ReceiptPage },
+        ]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: Clock, useValue: { today: () => '2026-12-13' } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  const button = (el: HTMLElement, text: string) =>
+    Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.trim() === text)!;
+  const amountInputs = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll<HTMLInputElement>('input.amount'));
+
+  describe('payment form', () => {
+    async function openForm() {
+      await signInAs('Employee');
+      const harness = await RouterTestingHarness.create('/payments/new?studentId=7');
+      http.expectOne('/api/students/7/balance').flush(balance);
+      await harness.fixture.whenStable();
+      return { harness, el: harness.routeNativeElement! };
+    }
+
+    it('splits the amount over unpaid months, oldest first, and opens the receipt', async () => {
+      const { harness, el } = await openForm();
+      const rows = Array.from(el.querySelectorAll('tbody tr')).map(
+        (r) => r.querySelector('td')!.textContent,
+      );
+      expect(rows).toEqual(['ديسمبر 2026', 'يناير 2027']);
+
+      type(el.querySelector('#payment-total')!, '250');
+      await harness.fixture.whenStable();
+      expect(amountInputs(el).map((i) => i.value)).toEqual(['200', '50']);
+      expect(el.querySelector('.total')!.textContent).toContain('250 ج.م');
+
+      type(el.querySelector('#payment-notes')!, ' نقدًا ');
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      const request = http.expectOne('/api/payments');
+      expect(request.request.body).toEqual({
+        studentId: 7,
+        paidOn: null,
+        notes: 'نقدًا',
+        allocations: [
+          { chargeId: 2, amountPiasters: 20000 },
+          { chargeId: 3, amountPiasters: 5000 },
+        ],
+      });
+      request.flush(payment);
+      await harness.fixture.whenStable();
+      http.expectOne('/api/payments/40').flush(payment);
+      await harness.fixture.whenStable();
+      expect(harness.routeNativeElement!.querySelector('h1')!.textContent).toContain('17');
+    });
+
+    it('lets the split be changed by hand and checks each line before sending', async () => {
+      const { harness, el } = await openForm();
+      type(amountInputs(el)[1], '120.5');
+      await harness.fixture.whenStable();
+      expect(el.querySelector<HTMLInputElement>('#payment-total')!.value).toBe('120.5');
+
+      type(amountInputs(el)[0], '250');
+      await harness.fixture.whenStable();
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      await harness.fixture.whenStable();
+      http.expectNone('/api/payments');
+      expect(el.querySelector('.field-error')!.textContent).toBe('أكبر من الباقي.');
+    });
+
+    it('says when the amount is more than what is owed', async () => {
+      const { harness, el } = await openForm();
+      type(el.querySelector('#payment-total')!, '600');
+      await harness.fixture.whenStable();
+      expect(el.querySelector('[role=alert]')!.textContent).toContain(
+        'المبلغ أكبر من المستحق بـ 100 ج.م',
+      );
+    });
+
+    it('asks for an amount', async () => {
+      const { harness, el } = await openForm();
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      await harness.fixture.whenStable();
+      http.expectNone('/api/payments');
+      expect(el.querySelector('[role=alert]')!.textContent).toBe('اكتب المبلغ المدفوع.');
+    });
+
+    it('shows a conflict in Arabic and reloads what is still owed', async () => {
+      const { harness, el } = await openForm();
+      type(el.querySelector('#payment-total')!, '100');
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      http
+        .expectOne('/api/payments')
+        .flush(
+          { errors: { allocations: ['exceeds_remaining'] } },
+          { status: 400, statusText: 'Bad Request' },
+        );
+      http.expectOne('/api/students/7/balance').flush(balance);
+      await harness.fixture.whenStable();
+      expect(el.querySelector('[role=alert]')!.textContent).toContain(
+        'المبلغ أكبر من الباقي على الاشتراك.',
+      );
+    });
+
+    it('asks for the student first when none is given', async () => {
+      await signInAs('Employee');
+      const harness = await RouterTestingHarness.create('/payments/new');
+      expect(harness.routeNativeElement!.querySelector('app-student-picker')).not.toBeNull();
+    });
+  });
+
+  describe('receipt', () => {
+    async function openReceipt(role: 'Manager' | 'Employee', value: Payment = payment) {
+      await signInAs(role);
+      TestBed.inject(CentreService).centre.set({
+        slug: 'alnoor',
+        name: 'سنتر النور',
+        currency: 'EGP',
+        primaryHostName: null,
+      });
+      const harness = await RouterTestingHarness.create('/payments/40');
+      http.expectOne('/api/payments/40').flush(value);
+      await harness.fixture.whenStable();
+      return { harness, el: harness.routeNativeElement! };
+    }
+
+    it('shows the centre, the months paid and the total, without void for employees', async () => {
+      const { el } = await openReceipt('Employee');
+      expect(el.querySelector('.centre-name')!.textContent).toBe('سنتر النور');
+      const rows = Array.from(el.querySelectorAll('.receipt tbody tr')).map((r) =>
+        Array.from(r.querySelectorAll('td')).map((td) => td.textContent!.trim()),
+      );
+      expect(rows).toEqual([
+        ['ديسمبر 2026', 'رياضيات أولى', '200 ج.م'],
+        ['يناير 2027', 'رياضيات أولى', '50 ج.م'],
+      ]);
+      expect(el.querySelector('.receipt .total')!.textContent).toContain('250 ج.م');
+      expect(el.querySelector('#void-reason')).toBeNull();
+    });
+
+    it('lets a manager void it with a reason after confirming', async () => {
+      const { harness, el } = await openReceipt('Manager');
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+
+      button(el, 'إلغاء الإيصال').click();
+      await harness.fixture.whenStable();
+      expect(el.querySelector('#void-title ~ [role=alert]')!.textContent).toBe('اكتب سبب الإلغاء.');
+      expect(ask).not.toHaveBeenCalled();
+
+      type(el.querySelector('#void-reason')!, 'مبلغ مكرر');
+      button(el, 'إلغاء الإيصال').click();
+      await harness.fixture.whenStable();
+      const request = http.expectOne('/api/payments/40/void');
+      expect(request.request.body).toEqual({ reason: 'مبلغ مكرر' });
+      request.flush({
+        ...payment,
+        isVoided: true,
+        voidedByName: 'المدير',
+        voidReason: 'مبلغ مكرر',
+      });
+      await harness.fixture.whenStable();
+      expect(el.querySelector('h1 .badge')!.textContent).toBe('ملغي');
+      expect(el.textContent).toContain('السبب: مبلغ مكرر');
+      expect(el.querySelector('#void-reason')).toBeNull();
+    });
+  });
+
+  describe('charges', () => {
+    async function openCharges(role: 'Manager' | 'Employee') {
+      await signInAs(role);
+      const harness = await RouterTestingHarness.create('/charges');
+      http.expectOne('/api/groups?includeArchived=true').flush([
+        { id: 5, name: 'رياضيات أولى' },
+        { id: 6, name: 'فيزياء' },
+      ]);
+      http
+        .expectOne('/api/charges?month=2026-12&pageSize=100')
+        .flush({ items: [charge(2, '2026-12-01', 20000)], total: 1, page: 1, pageSize: 100 });
+      await harness.fixture.whenStable();
+      return { harness, el: harness.routeNativeElement! };
+    }
+
+    it('lists this month’s charges with a link to collect, and filters on the server', async () => {
+      const { harness, el } = await openCharges('Employee');
+      const cells = Array.from(el.querySelectorAll('tbody td')).map((td) => td.textContent!.trim());
+      expect(cells.slice(0, 7)).toEqual([
+        'سارة محمود',
+        'رياضيات أولى',
+        '300 ج.م',
+        '—',
+        '300 ج.م',
+        '100 ج.م',
+        '200 ج.م',
+      ]);
+      expect(el.querySelector('td.row-actions a')!.getAttribute('href')).toBe(
+        '/payments/new?studentId=7',
+      );
+      expect(el.textContent).not.toContain('إنشاء اشتراكات');
+      expect(button(el, 'خصم')).toBeUndefined();
+
+      const [status, group] = Array.from(el.querySelectorAll('select'));
+      choose(status, 'غير مدفوع');
+      http
+        .expectOne('/api/charges?month=2026-12&status=1&pageSize=100')
+        .flush({ items: [], total: 0, page: 1, pageSize: 100 });
+      choose(group, 'فيزياء');
+      http
+        .expectOne('/api/charges?month=2026-12&groupId=6&status=1&pageSize=100')
+        .flush({ items: [], total: 0, page: 1, pageSize: 100 });
+      await harness.fixture.whenStable();
+      expect(el.querySelector('tbody td')!.textContent!.trim()).toBe(
+        'لا توجد اشتراكات لهذا الشهر.',
+      );
+    });
+
+    it('lets a manager create the month’s charges after confirming', async () => {
+      const { harness, el } = await openCharges('Manager');
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      button(el, 'إنشاء اشتراكات ديسمبر 2026').click();
+      await harness.fixture.whenStable();
+      http
+        .expectOne(
+          (r) => r.method === 'POST' && r.urlWithParams === '/api/charges/generate?month=2026-12',
+        )
+        .flush({ month: '2026-12-01', created: 4, alreadyExisting: 1 });
+      http
+        .expectOne('/api/charges?month=2026-12&pageSize=100')
+        .flush({ items: [], total: 0, page: 1, pageSize: 100 });
+      await harness.fixture.whenStable();
+      expect(el.querySelector('.status.success')!.textContent).toContain('تم إنشاء 4 اشتراك جديد');
+    });
+
+    it('lets a manager set a discount and shows why the server refused one', async () => {
+      const { harness, el } = await openCharges('Manager');
+      button(el, 'خصم').click();
+      await harness.fixture.whenStable();
+      type(el.querySelector('#discount-amount')!, '250');
+      type(el.querySelector('#discount-reason')!, 'أخوات');
+      button(el, 'حفظ الخصم').click();
+      const refused = http.expectOne('/api/charges/2/discount');
+      expect(refused.request.body).toEqual({ discountPiasters: 25000, reason: 'أخوات' });
+      refused.flush(
+        { errors: { discountPiasters: ['below_paid'] } },
+        { status: 409, statusText: 'Conflict' },
+      );
+      await harness.fixture.whenStable();
+      expect(el.querySelector('tr.inline-edit [role=alert]')!.textContent).toContain(
+        'لا يمكن أن يقل الاشتراك بعد الخصم عن المدفوع بالفعل.',
+      );
+
+      type(el.querySelector('#discount-amount')!, '50');
+      button(el, 'حفظ الخصم').click();
+      http
+        .expectOne('/api/charges/2/discount')
+        .flush(charge(2, '2026-12-01', 15000, { discountPiasters: 5000, netPiasters: 25000 }));
+      await harness.fixture.whenStable();
+      expect(el.querySelector('tr.inline-edit')).toBeNull();
+      expect(el.querySelectorAll('tbody td')[3].textContent!.trim()).toBe('50 ج.م');
+    });
+  });
+
+  describe('payments list', () => {
+    it('shows this month’s receipts and can hide voided ones', async () => {
+      await signInAs('Employee');
+      const harness = await RouterTestingHarness.create('/payments');
+      http.expectOne('/api/payments?from=2026-12-01&to=2026-12-13&pageSize=50').flush({
+        items: [
+          {
+            id: 40,
+            receiptNumber: 17,
+            studentId: 7,
+            studentName: 'سارة محمود',
+            amountPiasters: 25000,
+            paidOn: '2026-12-13',
+            recordedByName: 'موظف الاستقبال',
+            isVoided: true,
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 50,
+      });
+      await harness.fixture.whenStable();
+      const el = harness.routeNativeElement!;
+      expect(el.querySelector('tbody td')!.textContent).toContain('ملغي');
+      expect(el.querySelector('tbody a')!.getAttribute('href')).toBe('/payments/40');
+
+      el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+      http
+        .expectOne('/api/payments?from=2026-12-01&to=2026-12-13&includeVoided=false&pageSize=50')
+        .flush({ items: [], total: 0, page: 1, pageSize: 50 });
+      await harness.fixture.whenStable();
+      expect(el.querySelector('tbody td')!.textContent!.trim()).toBe(
+        'لا توجد مدفوعات في هذه الفترة.',
+      );
+    });
+  });
+});

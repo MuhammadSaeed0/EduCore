@@ -71,6 +71,23 @@ export const routes: Routes = [
           import('./features/attendance/attendance.page').then((m) => m.AttendancePage),
       },
       {
+        path: 'charges',
+        loadComponent: () => import('./features/billing/charges.page').then((m) => m.ChargesPage),
+      },
+      {
+        path: 'payments',
+        loadComponent: () => import('./features/billing/payments.page').then((m) => m.PaymentsPage),
+      },
+      {
+        path: 'payments/new',
+        loadComponent: () =>
+          import('./features/billing/payment-form.page').then((m) => m.PaymentFormPage),
+      },
+      {
+        path: 'payments/:id',
+        loadComponent: () => import('./features/billing/receipt.page').then((m) => m.ReceiptPage),
+      },
+      {
         path: 'settings',
         canActivate: [managerGuard],
         loadComponent: () =>

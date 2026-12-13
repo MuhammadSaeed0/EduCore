@@ -616,3 +616,61 @@ legend {
 td[data-status='2'] {
   color: var(--danger);
 }
+
+/* ---- Billing ---------------------------------------------------------- */
+
+.form-stack {
+  display: grid;
+  gap: 0.5rem;
+  max-width: 48rem;
+}
+
+.form-stack .actions {
+  margin-top: 0.75rem;
+}
+
+input.amount {
+  width: 8rem;
+}
+
+.total {
+  margin: 0.5rem 0;
+  font-weight: 600;
+}
+
+tr.inline-edit td {
+  background: var(--surface-muted);
+}
+
+.receipt header {
+  margin-bottom: 1rem;
+}
+
+.receipt .centre-name {
+  margin: 0;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.receipt.voided {
+  border-color: var(--danger);
+}
+
+@media print {
+  .topbar,
+  .sidenav,
+  .no-print,
+  app-confirm-dialog {
+    display: none !important;
+  }
+
+  body {
+    background: #fff;
+    color: #000;
+  }
+
+  .receipt {
+    border: 1px solid #000;
+    box-shadow: none;
+  }
+}

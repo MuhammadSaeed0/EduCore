@@ -1,0 +1,85 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import {
+  Charge,
+  ChargeQuery,
+  GenerateResult,
+  MonthlyReport,
+  OverdueItem,
+  PagedResult,
+  Payment,
+  PaymentInput,
+  PaymentListItem,
+  PaymentQuery,
+  StudentBalance,
+} from './models';
+
+/** Only the parameters that are set, as query-string values. */
+function params(values: Record<string, string | number | boolean | null | undefined>): HttpParams {
+  let result = new HttpParams();
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== null && value !== undefined && value !== '') {
+      result = result.set(key, String(value));
+    }
+  }
+  return result;
+}
+
+/** Monthly charges, payments and money reports. Amounts are piasters; months "yyyy-MM". */
+@Injectable({ providedIn: 'root' })
+export class BillingApi {
+  private readonly http = inject(HttpClient);
+
+  charges(query: ChargeQuery = {}): Observable<PagedResult<Charge>> {
+    return this.http.get<PagedResult<Charge>>('/api/charges', {
+      params: params({ ...query, status: query.status || null }),
+    });
+  }
+
+  generate(month: string): Observable<GenerateResult> {
+    return this.http.post<GenerateResult>('/api/charges/generate', null, {
+      params: params({ month }),
+    });
+  }
+
+  setDiscount(
+    chargeId: number,
+    discountPiasters: number,
+    reason: string | null,
+  ): Observable<Charge> {
+    return this.http.put<Charge>(`/api/charges/${chargeId}/discount`, { discountPiasters, reason });
+  }
+
+  payments(query: PaymentQuery = {}): Observable<PagedResult<PaymentListItem>> {
+    return this.http.get<PagedResult<PaymentListItem>>('/api/payments', {
+      params: params({ ...query, includeVoided: query.includeVoided === false ? false : null }),
+    });
+  }
+
+  payment(id: number): Observable<Payment> {
+    return this.http.get<Payment>(`/api/payments/${id}`);
+  }
+
+  pay(input: PaymentInput): Observable<Payment> {
+    return this.http.post<Payment>('/api/payments', input);
+  }
+
+  void(id: number, reason: string): Observable<Payment> {
+    return this.http.post<Payment>(`/api/payments/${id}/void`, { reason });
+  }
+
+  balance(studentId: number): Observable<StudentBalance> {
+    return this.http.get<StudentBalance>(`/api/students/${studentId}/balance`);
+  }
+
+  overdue(page = 1, pageSize?: number): Observable<PagedResult<OverdueItem>> {
+    return this.http.get<PagedResult<OverdueItem>>('/api/reports/overdue', {
+      params: params({ page: page > 1 ? page : null, pageSize }),
+    });
+  }
+
+  monthly(month: string): Observable<MonthlyReport> {
+    return this.http.get<MonthlyReport>('/api/reports/monthly', { params: params({ month }) });
+  }
+}

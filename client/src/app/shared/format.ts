@@ -92,3 +92,24 @@ export const attendanceNames: Record<AttendanceStatus, string> = {
   2: 'غائب',
   3: 'بعذر',
 };
+
+const monthNames = [
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+];
+
+/** "2026-12-01" or "2026-12" → "ديسمبر 2026". */
+export function formatMonth(value: string): string {
+  const [year, month] = value.split('-');
+  return `${monthNames[Number(month) - 1]} ${year}`;
+}

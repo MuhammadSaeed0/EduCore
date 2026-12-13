@@ -17,6 +17,8 @@ const navItems: NavItem[] = [
   { path: '/students', label: 'الطلاب', managerOnly: false, exact: false },
   { path: '/groups', label: 'المجموعات', managerOnly: false, exact: false },
   { path: '/teachers', label: 'المدرسون', managerOnly: false, exact: false },
+  { path: '/charges', label: 'الاشتراكات', managerOnly: false, exact: false },
+  { path: '/payments', label: 'المدفوعات', managerOnly: false, exact: false },
   { path: '/settings', label: 'الإعدادات', managerOnly: true, exact: false },
 ];
 

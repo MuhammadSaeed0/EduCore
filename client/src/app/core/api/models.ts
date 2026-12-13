@@ -200,3 +200,158 @@ export interface StudentAttendanceItem {
   date: string;
   status: AttendanceStatus;
 }
+
+/** One student's fee for one group and month (amounts in piasters). */
+export interface Charge {
+  id: number;
+  studentId: number;
+  studentName: string;
+  groupId: number;
+  groupName: string;
+  /** First day of the month, "yyyy-MM-dd". */
+  month: string;
+  amountPiasters: number;
+  discountPiasters: number;
+  discountReason: string | null;
+  netPiasters: number;
+  paidPiasters: number;
+  remainingPiasters: number;
+}
+
+/** 0 = all, 1 = unpaid, 2 = paid (server enum values). */
+export type ChargeStatusFilter = 0 | 1 | 2;
+
+export interface ChargeQuery {
+  /** "yyyy-MM" */
+  month?: string | null;
+  groupId?: number | null;
+  studentId?: number | null;
+  status?: ChargeStatusFilter;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface GenerateResult {
+  month: string;
+  created: number;
+  alreadyExisting: number;
+}
+
+export interface Allocation {
+  chargeId: number;
+  groupId: number;
+  groupName: string;
+  month: string;
+  amountPiasters: number;
+}
+
+export interface Payment {
+  id: number;
+  receiptNumber: number;
+  studentId: number;
+  studentName: string;
+  amountPiasters: number;
+  /** "yyyy-MM-dd" */
+  paidOn: string;
+  notes: string | null;
+  recordedByName: string;
+  createdAtUtc: string;
+  isVoided: boolean;
+  voidedAtUtc: string | null;
+  voidedByName: string | null;
+  voidReason: string | null;
+  allocations: Allocation[];
+}
+
+export interface PaymentListItem {
+  id: number;
+  receiptNumber: number;
+  studentId: number;
+  studentName: string;
+  amountPiasters: number;
+  paidOn: string;
+  recordedByName: string;
+  isVoided: boolean;
+}
+
+export interface PaymentQuery {
+  studentId?: number | null;
+  /** "yyyy-MM-dd" */
+  from?: string | null;
+  to?: string | null;
+  includeVoided?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PaymentInput {
+  studentId: number;
+  /** null means today. */
+  paidOn: string | null;
+  notes: string | null;
+  allocations: { chargeId: number; amountPiasters: number }[];
+}
+
+export interface StudentBalance {
+  studentId: number;
+  studentName: string;
+  netPiasters: number;
+  paidPiasters: number;
+  /** Unpaid charges up to the current month. */
+  duePiasters: number;
+  /** Unpaid charges for later months. */
+  upcomingPiasters: number;
+  charges: Charge[];
+  recentPayments: PaymentListItem[];
+}
+
+export interface OverdueItem {
+  studentId: number;
+  studentName: string;
+  phone: string | null;
+  guardianPhone: string | null;
+  gradeName: string;
+  isActive: boolean;
+  months: number;
+  oldestMonth: string;
+  remainingPiasters: number;
+}
+
+export interface MonthlyGroupLine {
+  groupId: number;
+  groupName: string;
+  teacherId: number;
+  teacherName: string;
+  charges: number;
+  amountPiasters: number;
+  discountPiasters: number;
+  netPiasters: number;
+  collectedPiasters: number;
+  remainingPiasters: number;
+}
+
+export interface MonthlyTeacherLine {
+  teacherId: number;
+  teacherName: string;
+  groups: number;
+  netPiasters: number;
+  collectedPiasters: number;
+  remainingPiasters: number;
+}
+
+export interface MonthlyReport {
+  month: string;
+  charges: number;
+  amountPiasters: number;
+  discountPiasters: number;
+  netPiasters: number;
+  /** Paid towards this month's charges, whenever paid. */
+  collectedPiasters: number;
+  remainingPiasters: number;
+  /** Payments dated in this month, whatever months they paid for. */
+  cashReceivedPiasters: number;
+  payments: number;
+  voidedPayments: number;
+  groups: MonthlyGroupLine[];
+  teachers: MonthlyTeacherLine[];
+}
