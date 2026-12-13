@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using EduCore.Infrastructure;
 using EduCore.Infrastructure.Identity;
+using EduCore.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -36,6 +37,8 @@ public static class AuthSetup
     {
         services.Configure<PlatformOptions>(configuration.GetSection(PlatformOptions.Section));
         services.Configure<SecurityOptions>(configuration.GetSection(SecurityOptions.Section));
+        services.AddSingleton(sp => new PlatformHosts(
+            sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<PlatformOptions>>().Value.Hosts));
 
         services.AddIdentity<ApplicationUser, IdentityRole<int>>(options =>
             {

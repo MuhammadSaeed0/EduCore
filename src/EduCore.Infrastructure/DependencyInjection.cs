@@ -5,6 +5,7 @@ using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Persistence;
+using EduCore.Infrastructure.Platform;
 using EduCore.Infrastructure.Students;
 using EduCore.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.DataProtection;
@@ -54,6 +55,7 @@ public static class DependencyInjection
         services.AddScoped<PaymentService>();
         services.AddScoped<BillingReportService>();
         services.AddScoped<FeatureService>();
+        services.AddScoped<PlatformCentreService>();
 
         services.AddDataProtection().SetApplicationName("EduCore");
         services.AddSingleton<IConfigureOptions<KeyManagementOptions>>(sp =>

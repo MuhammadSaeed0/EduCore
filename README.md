@@ -43,7 +43,7 @@ database is seeded with fictional centres, so open one of:
 | <http://mostakbal.localhost:5080> | Mostakbal centre |
 | <http://suspended.localhost:5080> | Suspended centre: API returns 403 |
 | <http://localhost:5080> | Unregistered host: 404 |
-| <http://admin.localhost:5080> | Platform host (`Platform:Hosts`): platform admin sign-in API only |
+| <http://admin.localhost:5080> | Platform host (`Platform:Hosts`): platform administration (`/api/auth`, `/api/platform`) |
 
 `GET /api/health` works on any host and returns no tenant data.
 
@@ -131,7 +131,30 @@ feature is off. A test requires every endpoint to carry a feature or to be in th
 core controllers (sign-in, centre, students, groups, teachers, grades, subjects, users,
 features). The client hides switched-off parts using `features` from `GET /api/centre` (menu
 items, cards, the monthly tab, guarded routes) and managers switch them in Settings; that is
-only for display. Plans are assigned to centres by the platform administration (phase 7).
+only for display. Plans are assigned to centres by the platform administration (below).
+
+## Platform administration
+
+`/api/platform/*` (`PlatformController`) serves platform admins on platform hosts only. On any
+other host it answers 404 before authentication (`TenantResolutionMiddleware`), and the
+controller's `[PlatformOnly]` filter checks again. On a platform host, centre APIs answer
+`404 platform_site`, which tells the client it is on the platform site.
+
+| Endpoint | Does |
+| --- | --- |
+| `GET plans`, `GET centres`, `GET centres/{id}` | plans; centres with plan, status and primary domain; one centre with its domains and managers |
+| `POST centres` | new centre with slug, name, first (primary) domain and plan; gets the default grades and subjects |
+| `PUT centres/{id}` | name, phone, address (the slug never changes) |
+| `PUT centres/{id}/status` | suspend (`2`) or reactivate (`1`) |
+| `PUT centres/{id}/plan` | move to another plan; the centre's own feature choices are kept |
+| `POST centres/{id}/domains`, `DELETE …/domains/{domainId}`, `PUT …/domains/{domainId}/primary` | add, remove (not the primary), make primary |
+| `POST centres/{id}/managers` | a manager account with a temporary password |
+
+Rules: a domain is a lower-case DNS name with at least two labels, belongs to one centre, and
+cannot be a platform host (`reserved`). Every change that affects how a host resolves (status,
+name, plan, domains) drops the cached resolution of the centre's hosts, so it applies on the
+next request. Centres are never deleted; suspend them instead. Platform actions are not yet
+audited (phase 8).
 
 ## Tests
 

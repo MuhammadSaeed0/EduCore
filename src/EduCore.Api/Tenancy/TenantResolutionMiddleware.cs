@@ -12,6 +12,7 @@ namespace EduCore.Api.Tenancy;
 /// <item>A registered centre domain: that centre. A suspended centre gets 403 on API requests;
 /// the static shell still loads so it can explain.</item>
 /// <item>Anything else: 404. No tenant data, no Angular shell, no default centre.</item>
+/// <item>Platform APIs on any non-platform host: 404.</item>
 /// </list>
 /// Only the Host header is used. Client-supplied centre ids and X-Forwarded-Host are ignored.
 /// </summary>
@@ -21,7 +22,9 @@ public sealed class TenantResolutionMiddleware(RequestDelegate next, IOptions<Pl
     private static readonly PathString[] TenantAgnosticPaths = [new("/api/health")];
 
     /// <summary>API areas available on platform hosts.</summary>
-    private static readonly PathString[] PlatformApiPaths = [new("/api/auth"), new("/api/platform")];
+    private static readonly PathString PlatformApiPath = new("/api/platform");
+
+    private static readonly PathString[] PlatformApiPaths = [new("/api/auth"), PlatformApiPath];
 
     private readonly HashSet<string> _platformHosts = platformOptions.Value.Hosts
         .Select(CentreDomain.Normalize)
@@ -44,13 +47,22 @@ public sealed class TenantResolutionMiddleware(RequestDelegate next, IOptions<Pl
         {
             if (isApi && !Array.Exists(PlatformApiPaths, p => path.StartsWithSegments(p)))
             {
-                await RejectAsync(context, isApi, StatusCodes.Status404NotFound, "not_found",
-                    "Not available on the platform site.", "غير متاح.");
+                // A distinct code lets the client know it is on the platform site.
+                await RejectAsync(context, isApi, StatusCodes.Status404NotFound, "platform_site",
+                    "Not available on the platform site.", "غير متاح على موقع إدارة المنصة.");
                 return;
             }
 
             tenantContext.SetPlatform();
             await next(context);
+            return;
+        }
+
+        // Platform administration exists only on platform hosts; centre hosts do not know it.
+        if (path.StartsWithSegments(PlatformApiPath))
+        {
+            await RejectAsync(context, isApi, StatusCodes.Status404NotFound, "not_found",
+                "Not found.", "غير موجود.");
             return;
         }
 

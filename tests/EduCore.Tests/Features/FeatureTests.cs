@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Text.Json;
 using EduCore.Api.Controllers;
 using EduCore.Api.Features;
+using EduCore.Api.Platform;
 using EduCore.Infrastructure.Features;
 using EduCore.Tests.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
@@ -245,7 +246,7 @@ public sealed class FeatureTests(ApiFixture fixture)
     ];
 
     [Fact]
-    public void Every_endpoint_is_core_or_belongs_to_a_feature()
+    public void Every_endpoint_is_core_platform_or_belongs_to_a_feature()
     {
         var controllers = typeof(EduCoreControllerBase).Assembly.GetTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false } && typeof(ControllerBase).IsAssignableFrom(t))
@@ -253,9 +254,13 @@ public sealed class FeatureTests(ApiFixture fixture)
         Assert.NotEmpty(controllers);
 
         var core = CoreControllers.ToHashSet();
+        // Platform administration is outside centre plans; it is only reachable on platform hosts.
+        var platform = controllers.Where(c => c.GetCustomAttributes<PlatformOnlyAttribute>(inherit: true).Any()).ToHashSet();
+        Assert.Contains(typeof(PlatformController), platform);
+        Assert.DoesNotContain(platform, c => core.Contains(c) || c.GetCustomAttributes<RequireFeatureAttribute>().Any());
 
         var ungated = new List<string>();
-        foreach (var controller in controllers.Where(c => !core.Contains(c)))
+        foreach (var controller in controllers.Where(c => !core.Contains(c) && !platform.Contains(c)))
         {
             var classKeys = controller.GetCustomAttributes<RequireFeatureAttribute>(inherit: true);
             foreach (var action in controller.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
