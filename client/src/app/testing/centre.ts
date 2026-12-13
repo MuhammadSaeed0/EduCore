@@ -15,3 +15,8 @@ export function useCentre(features: string[] = allFeatures): void {
     features,
   });
 }
+
+/** For specs: acts as if this is the platform administration site. */
+export function usePlatform(): void {
+  TestBed.inject(CentreService).isPlatform.set(true);
+}

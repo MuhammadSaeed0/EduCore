@@ -1,7 +1,10 @@
 import { Routes } from '@angular/router';
 import { authGuard, guestGuard, managerGuard } from './core/auth.guard';
 import { Feature, featureGuard } from './core/features';
+import { siteMatch } from './core/site';
 import { unsavedChangesGuard } from './shared/unsaved-changes';
+
+const passwordPage = () => import('./pages/password/password.page').then((m) => m.PasswordPage);
 
 export const routes: Routes = [
   {
@@ -10,7 +13,35 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/login/login.page').then((m) => m.LoginPage),
   },
   {
+    // The platform administration site (platform hosts only).
     path: '',
+    canMatch: [siteMatch('platform')],
+    canActivate: [authGuard],
+    loadComponent: () => import('./layout/shell').then((m) => m.ShellComponent),
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'centres' },
+      {
+        path: 'centres',
+        loadComponent: () =>
+          import('./features/platform/centres.page').then((m) => m.PlatformCentresPage),
+      },
+      {
+        path: 'centres/new',
+        loadComponent: () =>
+          import('./features/platform/centre-new.page').then((m) => m.PlatformCentreNewPage),
+      },
+      {
+        path: 'centres/:id',
+        loadComponent: () =>
+          import('./features/platform/centre-detail.page').then((m) => m.PlatformCentreDetailPage),
+      },
+      { path: 'password', loadComponent: passwordPage },
+    ],
+  },
+  {
+    // A centre's site.
+    path: '',
+    canMatch: [siteMatch('centre')],
     canActivate: [authGuard],
     loadComponent: () => import('./layout/shell').then((m) => m.ShellComponent),
     children: [
@@ -19,6 +50,7 @@ export const routes: Routes = [
         pathMatch: 'full',
         loadComponent: () => import('./pages/home/home.page').then((m) => m.HomePage),
       },
+      { path: 'password', loadComponent: passwordPage },
       {
         path: 'teachers',
         loadComponent: () =>

@@ -69,7 +69,9 @@ describe('CatalogEditorComponent', () => {
       .flush({ errors: { name: ['duplicate'] } }, { status: 409, statusText: 'Conflict' });
     await fixture.whenStable();
 
-    expect(el(fixture).querySelector('.field-error')!.textContent).toContain('الاسم مستخدم بالفعل');
+    expect(el(fixture).querySelector('.field-error')!.textContent).toContain(
+      'هذه القيمة مستخدمة بالفعل',
+    );
   });
 
   it('archives only after confirmation', async () => {

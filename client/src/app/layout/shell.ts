@@ -5,6 +5,7 @@ import { CentreService } from '../core/centre.service';
 import { Feature } from '../core/features';
 import { ConfirmDialogComponent } from '../shared/confirm';
 import { roleName } from '../shared/format';
+import { platformTitle } from '../core/site';
 
 interface NavItem {
   path: string;
@@ -14,6 +15,10 @@ interface NavItem {
   /** Shown only when this feature is on. */
   feature?: string;
 }
+
+const platformNavItems: NavItem[] = [
+  { path: '/centres', label: 'السناتر', managerOnly: false, exact: false },
+];
 
 const navItems: NavItem[] = [
   { path: '/', label: 'الرئيسية', managerOnly: false, exact: true },
@@ -59,10 +64,11 @@ const navItems: NavItem[] = [
       >
         القائمة
       </button>
-      <span class="brand">{{ centres.centre()?.name }}</span>
+      <span class="brand">{{ centres.isPlatform() ? platformTitle : centres.centre()?.name }}</span>
       @if (auth.user(); as user) {
         <span class="who">{{ user.fullName }} · {{ roles(user.roles) }}</span>
       }
+      <a routerLink="/password" class="button secondary">تغيير كلمة المرور</a>
       <button type="button" class="secondary" (click)="logout()">تسجيل الخروج</button>
     </header>
 
@@ -96,8 +102,12 @@ export class ShellComponent {
   private readonly router = inject(Router);
 
   protected readonly menuOpen = signal(false);
+  protected readonly platformTitle = platformTitle;
 
   protected items(): NavItem[] {
+    if (this.centres.isPlatform()) {
+      return platformNavItems;
+    }
     const manager = this.auth.isManager();
     return navItems.filter(
       (item) =>

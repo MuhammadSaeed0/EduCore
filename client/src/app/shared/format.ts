@@ -87,6 +87,13 @@ export function roleName(role: string): string {
   );
 }
 
+/** Plan names in Arabic, by plan code. */
+export function planName(code: string): string {
+  return ({ basic: 'الأساسية', full: 'الكاملة' } as Record<string, string>)[code] ?? code;
+}
+
+export const centreStatusNames: Record<1 | 2, string> = { 1: 'نشط', 2: 'موقوف' };
+
 export const attendanceNames: Record<AttendanceStatus, string> = {
   1: 'حاضر',
   2: 'غائب',

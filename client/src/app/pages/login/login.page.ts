@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService, LoginFailure } from '../../core/auth.service';
+import { platformTitle } from '../../core/site';
 import { CentreService } from '../../core/centre.service';
 
 const messages: Record<LoginFailure, string> = {
@@ -16,7 +17,7 @@ const messages: Record<LoginFailure, string> = {
   imports: [ReactiveFormsModule],
   template: `
     <form class="card login" [formGroup]="form" (ngSubmit)="submit()" novalidate>
-      <h1>{{ centres.centre()?.name }}</h1>
+      <h1>{{ centres.isPlatform() ? platformTitle : centres.centre()?.name }}</h1>
       <h2>تسجيل الدخول</h2>
 
       <label for="login">رقم الموبايل أو البريد الإلكتروني</label>
@@ -45,6 +46,7 @@ export class LoginPage {
   protected readonly centres = inject(CentreService);
 
   protected readonly messages = messages;
+  protected readonly platformTitle = platformTitle;
   protected readonly busy = signal(false);
   protected readonly error = signal<LoginFailure | null>(null);
   protected readonly form = inject(NonNullableFormBuilder).group({

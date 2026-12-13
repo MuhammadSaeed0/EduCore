@@ -1,0 +1,316 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { PlatformCentre, PlatformCentreSummary, PlatformPlan } from '../../core/api/models';
+import { ConfirmService } from '../../shared/confirm';
+import { type } from '../../testing/test-helpers';
+import { PlatformCentreDetailPage } from './centre-detail.page';
+import { PlatformCentreNewPage } from './centre-new.page';
+import { PlatformCentresPage } from './centres.page';
+
+describe('platform pages', () => {
+  let http: HttpTestingController;
+
+  const plans: PlatformPlan[] = [
+    { id: 1, code: 'basic', name: 'Basic' },
+    { id: 2, code: 'full', name: 'Full' },
+  ];
+
+  const centre: PlatformCentre = {
+    id: 5,
+    slug: 'alnoor',
+    name: 'سنتر النور',
+    phone: null,
+    address: null,
+    currency: 'EGP',
+    status: 1,
+    planId: 1,
+    planCode: 'basic',
+    planName: 'Basic',
+    domains: [
+      { id: 10, hostName: 'alnoor.com', isPrimary: true },
+      { id: 11, hostName: 'www.alnoor.com', isPrimary: false },
+    ],
+    managers: [{ id: 3, fullName: 'أحمد', email: 'a@alnoor.com', phone: null, isActive: true }],
+    createdAtUtc: '2026-12-01T10:00:00Z',
+    updatedAtUtc: null,
+  };
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'centres', component: PlatformCentresPage },
+          { path: 'centres/new', component: PlatformCentreNewPage },
+          { path: 'centres/:id', component: PlatformCentreDetailPage },
+        ]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  const rows = (el: Element) =>
+    Array.from(el.querySelectorAll('tbody tr')).map((r) =>
+      Array.from(r.querySelectorAll('td')).map((td) => td.textContent!.trim()),
+    );
+
+  const button = (el: Element, text: string) =>
+    Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.trim() === text)!;
+
+  it('lists centres with their plan and status in Arabic', async () => {
+    const harness = await RouterTestingHarness.create('/centres');
+    const list: PlatformCentreSummary[] = [
+      {
+        id: 5,
+        slug: 'alnoor',
+        name: 'سنتر النور',
+        status: 1,
+        planCode: 'full',
+        planName: 'Full',
+        primaryHostName: 'alnoor.com',
+      },
+      {
+        id: 6,
+        slug: 'old',
+        name: 'سنتر قديم',
+        status: 2,
+        planCode: 'basic',
+        planName: 'Basic',
+        primaryHostName: null,
+      },
+    ];
+    http.expectOne('/api/platform/centres').flush(list);
+    await harness.fixture.whenStable();
+    const el = harness.routeNativeElement!;
+    expect(rows(el)).toEqual([
+      ['سنتر النور', 'alnoor', 'الكاملة', 'نشط', 'alnoor.com'],
+      ['سنتر قديم', 'old', 'الأساسية', 'موقوف', '—'],
+    ]);
+    expect(el.querySelector('tbody a')!.getAttribute('href')).toBe('/centres/5');
+  });
+
+  describe('new centre', () => {
+    async function openForm() {
+      const harness = await RouterTestingHarness.create('/centres/new');
+      http.expectOne('/api/platform/plans').flush(plans);
+      await harness.fixture.whenStable();
+      return { harness, el: harness.routeNativeElement! };
+    }
+
+    it('creates the centre and opens it', async () => {
+      const { harness, el } = await openForm();
+      type(el.querySelector<HTMLInputElement>('#centre-name')!, 'سنتر النور');
+      type(el.querySelector<HTMLInputElement>('#centre-slug')!, ' alnoor ');
+      type(el.querySelector<HTMLInputElement>('#centre-host')!, 'alnoor.com');
+      const plan = el.querySelector<HTMLSelectElement>('#centre-plan')!;
+      plan.selectedIndex = 1;
+      plan.dispatchEvent(new Event('change'));
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+
+      const create = http.expectOne(
+        (r) => r.method === 'POST' && r.url === '/api/platform/centres',
+      );
+      expect(create.request.body).toEqual({
+        name: 'سنتر النور',
+        slug: 'alnoor',
+        hostName: 'alnoor.com',
+        planId: 2,
+        phone: null,
+        address: null,
+      });
+      create.flush({ ...centre, planId: 2 });
+      await harness.fixture.whenStable();
+      expect(TestBed.inject(Router).url).toBe('/centres/5');
+      http.expectOne('/api/platform/centres/5').flush(centre);
+      http.expectOne('/api/platform/plans').flush(plans);
+    });
+
+    it('requires the name, identifier and domain, then shows the server’s field errors', async () => {
+      const { harness, el } = await openForm();
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      await harness.fixture.whenStable();
+      expect(el.querySelectorAll('.field-error').length).toBe(3);
+
+      type(el.querySelector<HTMLInputElement>('#centre-name')!, 'سنتر');
+      type(el.querySelector<HTMLInputElement>('#centre-slug')!, 'alnoor');
+      type(el.querySelector<HTMLInputElement>('#centre-host')!, 'alnoor.com');
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      http
+        .expectOne('/api/platform/centres')
+        .flush(
+          { status: 409, errors: { slug: ['duplicate'] } },
+          { status: 409, statusText: 'Conflict' },
+        );
+      await harness.fixture.whenStable();
+      const errors = Array.from(el.querySelectorAll('.field-error')).map((e) => e.textContent);
+      expect(errors).toEqual(['هذه القيمة مستخدمة بالفعل.']);
+    });
+  });
+
+  describe('centre detail', () => {
+    async function openDetail(value: PlatformCentre = centre) {
+      const harness = await RouterTestingHarness.create('/centres/5');
+      http.expectOne('/api/platform/centres/5').flush(value);
+      http.expectOne('/api/platform/plans').flush(plans);
+      await harness.fixture.whenStable();
+      return { harness, el: harness.routeNativeElement! };
+    }
+
+    const domainsSection = (el: Element) =>
+      el.querySelector('section[aria-labelledby="domains-title"]')!;
+
+    it('shows domains with the primary one marked and not removable', async () => {
+      const { el } = await openDetail();
+      const section = domainsSection(el);
+      const primary = section.querySelector('tr[data-host="alnoor.com"]')!;
+      expect(primary.querySelector('.badge')!.textContent).toBe('أساسي');
+      expect(primary.querySelectorAll('button').length).toBe(0);
+      const other = section.querySelector('tr[data-host="www.alnoor.com"]')!;
+      expect(
+        Array.from(other.querySelectorAll('button')).map((b) => b.textContent!.trim()),
+      ).toEqual(['جعله أساسيًا', 'حذف']);
+      expect(rows(el.querySelector('section[aria-labelledby="managers-title"]')!)[0]).toEqual([
+        'أحمد',
+        'a@alnoor.com',
+        'نشط',
+      ]);
+    });
+
+    it('adds a domain and clears the field; shows why one was refused', async () => {
+      const { harness, el } = await openDetail();
+      const input = el.querySelector<HTMLInputElement>('#new-domain')!;
+      type(input, 'alnoor.net');
+      button(domainsSection(el), 'إضافة').click();
+      const add = http.expectOne('/api/platform/centres/5/domains');
+      expect(add.request.body).toEqual({ hostName: 'alnoor.net' });
+      add.flush({
+        ...centre,
+        domains: [...centre.domains, { id: 12, hostName: 'alnoor.net', isPrimary: false }],
+      });
+      await harness.fixture.whenStable();
+      expect(domainsSection(el).querySelector('tr[data-host="alnoor.net"]')).not.toBeNull();
+      expect(input.value).toBe('');
+
+      type(input, 'admin.educore.com');
+      button(domainsSection(el), 'إضافة').click();
+      http
+        .expectOne('/api/platform/centres/5/domains')
+        .flush(
+          { status: 400, errors: { hostName: ['reserved'] } },
+          { status: 400, statusText: 'Bad Request' },
+        );
+      await harness.fixture.whenStable();
+      expect(domainsSection(el).querySelector('.field-error')!.textContent).toBe(
+        'هذا النطاق محجوز لإدارة المنصة.',
+      );
+    });
+
+    it('makes a domain primary, and removes one only after confirmation', async () => {
+      const { harness, el } = await openDetail();
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask');
+
+      button(domainsSection(el), 'جعله أساسيًا').click();
+      http
+        .expectOne(
+          (r) => r.method === 'PUT' && r.url === '/api/platform/centres/5/domains/11/primary',
+        )
+        .flush({
+          ...centre,
+          domains: [
+            { id: 10, hostName: 'alnoor.com', isPrimary: false },
+            { id: 11, hostName: 'www.alnoor.com', isPrimary: true },
+          ],
+        });
+      await harness.fixture.whenStable();
+      expect(
+        domainsSection(el).querySelector('tr[data-host="www.alnoor.com"] .badge'),
+      ).not.toBeNull();
+
+      ask.mockResolvedValueOnce(false);
+      button(domainsSection(el), 'حذف').click();
+      await harness.fixture.whenStable();
+      http.expectNone('/api/platform/centres/5/domains/10');
+
+      ask.mockResolvedValueOnce(true);
+      button(domainsSection(el), 'حذف').click();
+      await harness.fixture.whenStable();
+      http
+        .expectOne((r) => r.method === 'DELETE' && r.url === '/api/platform/centres/5/domains/10')
+        .flush({ ...centre, domains: [{ id: 11, hostName: 'www.alnoor.com', isPrimary: true }] });
+      await harness.fixture.whenStable();
+      expect(domainsSection(el).querySelectorAll('tbody tr').length).toBe(1);
+    });
+
+    it('suspends after confirmation and offers to reactivate', async () => {
+      const { harness, el } = await openDetail();
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      button(el, 'إيقاف السنتر').click();
+      await harness.fixture.whenStable();
+      const put = http.expectOne('/api/platform/centres/5/status');
+      expect(put.request.body).toEqual({ status: 2 });
+      put.flush({ ...centre, status: 2 });
+      await harness.fixture.whenStable();
+      expect(el.querySelector('h1 .badge')!.textContent).toBe('موقوف');
+
+      button(el, 'تفعيل السنتر').click();
+      const activate = http.expectOne('/api/platform/centres/5/status');
+      expect(activate.request.body).toEqual({ status: 1 });
+      activate.flush(centre);
+    });
+
+    it('changes the plan only after a different one is picked and confirmed', async () => {
+      const { harness, el } = await openDetail();
+      const section = el.querySelector('section[aria-labelledby="plan-title"]')!;
+      expect(button(section, 'حفظ الخطة').disabled).toBe(true);
+
+      const select = section.querySelector<HTMLSelectElement>('#centre-plan')!;
+      select.value = '2';
+      select.dispatchEvent(new Event('change'));
+      await harness.fixture.whenStable();
+      expect(button(section, 'حفظ الخطة').disabled).toBe(false);
+
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      button(section, 'حفظ الخطة').click();
+      await harness.fixture.whenStable();
+      const put = http.expectOne('/api/platform/centres/5/plan');
+      expect(put.request.body).toEqual({ planId: 2 });
+      put.flush({ ...centre, planId: 2, planCode: 'full', planName: 'Full' });
+      await harness.fixture.whenStable();
+      expect(section.querySelector('strong')!.textContent).toBe('الكاملة');
+    });
+
+    it('adds a manager with a temporary password and reloads the list', async () => {
+      const { harness, el } = await openDetail();
+      type(el.querySelector<HTMLInputElement>('#manager-name')!, 'سارة');
+      type(el.querySelector<HTMLInputElement>('#manager-phone')!, '01011112222');
+      type(el.querySelector<HTMLInputElement>('#manager-password')!, 'Temp-pass-1');
+      button(el, 'إضافة المدير').click();
+
+      const add = http.expectOne('/api/platform/centres/5/managers');
+      expect(add.request.body).toEqual({
+        fullName: 'سارة',
+        email: null,
+        phone: '01011112222',
+        password: 'Temp-pass-1',
+      });
+      add.flush({ id: 4, fullName: 'سارة', email: null, phone: '01011112222', isActive: true });
+      http.expectOne('/api/platform/centres/5').flush({
+        ...centre,
+        managers: [
+          ...centre.managers,
+          { id: 4, fullName: 'سارة', email: null, phone: '01011112222', isActive: true },
+        ],
+      });
+      await harness.fixture.whenStable();
+      expect(el.querySelector('[role="status"]')!.textContent).toContain('تمت إضافة المدير');
+      expect(el.querySelector<HTMLInputElement>('#manager-password')!.value).toBe('');
+      expect(rows(el.querySelector('section[aria-labelledby="managers-title"]')!).length).toBe(2);
+    });
+  });
+});

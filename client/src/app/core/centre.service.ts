@@ -15,15 +15,22 @@ export type CentreLookup =
   | { kind: 'ok'; centre: CentreInfo }
   | { kind: 'suspended' }
   | { kind: 'unknown' }
+  | { kind: 'platform' }
   | { kind: 'offline' };
 
-/** Loads the centre that owns the current domain. The server decides; the client never chooses. */
+/**
+ * Loads the centre that owns the current domain, or learns that this is the platform
+ * administration site. The server decides; the client never chooses.
+ */
 @Injectable({ providedIn: 'root' })
 export class CentreService {
   private readonly http = inject(HttpClient);
 
   /** The centre of this domain, once loaded. */
   readonly centre = signal<CentreInfo | null>(null);
+
+  /** True on the platform administration site. */
+  readonly isPlatform = signal(false);
 
   private lookup: Observable<CentreLookup> | null = null;
 
@@ -56,6 +63,10 @@ export class CentreService {
         }
         if (error.status === 404 && code === 'unknown_domain') {
           return of<CentreLookup>({ kind: 'unknown' });
+        }
+        if (error.status === 404 && code === 'platform_site') {
+          this.isPlatform.set(true);
+          return of<CentreLookup>({ kind: 'platform' });
         }
         return of<CentreLookup>({ kind: 'offline' });
       }),

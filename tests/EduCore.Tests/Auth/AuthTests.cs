@@ -395,4 +395,104 @@ public sealed class AuthTests(ApiFixture fixture)
         using var throttled = await browser.PostAsync("/api/auth/login", new { login = "manager@mostakbal.test", password = Password });
         Assert.Equal(HttpStatusCode.TooManyRequests, throttled.StatusCode);
     }
+
+    // ---- Changing one's own password ----------------------------------------------------------
+
+    private static async Task<string[]> FieldCodesAsync(HttpResponseMessage response, string field)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return json.RootElement.GetProperty("errors").TryGetProperty(field, out var codes)
+            ? codes.EnumerateArray().Select(c => c.GetString()!).ToArray()
+            : [];
+    }
+
+    [Fact]
+    public async Task Users_change_their_password_keep_this_session_and_end_the_others()
+    {
+        var email = $"pw-{Guid.NewGuid():N}@alnoor.test";
+        await CreateAlnoorEmployeeAsync(email);
+
+        // Check the security stamp on every request, so ending other sessions is visible at once.
+        await using var strict = fixture.Factory.WithWebHostBuilder(web => web.ConfigureServices(services =>
+            services.Configure<Microsoft.AspNetCore.Identity.SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero)));
+
+        using var here = new BrowserSession(strict, "alnoor.test");
+        using var other = new BrowserSession(strict, "alnoor.test");
+        foreach (var browser in new[] { here, other })
+        {
+            using var login = await browser.LoginAsync(email, Password);
+            Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        }
+
+        const string newPassword = "New-pass-456";
+        using (var change = await here.PostAsync("/api/auth/password", new { currentPassword = Password, newPassword }))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, change.StatusCode);
+        }
+
+        using (var me = await here.GetAsync("/api/auth/me"))
+        {
+            Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        }
+
+        using (var otherMe = await other.GetAsync("/api/auth/me"))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, otherMe.StatusCode);
+        }
+
+        // Unsafe requests still pass the antiforgery check after the change.
+        using (var again = await here.PostAsync("/api/auth/password", new { currentPassword = newPassword, newPassword = Password }))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, again.StatusCode);
+        }
+
+        using var fresh = Browser("alnoor.test");
+        await AssertInvalidCredentialsAsync(await fresh.LoginAsync(email, newPassword));
+        using var ok = await fresh.LoginAsync(email, Password);
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+    }
+
+    [Fact]
+    public async Task Changing_a_password_checks_the_current_one_and_the_rules()
+    {
+        var email = $"pw-{Guid.NewGuid():N}@alnoor.test";
+        await CreateAlnoorEmployeeAsync(email);
+        using var browser = await SignedInAsync("alnoor.test", email);
+
+        using (var wrong = await browser.PostAsync("/api/auth/password", new { currentPassword = "Wrong-pass-1", newPassword = "New-pass-456" }))
+        {
+            Assert.Equal(["wrong_password"], await FieldCodesAsync(wrong, "currentPassword"));
+        }
+
+        using (var weak = await browser.PostAsync("/api/auth/password", new { currentPassword = Password, newPassword = "short" }))
+        {
+            Assert.Equal(["weak_password"], await FieldCodesAsync(weak, "newPassword"));
+        }
+
+        using (var empty = await browser.PostAsync("/api/auth/password", new { currentPassword = "", newPassword = "" }))
+        {
+            var body = await empty.Content.ReadAsStringAsync();
+            Assert.Contains("\"currentPassword\":[\"required\"]", body, StringComparison.Ordinal);
+            Assert.Contains("\"newPassword\":[\"required\"]", body, StringComparison.Ordinal);
+        }
+
+        // Nothing changed: the old password still works.
+        using var fresh = await SignedInAsync("alnoor.test", email);
+    }
+
+    [Fact]
+    public async Task Signed_out_users_and_platform_admins_follow_the_same_rules()
+    {
+        using var anonymous = Browser("alnoor.test");
+        await anonymous.StartAsync();
+        using (var response = await anonymous.PostAsync("/api/auth/password", new { currentPassword = Password, newPassword = "New-pass-456" }))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+
+        using var admin = await SignedInAsync(ApiFixture.PlatformHost, "admin@platform.test");
+        using var wrong = await admin.PostAsync("/api/auth/password", new { currentPassword = "Wrong-pass-1", newPassword = "New-pass-456" });
+        Assert.Equal(["wrong_password"], await FieldCodesAsync(wrong, "currentPassword"));
+    }
 }

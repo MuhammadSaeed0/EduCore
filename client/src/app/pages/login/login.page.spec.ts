@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
+import { CentreService } from '../../core/centre.service';
 import { LoginPage } from './login.page';
 
 describe('LoginPage', () => {
@@ -33,6 +34,15 @@ describe('LoginPage', () => {
     await fixture.whenStable();
     return { fixture, el };
   }
+
+  it('names the platform administration site on its sign-in page', async () => {
+    TestBed.inject(CentreService).isPlatform.set(true);
+    const fixture = TestBed.createComponent(LoginPage);
+    await fixture.whenStable();
+    expect((fixture.nativeElement as HTMLElement).querySelector('h1')!.textContent).toBe(
+      'إدارة المنصة',
+    );
+  });
 
   it('labels the field as phone number or e-mail', async () => {
     const fixture = TestBed.createComponent(LoginPage);

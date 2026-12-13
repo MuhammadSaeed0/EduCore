@@ -17,6 +17,8 @@ public sealed record CurrentUserResponse(int Id, string FullName, string? Email,
 
 public sealed record SessionResponse(bool Authenticated, CurrentUserResponse? User);
 
+public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
+
 [ApiController]
 [Route("api/auth")]
 public sealed class AuthController(
@@ -100,6 +102,66 @@ public sealed class AuthController(
         HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
         IssueXsrfCookie();
         return NoContent();
+    }
+
+    /// <summary>
+    /// Changes the signed-in user's own password. The security stamp changes with it, so other
+    /// sessions of the user end at their next check (SecurityStampValidatorOptions); this one is
+    /// signed in again and stays open.
+    /// </summary>
+    [HttpPost("password")]
+    [EnableRateLimiting(AuthSetup.LoginRateLimitPolicy)]
+    public async Task<IActionResult> ChangePassword(ChangePasswordRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var user = await userManager.GetUserAsync(User);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (string.IsNullOrEmpty(request.CurrentPassword) || request.CurrentPassword.Length > MaxPasswordLength)
+        {
+            errors["currentPassword"] = [string.IsNullOrEmpty(request.CurrentPassword) ? "required" : "wrong_password"];
+        }
+
+        if (string.IsNullOrEmpty(request.NewPassword))
+        {
+            errors["newPassword"] = ["required"];
+        }
+        else if (request.NewPassword.Length > MaxPasswordLength)
+        {
+            errors["newPassword"] = ["too_long"];
+        }
+
+        if (errors.Count == 0)
+        {
+            var result = await userManager.ChangePasswordAsync(user, request.CurrentPassword!, request.NewPassword!);
+            if (result.Succeeded)
+            {
+                var principal = await signInManager.CreateUserPrincipalAsync(user);
+                await HttpContext.SignInAsync(IdentityConstants.ApplicationScheme, principal);
+                HttpContext.User = principal;
+                IssueXsrfCookie();
+                return NoContent();
+            }
+
+            if (result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.PasswordMismatch)))
+            {
+                errors["currentPassword"] = ["wrong_password"];
+            }
+            else
+            {
+                errors["newPassword"] = ["weak_password"];
+            }
+        }
+
+        return BadRequest(new ValidationProblemDetails(errors)
+        {
+            Status = StatusCodes.Status400BadRequest,
+            Title = "One or more values are invalid.",
+        });
     }
 
     [HttpGet("me")]

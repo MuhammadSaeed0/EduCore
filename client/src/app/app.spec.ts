@@ -59,6 +59,17 @@ describe('App', () => {
     expect(el.querySelector('.status')?.getAttribute('data-state')).toBe('unknown');
   });
 
+  it('opens the platform administration site when the server says this is one', async () => {
+    const el = await render((req) =>
+      req.flush({ code: 'platform_site' }, { status: 404, statusText: 'Not Found' }),
+    );
+
+    expect(el.querySelector('router-outlet')).not.toBeNull();
+    expect(TestBed.inject(CentreService).isPlatform()).toBe(true);
+    expect(TestBed.inject(CentreService).centre()).toBeNull();
+    expect(TestBed.inject(Title).getTitle()).toBe('إدارة المنصة');
+  });
+
   it('shows an offline state when the API cannot be reached', async () => {
     const el = await render((req) => req.error(new ProgressEvent('error')));
 

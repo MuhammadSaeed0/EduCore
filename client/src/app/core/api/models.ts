@@ -373,3 +373,75 @@ export interface CentreFeatures {
   planName: string;
   features: FeatureState[];
 }
+
+/** 1 = active, 2 = suspended. */
+export type CentreStatus = 1 | 2;
+
+export interface PlatformPlan {
+  id: number;
+  code: string;
+  name: string;
+}
+
+export interface PlatformCentreSummary {
+  id: number;
+  slug: string;
+  name: string;
+  status: CentreStatus;
+  planCode: string;
+  planName: string;
+  primaryHostName: string | null;
+}
+
+export interface PlatformDomain {
+  id: number;
+  hostName: string;
+  isPrimary: boolean;
+}
+
+export interface PlatformManager {
+  id: number;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  isActive: boolean;
+}
+
+export interface PlatformCentre {
+  id: number;
+  slug: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  currency: string;
+  status: CentreStatus;
+  planId: number;
+  planCode: string;
+  planName: string;
+  domains: PlatformDomain[];
+  managers: PlatformManager[];
+  createdAtUtc: string;
+  updatedAtUtc: string | null;
+}
+
+export interface NewPlatformCentre {
+  slug: string;
+  name: string;
+  phone: string | null;
+  address: string | null;
+  hostName: string;
+  planId: number;
+}
+
+export interface PlatformCentreInput {
+  name: string;
+  phone: string | null;
+  address: string | null;
+}
+
+export interface NewPlatformManager {
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  password: string;
+}

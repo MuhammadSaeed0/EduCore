@@ -2,6 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { RouterOutlet } from '@angular/router';
 import { CentreLookup, CentreService } from './core/centre.service';
+import { platformTitle } from './core/site';
 
 @Component({
   imports: [RouterOutlet],
@@ -20,6 +21,8 @@ export class App implements OnInit {
       this.lookup.set(result);
       if (result.kind === 'ok') {
         this.title.setTitle(result.centre.name);
+      } else if (result.kind === 'platform') {
+        this.title.setTitle(platformTitle);
       }
     });
   }

@@ -6,6 +6,9 @@
     @case ('ok') {
       <router-outlet />
     }
+    @case ('platform') {
+      <router-outlet />
+    }
     @case ('suspended') {
       <p class="status page-status" role="alert" data-state="suspended">
         هذا السنتر موقوف حاليًا. برجاء التواصل مع إدارة المنصة.

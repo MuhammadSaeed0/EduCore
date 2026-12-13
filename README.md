@@ -133,6 +133,15 @@ features). The client hides switched-off parts using `features` from `GET /api/c
 items, cards, the monthly tab, guarded routes) and managers switch them in Settings; that is
 only for display. Plans are assigned to centres by the platform administration (below).
 
+## Own password
+
+`POST /api/auth/password` (`currentPassword`, `newPassword`) works for every signed-in user on
+either site. A wrong current password answers `wrong_password`, a weak new one `weak_password`.
+The security stamp changes, so the user's other sessions end at their next stamp check
+(within 2 minutes); the current session is signed in again and stays open. The client page is
+`/password`, linked from the top bar. Platform admins give a new manager a temporary password;
+the manager changes it there.
+
 ## Platform administration
 
 `/api/platform/*` (`PlatformController`) serves platform admins on platform hosts only. On any
@@ -149,6 +158,10 @@ controller's `[PlatformOnly]` filter checks again. On a platform host, centre AP
 | `PUT centres/{id}/plan` | move to another plan; the centre's own feature choices are kept |
 | `POST centres/{id}/domains`, `DELETE …/domains/{domainId}`, `PUT …/domains/{domainId}/primary` | add, remove (not the primary), make primary |
 | `POST centres/{id}/managers` | a manager account with a temporary password |
+
+The Angular client serves both sites from the same build: when `/api/centre` answers
+`platform_site`, only the platform routes match (`siteMatch`), with the centres list, a new-centre
+form and a page per centre (details, plan, status, domains, managers).
 
 Rules: a domain is a lower-case DNS name with at least two labels, belongs to one centre, and
 cannot be a platform host (`reserved`). Every change that affects how a host resolves (status,

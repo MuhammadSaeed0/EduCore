@@ -4,8 +4,9 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { signInAs } from '../testing/test-helpers';
+import { CentreService } from '../core/centre.service';
 import { ShellComponent } from './shell';
-import { useCentre } from '../testing/centre';
+import { useCentre, usePlatform } from '../testing/centre';
 
 describe('ShellComponent', () => {
   beforeEach(() => {
@@ -60,5 +61,28 @@ describe('ShellComponent', () => {
     useCentre(['attendance']);
     await signInAs('Manager');
     expect(await navLabels()).toEqual(['الرئيسية', 'الطلاب', 'المجموعات', 'المدرسون', 'الإعدادات']);
+  });
+
+  it('shows only platform pages on the platform site', async () => {
+    TestBed.inject(CentreService).centre.set(null);
+    usePlatform();
+    await signInAs('Manager');
+    const harness = await RouterTestingHarness.create('/');
+    harness.detectChanges();
+    const el = harness.routeNativeElement!;
+    expect(Array.from(el.querySelectorAll('nav a')).map((a) => a.textContent!.trim())).toEqual([
+      'السناتر',
+    ]);
+    expect(el.querySelector('.brand')!.textContent).toContain('إدارة المنصة');
+  });
+
+  it('links every user to changing their password', async () => {
+    await signInAs('Employee');
+    const harness = await RouterTestingHarness.create('/');
+    harness.detectChanges();
+    const link = Array.from(harness.routeNativeElement!.querySelectorAll('header a')).find(
+      (a) => a.textContent!.trim() === 'تغيير كلمة المرور',
+    )!;
+    expect(link.getAttribute('href')).toBe('/password');
   });
 });
