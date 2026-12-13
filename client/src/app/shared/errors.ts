@@ -56,3 +56,10 @@ export function readApiFailure(error: unknown): ApiFailure {
       return { fields: {}, general: 'تعذر حفظ البيانات. حاول مرة أخرى.' };
   }
 }
+
+/** One line for a failure shown outside a form (e.g. next to an action button). */
+export function failureText(error: unknown): string {
+  const failure = readApiFailure(error);
+  const fieldMessages = Object.values(failure.fields).flat().map(errorMessage);
+  return failure.general ?? fieldMessages.join(' ');
+}

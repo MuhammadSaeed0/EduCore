@@ -480,3 +480,75 @@ dialog.confirm::backdrop {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Pager under long lists */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-block: 1rem;
+}
+
+/* Student search with results */
+.picker {
+  display: grid;
+  gap: 0.35rem;
+  margin-block-end: 1rem;
+  max-inline-size: 32rem;
+}
+
+.picker-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.picker-results li + li {
+  border-block-start: 1px solid var(--border);
+}
+
+.picker-results li.muted {
+  padding: 0.5rem 0.75rem;
+}
+
+.picker-option {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  inline-size: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+}
+
+.picker-option:hover:not(:disabled),
+.picker-option:focus-visible {
+  background: var(--surface-muted);
+}
+
+/* Ending an enrollment in place */
+.end-enrollment {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0 0 1rem;
+}
+
+legend {
+  font-weight: 600;
+  margin-block-end: 0.5rem;
+}

@@ -23,6 +23,26 @@ export const routes: Routes = [
           import('./features/teachers/teachers.page').then((m) => m.TeachersPage),
       },
       {
+        path: 'students',
+        loadComponent: () =>
+          import('./features/students/students.page').then((m) => m.StudentsPage),
+      },
+      {
+        path: 'students/new',
+        loadComponent: () =>
+          import('./features/students/student-form.page').then((m) => m.StudentFormPage),
+      },
+      {
+        path: 'students/:id',
+        loadComponent: () =>
+          import('./features/students/student-detail.page').then((m) => m.StudentDetailPage),
+      },
+      {
+        path: 'students/:id/edit',
+        loadComponent: () =>
+          import('./features/students/student-form.page').then((m) => m.StudentFormPage),
+      },
+      {
         path: 'groups',
         loadComponent: () => import('./features/groups/groups.page').then((m) => m.GroupsPage),
       },

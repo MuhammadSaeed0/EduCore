@@ -272,6 +272,41 @@ public sealed class AcademicsApiTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Archiving_a_student_ends_their_open_enrollments()
+    {
+        using var browser = await ManagerAsync();
+
+        var student = await ReadAsync<StudentView>(
+            await browser.PostAsync("/api/students", new { fullName = Unique("Leaving Student"), gradeId = Own.GradeId }), HttpStatusCode.Created);
+        var current = await ReadAsync<EnrollmentView>(
+            await browser.PostAsync($"/api/groups/{Own.GroupId}/enrollments", new { studentId = student.Id }), HttpStatusCode.Created);
+        var today = current.EnrolledOn;
+
+        var later = await ReadAsync<GroupView>(await browser.PostAsync("/api/groups", new
+        {
+            name = Unique("Later Group"), subjectId = Own.SubjectId, gradeId = Own.GradeId, teacherId = Own.TeacherId, monthlyFeePiasters = 0,
+        }), HttpStatusCode.Created);
+        var startsLater = today.AddDays(10);
+        await ReadAsync<EnrollmentView>(
+            await browser.PostAsync($"/api/groups/{later.Id}/enrollments", new { studentId = student.Id, enrolledOn = startsLater }), HttpStatusCode.Created);
+
+        var membersBefore = (await ReadAsync<GroupView>(await browser.GetAsync($"/api/groups/{Own.GroupId}"), HttpStatusCode.OK)).ActiveStudents;
+
+        var archived = await ReadAsync<StudentView>(await browser.PostAsync($"/api/students/{student.Id}/archive"), HttpStatusCode.OK);
+
+        Assert.False(archived.IsActive);
+        Assert.Equal(today, archived.Enrollments.Single(e => e.GroupId == Own.GroupId).LeftOn);
+        Assert.Equal(startsLater, archived.Enrollments.Single(e => e.GroupId == later.Id).LeftOn);
+        var membersAfter = (await ReadAsync<GroupView>(await browser.GetAsync($"/api/groups/{Own.GroupId}"), HttpStatusCode.OK)).ActiveStudents;
+        Assert.Equal(membersBefore - 1, membersAfter);
+
+        // Restoring brings the student back without re-opening old enrollments.
+        var restored = await ReadAsync<StudentView>(await browser.PostAsync($"/api/students/{student.Id}/restore"), HttpStatusCode.OK);
+        Assert.True(restored.IsActive);
+        Assert.All(restored.Enrollments, e => Assert.NotNull(e.LeftOn));
+    }
+
+    [Fact]
     public async Task Grade_and_subject_names_are_unique_within_the_centre()
     {
         using var browser = await ManagerAsync();

@@ -213,6 +213,19 @@ public sealed class StudentService(EduCoreDbContext db, CentreClock clock)
         }
 
         student.IsActive = active;
+
+        // An archived student leaves all current groups today, so they stop counting as group members.
+        // An enrollment that starts in the future ends on its start date (the database requires LeftOn >= EnrolledOn).
+        if (!active)
+        {
+            var today = clock.Today;
+            var open = await db.Enrollments.Where(e => e.StudentId == id && e.LeftOn == null).ToListAsync(cancellationToken);
+            foreach (var enrollment in open)
+            {
+                enrollment.LeftOn = enrollment.EnrolledOn > today ? enrollment.EnrolledOn : today;
+            }
+        }
+
         await db.SaveChangesAsync(cancellationToken);
         return await GetAsync(id, cancellationToken);
     }

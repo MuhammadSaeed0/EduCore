@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { CatalogApi } from './catalog.api';
 import { GroupsApi } from './groups.api';
+import { StudentsApi } from './students.api';
 import { TeachersApi } from './teachers.api';
 
 describe('API services', () => {
@@ -78,5 +79,53 @@ describe('API services', () => {
     expect(http.expectOne('/api/groups/4/enrollments?includeEnded=true').request.method).toBe(
       'GET',
     );
+  });
+
+  it('enrolls and ends enrollments with optional dates', () => {
+    const groups = TestBed.inject(GroupsApi);
+    groups.enroll(4, 7).subscribe();
+    groups.endEnrollment(4, 11, '2026-12-01').subscribe();
+
+    expect(http.expectOne('/api/groups/4/enrollments').request.body).toEqual({
+      studentId: 7,
+      enrolledOn: null,
+    });
+    const end = http.expectOne('/api/groups/4/enrollments/11/end');
+    expect(end.request.method).toBe('POST');
+    expect(end.request.body).toEqual({ leftOn: '2026-12-01' });
+  });
+
+  it('searches students with trimmed text and only the filters that are set', () => {
+    const students = TestBed.inject(StudentsApi);
+    students
+      .list({
+        search: '  أحمد ',
+        gradeId: 3,
+        groupId: null,
+        page: 2,
+        pageSize: 50,
+        includeArchived: true,
+      })
+      .subscribe();
+    students.list({ search: '   ' }).subscribe();
+
+    const [first, second] = http.match((r) => r.url === '/api/students');
+    expect(first.request.params.toString()).toBe(
+      'search=%D8%A3%D8%AD%D9%85%D8%AF&gradeId=3&page=2&pageSize=50&includeArchived=true',
+    );
+    expect(second.request.params.keys()).toEqual([]);
+  });
+
+  it('reads, saves, archives and restores students', () => {
+    const students = TestBed.inject(StudentsApi);
+    students.get(5).subscribe();
+    students.update(5, {} as never).subscribe();
+    students.setActive(5, false).subscribe();
+    students.setActive(5, true).subscribe();
+
+    expect(http.expectOne((r) => r.url === '/api/students/5' && r.method === 'GET')).toBeTruthy();
+    expect(http.expectOne((r) => r.url === '/api/students/5' && r.method === 'PUT')).toBeTruthy();
+    http.expectOne('/api/students/5/archive');
+    http.expectOne('/api/students/5/restore');
   });
 });

@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { errorMessage, readApiFailure } from './errors';
+import { errorMessage, failureText, readApiFailure } from './errors';
 
 describe('readApiFailure', () => {
   const failure = (status: number, error: unknown = null) =>
@@ -42,5 +42,14 @@ describe('readApiFailure', () => {
     ]) {
       expect(errorMessage(code)).not.toBe('قيمة غير صحيحة.');
     }
+  });
+
+  it('turns any failure into one line for action buttons', () => {
+    const conflict = new HttpErrorResponse({
+      status: 409,
+      error: { errors: { studentId: ['already_enrolled'] } },
+    });
+    expect(failureText(conflict)).toBe('الطالب مسجل بالفعل في هذه المجموعة.');
+    expect(failureText(new HttpErrorResponse({ status: 0 }))).toContain('الاتصال');
   });
 });

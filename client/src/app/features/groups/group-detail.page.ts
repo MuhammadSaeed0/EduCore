@@ -1,17 +1,19 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { GroupsApi } from '../../core/api/groups.api';
-import { Enrollment, Group } from '../../core/api/models';
+import { Enrollment, Group, StudentListItem } from '../../core/api/models';
 import { ConfirmService } from '../../shared/confirm';
-import { readApiFailure } from '../../shared/errors';
-import { formatMoney } from '../../shared/format';
+import { EndEnrollmentComponent } from '../../shared/end-enrollment';
+import { failureText, readApiFailure } from '../../shared/errors';
+import { formatDate, formatMoney } from '../../shared/format';
+import { StudentPickerComponent } from '../../shared/student-picker';
 import { scheduleText } from './schedule-text';
 
 /** One group: its details, schedule and enrolled students. */
 @Component({
   selector: 'app-group-detail-page',
-  imports: [RouterLink],
+  imports: [RouterLink, StudentPickerComponent, EndEnrollmentComponent],
   template: `
     <p><a routerLink="/groups">العودة إلى المجموعات</a></p>
 
@@ -56,6 +58,17 @@ import { scheduleText } from './schedule-text';
 
       <section class="card" aria-labelledby="students-title">
         <h2 id="students-title">الطلاب</h2>
+        @if (g.isActive) {
+          <app-student-picker
+            label="إضافة طالب إلى المجموعة"
+            inputId="group-student-picker"
+            [excludeIds]="currentStudentIds()"
+            (picked)="enroll($event)"
+          />
+        }
+        @if (actionError(); as message) {
+          <p class="status error" role="alert">{{ message }}</p>
+        }
         <label class="toggle">
           <input type="checkbox" [checked]="includeEnded()" (change)="toggleEnded()" />
           عرض من غادروا المجموعة
@@ -67,19 +80,31 @@ import { scheduleText } from './schedule-text';
               <th scope="col">الموبايل</th>
               <th scope="col">تاريخ التسجيل</th>
               <th scope="col">تاريخ المغادرة</th>
+              <th scope="col"><span class="visually-hidden">إجراءات</span></th>
             </tr>
           </thead>
           <tbody>
             @for (e of enrollments(); track e.id) {
               <tr [class.archived]="e.leftOn !== null">
-                <td>{{ e.studentName }}</td>
+                <td>
+                  <a [routerLink]="['/students', e.studentId]">{{ e.studentName }}</a>
+                </td>
                 <td dir="ltr">{{ e.studentPhone }}</td>
-                <td dir="ltr">{{ e.enrolledOn }}</td>
-                <td dir="ltr">{{ e.leftOn ?? '—' }}</td>
+                <td dir="ltr">{{ date(e.enrolledOn) }}</td>
+                <td dir="ltr">{{ e.leftOn ? date(e.leftOn) : '—' }}</td>
+                <td class="row-actions">
+                  @if (e.leftOn === null) {
+                    <app-end-enrollment
+                      [enrolledOn]="e.enrolledOn"
+                      [busy]="busy()"
+                      (ended)="end(e, $event)"
+                    />
+                  }
+                </td>
               </tr>
             } @empty {
               <tr>
-                <td colspan="4">لا يوجد طلاب في هذه المجموعة.</td>
+                <td colspan="5">لا يوجد طلاب في هذه المجموعة.</td>
               </tr>
             }
           </tbody>
@@ -98,13 +123,32 @@ export class GroupDetailPage implements OnInit {
   protected readonly enrollments = signal<Enrollment[]>([]);
   protected readonly includeEnded = signal(false);
   protected readonly error = signal<string | null>(null);
+  protected readonly actionError = signal<string | null>(null);
+  protected readonly busy = signal(false);
+  protected readonly currentStudentIds = computed(() =>
+    this.enrollments()
+      .filter((e) => e.leftOn === null)
+      .map((e) => e.studentId),
+  );
 
   ngOnInit(): void {
+    this.loadGroup();
+    this.loadEnrollments();
+  }
+
+  loadGroup(): void {
     this.api.get(this.id).subscribe({
       next: (group) => this.group.set(group),
       error: (error: unknown) => this.error.set(readApiFailure(error).general),
     });
-    this.loadEnrollments();
+  }
+
+  enroll(student: StudentListItem): void {
+    this.change(this.api.enroll(this.id, student.id));
+  }
+
+  end(enrollment: Enrollment, leftOn: string | null): void {
+    this.change(this.api.endEnrollment(this.id, enrollment.id, leftOn));
   }
 
   loadEnrollments(): void {
@@ -135,5 +179,29 @@ export class GroupDetailPage implements OnInit {
 
   protected money(piasters: number): string {
     return formatMoney(piasters);
+  }
+
+  protected date(value: string): string {
+    return formatDate(value);
+  }
+
+  /** Sends an enrollment change, then refreshes the list and the student count. */
+  private change(request: ReturnType<GroupsApi['enroll']>): void {
+    if (this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.actionError.set(null);
+    request.subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.loadGroup();
+        this.loadEnrollments();
+      },
+      error: (error: unknown) => {
+        this.busy.set(false);
+        this.actionError.set(failureText(error));
+      },
+    });
   }
 }

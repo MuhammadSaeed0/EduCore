@@ -60,7 +60,10 @@ describe('groups pages', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    vi.useRealTimers();
+    http.verify();
+  });
 
   const get = (url: string, params = ''): TestRequest =>
     http.expectOne((r) => r.method === 'GET' && r.url === url && r.params.toString() === params);
@@ -263,7 +266,8 @@ describe('groups pages', () => {
       const { el } = await openDetail('Employee');
       expect(el.querySelector('h1')!.textContent).toContain('رياضيات أولى ثانوي');
       expect(el.querySelector('dl')!.textContent).toContain('300 ج.م');
-      expect(el.querySelector('tbody td')!.textContent).toBe('سارة محمود');
+      expect(el.querySelector('tbody td')!.textContent!.trim()).toBe('سارة محمود');
+      expect(el.querySelector('tbody td:nth-child(3)')!.textContent).toBe('01/10/2026');
       expect(el.querySelector('.page-header .actions')).toBeNull();
     });
 
@@ -278,6 +282,67 @@ describe('groups pages', () => {
       http.expectOne('/api/groups/5/archive').flush({ ...group, isActive: false });
       await harness.fixture.whenStable();
       expect(el.querySelector('h1 .badge')!.textContent).toBe('مؤرشفة');
+    });
+
+    it('adds a student found by search and refreshes the count', async () => {
+      const { harness, el } = await openDetail('Employee');
+      vi.useFakeTimers();
+      type(el.querySelector<HTMLInputElement>('#group-student-picker')!, 'كريم');
+      vi.advanceTimersByTime(300);
+      http
+        .expectOne((r) => r.url === '/api/students')
+        .flush({
+          items: [
+            {
+              id: 8,
+              fullName: 'كريم سعيد',
+              phone: null,
+              gradeId: 10,
+              gradeName: 'الصف الأول الثانوي',
+              guardianName: null,
+              guardianPhone: null,
+              isActive: true,
+              activeGroups: 0,
+            },
+          ],
+          total: 1,
+          page: 1,
+          pageSize: 10,
+        });
+      harness.detectChanges();
+      el.querySelector<HTMLButtonElement>('.picker-option')!.click();
+      vi.useRealTimers();
+
+      const enroll = http.expectOne('/api/groups/5/enrollments');
+      expect(enroll.request.method).toBe('POST');
+      expect(enroll.request.body).toEqual({ studentId: 8, enrolledOn: null });
+      enroll.flush({});
+      get('/api/groups/5').flush({ ...group, activeStudents: 3 });
+      get('/api/groups/5/enrollments').flush([]);
+      await harness.fixture.whenStable();
+      expect(el.querySelector('dl')!.textContent).toContain('3');
+    });
+
+    it('ends an enrollment with today when no date is picked', async () => {
+      const { harness, el } = await openDetail('Employee');
+      el.querySelector<HTMLButtonElement>('app-end-enrollment button')!.click();
+      await harness.fixture.whenStable();
+      el.querySelector<HTMLButtonElement>('app-end-enrollment button.danger')!.click();
+
+      const end = http.expectOne('/api/groups/5/enrollments/1/end');
+      expect(end.request.body).toEqual({ leftOn: null });
+      end.flush({});
+      get('/api/groups/5').flush(group);
+      get('/api/groups/5/enrollments').flush([]);
+    });
+
+    it('does not offer adding students to an archived group', async () => {
+      await signInAs('Employee');
+      const page = await open('/groups/5');
+      get('/api/groups/5').flush({ ...group, isActive: false });
+      get('/api/groups/5/enrollments').flush([]);
+      await page.harness.fixture.whenStable();
+      expect(page.el.querySelector('app-student-picker')).toBeNull();
     });
 
     it('loads students who left when asked', async () => {

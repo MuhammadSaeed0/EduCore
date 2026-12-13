@@ -1,0 +1,345 @@
+import { provideHttpClient } from '@angular/common/http';
+import {
+  HttpTestingController,
+  TestRequest,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { Student, StudentListItem } from '../../core/api/models';
+import { ConfirmService } from '../../shared/confirm';
+import { choose, signInAs, type } from '../../testing/test-helpers';
+import { StudentDetailPage } from './student-detail.page';
+import { StudentFormPage } from './student-form.page';
+import { StudentsPage } from './students.page';
+
+const grades = [
+  { id: 10, name: 'الصف الأول الثانوي', sortOrder: 10, isActive: true },
+  { id: 11, name: 'الصف القديم', sortOrder: 20, isActive: false },
+];
+const groups = [
+  { id: 5, name: 'رياضيات أولى', teacherName: 'أحمد علي', isActive: true },
+  { id: 6, name: 'فيزياء أولى', teacherName: 'منى حسن', isActive: true },
+];
+const listItem = (id: number, fullName: string): StudentListItem => ({
+  id,
+  fullName,
+  phone: '01011111111',
+  gradeId: 10,
+  gradeName: 'الصف الأول الثانوي',
+  guardianName: 'محمود',
+  guardianPhone: '01222222222',
+  isActive: true,
+  activeGroups: 1,
+});
+const student: Student = {
+  id: 7,
+  fullName: 'سارة محمود',
+  phone: null,
+  gradeId: 11,
+  gradeName: 'الصف القديم',
+  guardianName: 'محمود',
+  guardianPhone: '01222222222',
+  guardianRelation: 'الأب',
+  school: null,
+  notes: null,
+  joinedOn: '2026-09-01',
+  isActive: true,
+  enrollments: [
+    { id: 1, groupId: 5, groupName: 'رياضيات أولى', enrolledOn: '2026-09-15', leftOn: null },
+    { id: 2, groupId: 6, groupName: 'فيزياء أولى', enrolledOn: '2026-09-15', leftOn: '2026-11-30' },
+  ],
+};
+
+describe('student pages', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'students', component: StudentsPage },
+          { path: 'students/new', component: StudentFormPage },
+          { path: 'students/:id', component: StudentDetailPage },
+          { path: 'students/:id/edit', component: StudentFormPage },
+        ]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    http.verify();
+  });
+
+  const studentsRequest = (params = 'pageSize=50'): TestRequest =>
+    http.expectOne((r) => r.url === '/api/students' && r.params.toString() === params);
+  const page = (items: StudentListItem[], total = items.length, p = 1) => ({
+    items,
+    total,
+    page: p,
+    pageSize: 50,
+  });
+
+  describe('list', () => {
+    function openList() {
+      const fixture = TestBed.createComponent(StudentsPage);
+      fixture.detectChanges();
+      http.expectOne('/api/grades').flush(grades);
+      http.expectOne('/api/groups').flush(groups);
+      return fixture;
+    }
+
+    it('shows students and pages through them', async () => {
+      const fixture = openList();
+      studentsRequest('page=1&pageSize=50').flush(page([listItem(1, 'أحمد')], 120));
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+
+      expect(el.querySelector('tbody td a')!.textContent).toBe('أحمد');
+      expect(el.querySelector('.pager span')!.textContent).toContain('صفحة 1 من 3 · 120 طالب');
+      const [previous, next] = Array.from(el.querySelectorAll<HTMLButtonElement>('.pager button'));
+      expect(previous.disabled).toBe(true);
+
+      next.click();
+      studentsRequest('page=2&pageSize=50').flush(page([listItem(2, 'بسمة')], 120, 2));
+      await fixture.whenStable();
+      expect(el.querySelector('tbody td a')!.textContent).toBe('بسمة');
+    });
+
+    it('searches after typing stops and goes back to the first page', async () => {
+      vi.useFakeTimers();
+      const fixture = openList();
+      studentsRequest('page=1&pageSize=50').flush(page([], 0));
+      const search = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        'input[type=search]',
+      )!;
+
+      type(search, 'سا');
+      vi.advanceTimersByTime(100);
+      type(search, 'سارة');
+      vi.advanceTimersByTime(299);
+      http.expectNone((r) => r.url === '/api/students');
+      vi.advanceTimersByTime(1);
+
+      studentsRequest('search=%D8%B3%D8%A7%D8%B1%D8%A9&page=1&pageSize=50').flush(page([]));
+    });
+
+    it('ignores the answer of an older request', async () => {
+      const fixture = openList();
+      const first = studentsRequest('page=1&pageSize=50');
+      const [grade] = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('select'));
+      fixture.detectChanges();
+      choose(grade, 'الصف الأول الثانوي');
+
+      expect(first.cancelled).toBe(true);
+      studentsRequest('gradeId=10&page=1&pageSize=50').flush(page([listItem(3, 'كريم')]));
+      await fixture.whenStable();
+      expect((fixture.nativeElement as HTMLElement).querySelector('tbody td a')!.textContent).toBe(
+        'كريم',
+      );
+    });
+
+    it('filters by group and shows archived students on request', async () => {
+      const fixture = openList();
+      studentsRequest('page=1&pageSize=50').flush(page([]));
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+
+      choose(el.querySelectorAll('select')[1], 'فيزياء أولى');
+      studentsRequest('groupId=6&page=1&pageSize=50').flush(page([]));
+      el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+      studentsRequest('groupId=6&page=1&pageSize=50&includeArchived=true').flush(page([]));
+    });
+  });
+
+  describe('form', () => {
+    const submit = (el: HTMLElement) =>
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+    const fieldErrors = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll('.field-error')).map((p) => p.textContent);
+
+    it('creates a student, sending empty fields as null', async () => {
+      const harness = await RouterTestingHarness.create('/students/new');
+      http.expectOne('/api/grades?includeArchived=true').flush(grades);
+      await harness.fixture.whenStable();
+      const el = harness.routeNativeElement!;
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+      const options = Array.from(el.querySelectorAll('#student-grade option')).map((o) =>
+        o.textContent!.trim(),
+      );
+      expect(options).toEqual(['اختر الصف', 'الصف الأول الثانوي']);
+
+      type(el.querySelector<HTMLInputElement>('#student-name')!, 'سارة محمود');
+      choose(el.querySelector<HTMLSelectElement>('#student-grade')!, 'الصف الأول الثانوي');
+      type(el.querySelector<HTMLInputElement>('#guardian-phone')!, ' 01222222222 ');
+      submit(el);
+
+      const create = http.expectOne((r) => r.method === 'POST' && r.url === '/api/students');
+      expect(create.request.body).toEqual({
+        fullName: 'سارة محمود',
+        phone: null,
+        gradeId: 10,
+        guardianName: null,
+        guardianPhone: '01222222222',
+        guardianRelation: null,
+        school: null,
+        notes: null,
+        joinedOn: null,
+      });
+      create.flush({ ...student, id: 12 });
+      expect(navigate).toHaveBeenCalledWith(['/students', 12]);
+    });
+
+    it('requires a name and a grade, and shows the server’s field errors', async () => {
+      const harness = await RouterTestingHarness.create('/students/new');
+      http.expectOne('/api/grades?includeArchived=true').flush(grades);
+      await harness.fixture.whenStable();
+      const el = harness.routeNativeElement!;
+
+      submit(el);
+      await harness.fixture.whenStable();
+      expect(fieldErrors(el)).toEqual(['هذا الحقل مطلوب.', 'هذا الحقل مطلوب.']);
+
+      type(el.querySelector<HTMLInputElement>('#student-name')!, 'سارة');
+      choose(el.querySelector<HTMLSelectElement>('#student-grade')!, 'الصف الأول الثانوي');
+      type(el.querySelector<HTMLInputElement>('#student-phone')!, '123');
+      submit(el);
+      http
+        .expectOne((r) => r.method === 'POST')
+        .flush(
+          { errors: { phone: ['invalid_phone'] } },
+          { status: 400, statusText: 'Bad Request' },
+        );
+      await harness.fixture.whenStable();
+      expect(fieldErrors(el)).toEqual(['رقم الموبايل غير صحيح.']);
+    });
+
+    it('edits a student and keeps their archived grade selectable', async () => {
+      const harness = await RouterTestingHarness.create('/students/7/edit');
+      http.expectOne('/api/grades?includeArchived=true').flush(grades);
+      http.expectOne('/api/students/7').flush(student);
+      await harness.fixture.whenStable();
+      const el = harness.routeNativeElement!;
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+      const options = Array.from(el.querySelectorAll('#student-grade option')).map((o) =>
+        o.textContent!.trim(),
+      );
+      expect(options).toEqual(['اختر الصف', 'الصف الأول الثانوي', 'الصف القديم (مؤرشف)']);
+      expect(el.querySelector<HTMLInputElement>('#student-joined')!.value).toBe('2026-09-01');
+
+      submit(el);
+      const update = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/students/7');
+      expect(update.request.body).toMatchObject({
+        gradeId: 11,
+        guardianRelation: 'الأب',
+        joinedOn: '2026-09-01',
+      });
+      update.flush(student);
+    });
+  });
+
+  describe('detail', () => {
+    async function openDetail(role: 'Manager' | 'Employee', value: Student = student) {
+      await signInAs(role);
+      const harness = await RouterTestingHarness.create('/students/7');
+      http.expectOne('/api/students/7').flush(value);
+      http.expectOne('/api/groups').flush(groups);
+      await harness.fixture.whenStable();
+      return { harness, el: harness.routeNativeElement! };
+    }
+
+    it('shows details and groups with dates as day/month/year', async () => {
+      const { el } = await openDetail('Employee');
+      expect(el.querySelector('dl')!.textContent).toContain('01/09/2026');
+      expect(el.querySelector('dl')!.textContent).toContain('محمود (الأب)');
+      const rows = Array.from(el.querySelectorAll('tbody tr')).map((r) =>
+        Array.from(r.querySelectorAll('td'))
+          .slice(0, 3)
+          .map((td) => td.textContent!.trim()),
+      );
+      expect(rows).toEqual([
+        ['رياضيات أولى', '15/09/2026', '—'],
+        ['فيزياء أولى', '15/09/2026', '30/11/2026'],
+      ]);
+    });
+
+    it('lets employees edit but not archive', async () => {
+      const { el } = await openDetail('Employee');
+      const actions = Array.from(el.querySelectorAll('.page-header .actions > *')).map((a) =>
+        a.textContent!.trim(),
+      );
+      expect(actions).toEqual(['تعديل']);
+    });
+
+    it('offers only groups the student is not in, and enrolls with an optional date', async () => {
+      const { harness, el } = await openDetail('Employee');
+      const select = el.querySelector<HTMLSelectElement>('#enroll-group')!;
+      expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual([
+        'اختر المجموعة',
+        'فيزياء أولى · منى حسن',
+      ]);
+
+      choose(select, 'فيزياء أولى · منى حسن');
+      type(el.querySelector<HTMLInputElement>('#enroll-date')!, '2026-12-01');
+      await harness.fixture.whenStable();
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+
+      const enroll = http.expectOne('/api/groups/6/enrollments');
+      expect(enroll.request.body).toEqual({ studentId: 7, enrolledOn: '2026-12-01' });
+      enroll.flush({});
+      http.expectOne('/api/students/7').flush(student);
+    });
+
+    it('shows why enrolling failed', async () => {
+      const { harness, el } = await openDetail('Employee');
+      choose(el.querySelector<HTMLSelectElement>('#enroll-group')!, 'فيزياء أولى · منى حسن');
+      await harness.fixture.whenStable();
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      http
+        .expectOne('/api/groups/6/enrollments')
+        .flush(
+          { errors: { studentId: ['already_enrolled'] } },
+          { status: 409, statusText: 'Conflict' },
+        );
+      await harness.fixture.whenStable();
+      expect(el.querySelector('.status.error')!.textContent).toContain('مسجل بالفعل');
+    });
+
+    it('ends an enrollment after confirming in place', async () => {
+      const { harness, el } = await openDetail('Employee');
+      const row = el.querySelector('tbody tr')!;
+      row.querySelector<HTMLButtonElement>('app-end-enrollment button')!.click();
+      await harness.fixture.whenStable();
+      http.expectNone((r) => r.url.endsWith('/end'));
+
+      type(row.querySelector<HTMLInputElement>('input[type=date]')!, '2026-12-10');
+      row.querySelector<HTMLButtonElement>('button.danger')!.click();
+      const end = http.expectOne('/api/groups/5/enrollments/1/end');
+      expect(end.request.body).toEqual({ leftOn: '2026-12-10' });
+      end.flush({});
+      http.expectOne('/api/students/7').flush(student);
+    });
+
+    it('warns managers that archiving ends current groups', async () => {
+      const { harness, el } = await openDetail('Manager');
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      Array.from(el.querySelectorAll('button'))
+        .find((b) => b.textContent!.trim() === 'أرشفة')!
+        .click();
+      await harness.fixture.whenStable();
+
+      expect(ask.mock.calls[0][0]).toContain('سيتم إنهاء تسجيله في 1 مجموعة');
+      http.expectOne('/api/students/7/archive').flush({ ...student, isActive: false });
+      await harness.fixture.whenStable();
+      expect(el.querySelector('h1 .badge')!.textContent).toBe('مؤرشف');
+      expect(el.querySelector('#enroll-group')).toBeNull();
+    });
+  });
+});

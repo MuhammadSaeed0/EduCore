@@ -14,6 +14,7 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { path: '/', label: 'الرئيسية', managerOnly: false, exact: true },
+  { path: '/students', label: 'الطلاب', managerOnly: false, exact: false },
   { path: '/groups', label: 'المجموعات', managerOnly: false, exact: false },
   { path: '/teachers', label: 'المدرسون', managerOnly: false, exact: false },
   { path: '/settings', label: 'الإعدادات', managerOnly: true, exact: false },

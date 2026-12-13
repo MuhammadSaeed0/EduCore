@@ -29,11 +29,11 @@ describe('ShellComponent', () => {
 
   it('shows settings to managers', async () => {
     await signInAs('Manager');
-    expect(await navLabels()).toEqual(['الرئيسية', 'المجموعات', 'المدرسون', 'الإعدادات']);
+    expect(await navLabels()).toEqual(['الرئيسية', 'الطلاب', 'المجموعات', 'المدرسون', 'الإعدادات']);
   });
 
   it('hides settings from employees', async () => {
     await signInAs('Employee');
-    expect(await navLabels()).toEqual(['الرئيسية', 'المجموعات', 'المدرسون']);
+    expect(await navLabels()).toEqual(['الرئيسية', 'الطلاب', 'المجموعات', 'المدرسون']);
   });
 });

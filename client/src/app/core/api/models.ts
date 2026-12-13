@@ -87,3 +87,70 @@ export interface StaffUser {
   roles: string[];
   isActive: boolean;
 }
+
+export interface StudentListItem {
+  id: number;
+  fullName: string;
+  phone: string | null;
+  gradeId: number;
+  gradeName: string;
+  guardianName: string | null;
+  guardianPhone: string | null;
+  isActive: boolean;
+  activeGroups: number;
+}
+
+export interface StudentEnrollment {
+  id: number;
+  groupId: number;
+  groupName: string;
+  /** "yyyy-MM-dd" */
+  enrolledOn: string;
+  leftOn: string | null;
+}
+
+export interface Student {
+  id: number;
+  fullName: string;
+  phone: string | null;
+  gradeId: number;
+  gradeName: string;
+  guardianName: string | null;
+  guardianPhone: string | null;
+  guardianRelation: string | null;
+  school: string | null;
+  notes: string | null;
+  /** "yyyy-MM-dd" */
+  joinedOn: string;
+  isActive: boolean;
+  enrollments: StudentEnrollment[];
+}
+
+export interface StudentInput {
+  fullName: string;
+  phone: string | null;
+  gradeId: number;
+  guardianName: string | null;
+  guardianPhone: string | null;
+  guardianRelation: string | null;
+  school: string | null;
+  notes: string | null;
+  /** "yyyy-MM-dd"; null keeps the current date (or today for a new student). */
+  joinedOn: string | null;
+}
+
+export interface StudentQuery {
+  search?: string;
+  gradeId?: number | null;
+  groupId?: number | null;
+  includeArchived?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PagedResult<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}

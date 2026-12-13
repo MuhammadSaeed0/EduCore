@@ -1,4 +1,5 @@
 import {
+  formatDate,
   formatMoney,
   formatTime,
   moneyInput,
@@ -55,5 +56,10 @@ describe('format', () => {
   it('converts Arabic-Indic and Eastern Arabic-Indic digits', () => {
     expect(toWesternDigits('٠١٢٣٤٥٦٧٨٩')).toBe('0123456789');
     expect(toWesternDigits('۰۱۲۳۴۵۶۷۸۹')).toBe('0123456789');
+  });
+
+  it('formats API dates as day/month/year', () => {
+    expect(formatDate('2026-12-03')).toBe('03/12/2026');
+    expect(formatDate(null)).toBe('');
   });
 });

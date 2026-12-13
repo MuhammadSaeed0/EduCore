@@ -64,6 +64,15 @@ export function toInputTime(value: string): string {
   return value.slice(0, 5);
 }
 
+/** "2026-12-13" → "13/12/2026"; empty for null. */
+export function formatDate(date: string | null): string {
+  if (!date) {
+    return '';
+  }
+  const [year, month, day] = date.slice(0, 10).split('-');
+  return `${day}/${month}/${year}`;
+}
+
 export function toWesternDigits(text: string): string {
   return text
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))

@@ -41,4 +41,20 @@ export class GroupsApi {
     const params = includeEnded ? new HttpParams().set('includeEnded', 'true') : new HttpParams();
     return this.http.get<Enrollment[]>(`/api/groups/${id}/enrollments`, { params });
   }
+
+  /** Enrolls a student; enrolledOn ("yyyy-MM-dd") defaults to today on the server. */
+  enroll(id: number, studentId: number, enrolledOn: string | null = null): Observable<Enrollment> {
+    return this.http.post<Enrollment>(`/api/groups/${id}/enrollments`, { studentId, enrolledOn });
+  }
+
+  /** Ends an enrollment; leftOn ("yyyy-MM-dd") defaults to today on the server. */
+  endEnrollment(
+    id: number,
+    enrollmentId: number,
+    leftOn: string | null = null,
+  ): Observable<Enrollment> {
+    return this.http.post<Enrollment>(`/api/groups/${id}/enrollments/${enrollmentId}/end`, {
+      leftOn,
+    });
+  }
 }
