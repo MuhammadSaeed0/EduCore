@@ -1,6 +1,7 @@
 using EduCore.Infrastructure.Academics;
 using EduCore.Infrastructure.Attendance;
 using EduCore.Infrastructure.Billing;
+using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Persistence;
@@ -52,6 +53,7 @@ public static class DependencyInjection
         services.AddScoped<ChargeService>();
         services.AddScoped<PaymentService>();
         services.AddScoped<BillingReportService>();
+        services.AddScoped<FeatureService>();
 
         services.AddDataProtection().SetApplicationName("EduCore");
         services.AddSingleton<IConfigureOptions<KeyManagementOptions>>(sp =>

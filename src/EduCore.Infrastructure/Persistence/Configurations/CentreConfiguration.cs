@@ -25,5 +25,7 @@ internal sealed class CentreConfiguration : IEntityTypeConfiguration<Centre>
             .WithOne(d => d.Centre)
             .HasForeignKey(d => d.CentreId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        CentrePlanMapping.ConfigurePlan(builder);
     }
 }

@@ -97,4 +97,5 @@ public static class ErrorCodes
     public const string BelowPaid = "below_paid";
     public const string AlreadyVoided = "already_voided";
     public const string Busy = "busy";
+    public const string NotInPlan = "not_in_plan";
 }

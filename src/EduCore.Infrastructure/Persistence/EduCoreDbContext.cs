@@ -3,6 +3,7 @@ using EduCore.Domain.Academics;
 using EduCore.Domain.Attendance;
 using EduCore.Domain.Billing;
 using EduCore.Domain.Centres;
+using EduCore.Domain.Plans;
 using EduCore.Domain.Common;
 using EduCore.Domain.Students;
 using EduCore.Infrastructure.Identity;
@@ -62,6 +63,12 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
     public DbSet<Payment> Payments => Set<Payment>();
 
     public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
+
+    public DbSet<Plan> Plans => Set<Plan>();
+
+    public DbSet<PlanFeature> PlanFeatures => Set<PlanFeature>();
+
+    public DbSet<CentreFeature> CentreFeatures => Set<CentreFeature>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

@@ -1,0 +1,70 @@
+using EduCore.Domain.Centres;
+using EduCore.Domain.Plans;
+using EduCore.Infrastructure.Features;
+using EduCore.Infrastructure.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace EduCore.Infrastructure.Persistence.Configurations;
+
+internal sealed class PlanConfiguration : IEntityTypeConfiguration<Plan>
+{
+    public void Configure(EntityTypeBuilder<Plan> builder)
+    {
+        builder.ToTable("Plans");
+        builder.Property(p => p.Id).ValueGeneratedNever();
+        builder.Property(p => p.Code).HasMaxLength(Plan.CodeMaxLength).IsRequired();
+        builder.Property(p => p.Name).HasMaxLength(Plan.NameMaxLength).IsRequired();
+        builder.HasIndex(p => p.Code).IsUnique();
+
+        builder.HasData(
+            new Plan { Id = Plan.BasicId, Code = "basic", Name = "Basic" },
+            new Plan { Id = Plan.FullId, Code = "full", Name = "Full" });
+    }
+}
+
+internal sealed class PlanFeatureConfiguration : IEntityTypeConfiguration<PlanFeature>
+{
+    public void Configure(EntityTypeBuilder<PlanFeature> builder)
+    {
+        builder.ToTable("PlanFeatures");
+        builder.HasKey(f => new { f.PlanId, f.FeatureKey });
+        builder.Property(f => f.FeatureKey).HasMaxLength(PlanFeature.KeyMaxLength);
+        builder.HasOne(f => f.Plan)
+            .WithMany(p => p.Features)
+            .HasForeignKey(f => f.PlanId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // Basic-tier features are in every plan; full-tier ones only in the full plan.
+        builder.HasData(FeatureKeys.All.SelectMany(feature =>
+            (feature.Tier == FeatureTier.Basic ? new[] { Plan.BasicId, Plan.FullId } : [Plan.FullId])
+                .Select(planId => new PlanFeature { PlanId = planId, FeatureKey = feature.Key })));
+    }
+}
+
+internal sealed class CentreFeatureConfiguration : IEntityTypeConfiguration<CentreFeature>
+{
+    public void Configure(EntityTypeBuilder<CentreFeature> builder)
+    {
+        builder.ConfigureTenantTable("CentreFeatures");
+        builder.Property(f => f.FeatureKey).HasMaxLength(PlanFeature.KeyMaxLength).IsRequired();
+        builder.Property(f => f.UpdatedAtUtc).HasColumnType("datetime2(0)");
+        builder.HasIndex(f => new { f.CentreId, f.FeatureKey }).IsUnique();
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(f => f.UpdatedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal static class CentrePlanMapping
+{
+    public static void ConfigurePlan(EntityTypeBuilder<Centre> builder)
+    {
+        builder.HasOne(c => c.Plan)
+            .WithMany()
+            .HasForeignKey(c => c.PlanId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.Property(c => c.PlanId).HasDefaultValue(Plan.BasicId);
+    }
+}

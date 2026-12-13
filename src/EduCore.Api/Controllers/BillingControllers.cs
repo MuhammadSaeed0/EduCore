@@ -1,5 +1,7 @@
+using EduCore.Api.Features;
 using EduCore.Infrastructure.Billing;
 using EduCore.Infrastructure.Common;
+using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Students;
 using Microsoft.AspNetCore.Authorization;
@@ -11,6 +13,7 @@ namespace EduCore.Api.Controllers;
 [ApiController]
 [Route("api/charges")]
 [Authorize(Roles = Roles.Staff)]
+[RequireFeature(FeatureKeys.Billing)]
 public sealed class ChargesController(ChargeService charges) : EduCoreControllerBase
 {
     [HttpGet]
@@ -58,6 +61,7 @@ public sealed class ChargesController(ChargeService charges) : EduCoreController
 [ApiController]
 [Route("api")]
 [Authorize(Roles = Roles.Staff)]
+[RequireFeature(FeatureKeys.Billing)]
 public sealed class PaymentsController(PaymentService payments) : EduCoreControllerBase
 {
     [HttpGet("payments")]
@@ -116,6 +120,7 @@ public sealed class PaymentsController(PaymentService payments) : EduCoreControl
 [ApiController]
 [Route("api/reports")]
 [Authorize(Roles = Roles.Staff)]
+[RequireFeature(FeatureKeys.Billing)]
 public sealed class ReportsController(BillingReportService reports) : EduCoreControllerBase
 {
     [HttpGet("overdue")]
@@ -124,6 +129,7 @@ public sealed class ReportsController(BillingReportService reports) : EduCoreCon
         reports.OverdueAsync(page, pageSize, cancellationToken);
 
     [HttpGet("monthly")]
+    [RequireFeature(FeatureKeys.MonthlyReport)]
     [Authorize(Roles = Roles.Manager)]
     public async Task<ActionResult<MonthlyReport>> Monthly([FromQuery] string? month, CancellationToken cancellationToken) =>
         TryParseMonth(month, out var value)

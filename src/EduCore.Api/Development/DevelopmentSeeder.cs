@@ -1,5 +1,6 @@
 using EduCore.Domain.Academics;
 using EduCore.Domain.Centres;
+using EduCore.Domain.Plans;
 using EduCore.Domain.Students;
 using EduCore.Infrastructure.Academics;
 using EduCore.Infrastructure.Identity;
@@ -123,6 +124,7 @@ internal static partial class DevelopmentSeeder
             {
                 Slug = "alnoor",
                 Name = "سنتر النور (تجريبي)",
+                PlanId = Plan.FullId,
                 Domains =
                 [
                     new CentreDomain { HostName = "alnoor.localhost", IsPrimary = true },

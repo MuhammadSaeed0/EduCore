@@ -110,6 +110,28 @@ Billing rules that the database itself enforces:
 - Receipt numbers are unique per centre; payments are voided, never deleted, and the person who
   recorded or voided a payment comes from the signed-in session, never from the request.
 
+## Plans and features
+
+Each centre has a plan (`Plans`: `basic`, `full`). Feature keys are defined in code
+(`FeatureKeys`); which plan includes which key is data (`PlanFeatures`). A centre manager may
+switch a feature of the plan on or off (`CentreFeatures`, `PUT /api/features/{key}`). A feature
+is on only when the centre is active, its plan includes the key, and the centre has not switched
+it off; full-plan features start off. Switching on a key outside the plan answers
+`409 not_in_plan`.
+
+| Key | Tier | Covers |
+|---|---|---|
+| `attendance` | basic | attendance sheets |
+| `billing` | basic | charges, payments, receipts, balances, overdue report |
+| `monthly_report` | basic | the monthly report (also needs `billing`) |
+| `exams`, `expenses`, `teacher_payroll` | full | not built yet |
+
+Controllers or actions marked `[RequireFeature(key)]` answer `403 feature_disabled` when the
+feature is off. A test requires every endpoint to carry a feature or to be in the short list of
+core controllers (sign-in, centre, students, groups, teachers, grades, subjects, users,
+features). The client hides switched-off parts using `features` from `GET /api/centre`; that is
+only for display. Plans are assigned to centres by the platform administration (phase 7).
+
 ## Tests
 
 ```bash

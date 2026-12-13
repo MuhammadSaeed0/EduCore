@@ -1,3 +1,4 @@
+using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -8,14 +9,16 @@ namespace EduCore.Api.Controllers;
 [ApiController]
 [AllowAnonymous]
 [Route("api/centre")]
-public sealed class CentreController(ITenantContext tenant) : ControllerBase
+public sealed class CentreController(ITenantContext tenant, FeatureService features) : ControllerBase
 {
     [HttpGet]
-    public ActionResult<CentreInfoResponse> Get()
+    public async Task<ActionResult<CentreInfoResponse>> Get(CancellationToken cancellationToken)
     {
         var t = tenant.Tenant;
-        return new CentreInfoResponse(t.Slug, t.Name, t.Currency, t.PrimaryHostName);
+        return new CentreInfoResponse(t.Slug, t.Name, t.Currency, t.PrimaryHostName, await features.EnabledKeysAsync(cancellationToken));
     }
 }
 
-public sealed record CentreInfoResponse(string Slug, string Name, string Currency, string? PrimaryHostName);
+/// <param name="Features">Keys of the features that are on, so the client can hide the rest.
+/// The server enforces them on every request regardless.</param>
+public sealed record CentreInfoResponse(string Slug, string Name, string Currency, string? PrimaryHostName, IReadOnlyList<string> Features);

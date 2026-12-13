@@ -1,4 +1,6 @@
+using EduCore.Api.Features;
 using EduCore.Infrastructure.Attendance;
+using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authorization;
@@ -10,6 +12,7 @@ namespace EduCore.Api.Controllers;
 [ApiController]
 [Route("api")]
 [Authorize(Roles = Roles.Staff)]
+[RequireFeature(FeatureKeys.Attendance)]
 public sealed class AttendanceController(AttendanceService attendance) : EduCoreControllerBase
 {
     [HttpGet("groups/{id:int}/sessions")]

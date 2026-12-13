@@ -1,3 +1,5 @@
+using EduCore.Domain.Plans;
+
 namespace EduCore.Domain.Centres;
 
 /// <summary>
@@ -26,6 +28,11 @@ public class Centre
     public string Currency { get; set; } = "EGP";
 
     public CentreStatus Status { get; set; } = CentreStatus.Active;
+
+    /// <summary>The centre's subscription plan; it decides which features the centre may use.</summary>
+    public int PlanId { get; set; } = Plan.BasicId;
+
+    public Plan? Plan { get; set; }
 
     public DateTime CreatedAtUtc { get; set; }
 

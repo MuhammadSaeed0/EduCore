@@ -514,6 +514,11 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<int>("PlanId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasMaxLength(63)
@@ -528,6 +533,8 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime2(0)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PlanId");
 
                     b.HasIndex("Slug")
                         .IsUnique();
@@ -572,6 +579,142 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.ToTable("CentreDomains", null, t =>
                         {
                             t.HasCheckConstraint("CK_CentreDomains_HostName_Lowercase", "[HostName] = LOWER([HostName]) COLLATE Latin1_General_BIN2");
+                        });
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Plans.CentreFeature", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FeatureKey")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_CentreFeatures_CentreId_Id");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("CentreId", "FeatureKey")
+                        .IsUnique();
+
+                    b.ToTable("CentreFeatures", (string)null);
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Plans.Plan", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.ToTable("Plans", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            Code = "basic",
+                            Name = "Basic"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            Code = "full",
+                            Name = "Full"
+                        });
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Plans.PlanFeature", b =>
+                {
+                    b.Property<int>("PlanId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FeatureKey")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("PlanId", "FeatureKey");
+
+                    b.ToTable("PlanFeatures", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            PlanId = 1,
+                            FeatureKey = "attendance"
+                        },
+                        new
+                        {
+                            PlanId = 2,
+                            FeatureKey = "attendance"
+                        },
+                        new
+                        {
+                            PlanId = 1,
+                            FeatureKey = "billing"
+                        },
+                        new
+                        {
+                            PlanId = 2,
+                            FeatureKey = "billing"
+                        },
+                        new
+                        {
+                            PlanId = 1,
+                            FeatureKey = "monthly_report"
+                        },
+                        new
+                        {
+                            PlanId = 2,
+                            FeatureKey = "monthly_report"
+                        },
+                        new
+                        {
+                            PlanId = 2,
+                            FeatureKey = "exams"
+                        },
+                        new
+                        {
+                            PlanId = 2,
+                            FeatureKey = "expenses"
+                        },
+                        new
+                        {
+                            PlanId = 2,
+                            FeatureKey = "teacher_payroll"
                         });
                 });
 
@@ -1174,6 +1317,17 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.Navigation("Payment");
                 });
 
+            modelBuilder.Entity("EduCore.Domain.Centres.Centre", b =>
+                {
+                    b.HasOne("EduCore.Domain.Plans.Plan", "Plan")
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Plan");
+                });
+
             modelBuilder.Entity("EduCore.Domain.Centres.CentreDomain", b =>
                 {
                     b.HasOne("EduCore.Domain.Centres.Centre", "Centre")
@@ -1183,6 +1337,31 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Centre");
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Plans.CentreFeature", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Plans.PlanFeature", b =>
+                {
+                    b.HasOne("EduCore.Domain.Plans.Plan", "Plan")
+                        .WithMany("Features")
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Plan");
                 });
 
             modelBuilder.Entity("EduCore.Domain.Students.Enrollment", b =>
@@ -1309,6 +1488,11 @@ namespace EduCore.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("EduCore.Domain.Centres.Centre", b =>
                 {
                     b.Navigation("Domains");
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Plans.Plan", b =>
+                {
+                    b.Navigation("Features");
                 });
 
             modelBuilder.Entity("EduCore.Domain.Students.Student", b =>

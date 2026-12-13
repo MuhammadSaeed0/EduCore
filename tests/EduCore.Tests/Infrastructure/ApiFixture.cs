@@ -2,12 +2,13 @@ using EduCore.Domain.Academics;
 using EduCore.Domain.Attendance;
 using EduCore.Domain.Billing;
 using EduCore.Domain.Centres;
+using EduCore.Domain.Plans;
 using EduCore.Domain.Students;
-using EduCore.Infrastructure.Academics;
-using EduCore.Infrastructure.Tenancy;
 using EduCore.Infrastructure;
+using EduCore.Infrastructure.Academics;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Persistence;
+using EduCore.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
@@ -115,6 +116,7 @@ public sealed record TestCentres(Centre Alnoor, Centre Mostakbal, Centre Suspend
         {
             Slug = "alnoor",
             Name = "Alnoor Centre",
+            PlanId = Plan.FullId,
             Domains =
             [
                 new CentreDomain { HostName = "alnoor.test", IsPrimary = true },

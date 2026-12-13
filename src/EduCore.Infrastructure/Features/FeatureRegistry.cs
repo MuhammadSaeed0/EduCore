@@ -1,0 +1,44 @@
+namespace EduCore.Infrastructure.Features;
+
+public enum FeatureTier
+{
+    /// <summary>In every plan; on unless the centre switches it off.</summary>
+    Basic = 1,
+
+    /// <summary>Only in the full plan; off until the centre switches it on.</summary>
+    Full = 2,
+}
+
+/// <param name="Key">Stable key stored in PlanFeatures and CentreFeatures.</param>
+/// <param name="Tier">Which plans include it.</param>
+/// <param name="OnByDefault">Whether it is on for a centre that has not chosen.</param>
+/// <param name="IsAvailable">False for features that are planned but not built yet.</param>
+public sealed record FeatureDefinition(string Key, FeatureTier Tier, bool OnByDefault, bool IsAvailable);
+
+/// <summary>
+/// The features that can be switched per centre. Keys live in code because the code enforces them;
+/// which plan includes which key is data (PlanFeatures). Students, groups, teachers, the grade and
+/// subject lists, users and sign-in are core and never switched off.
+/// </summary>
+public static class FeatureKeys
+{
+    public const string Attendance = "attendance";
+    public const string Billing = "billing";
+    public const string MonthlyReport = "monthly_report";
+    public const string Exams = "exams";
+    public const string Expenses = "expenses";
+    public const string TeacherPayroll = "teacher_payroll";
+
+    public static readonly IReadOnlyList<FeatureDefinition> All =
+    [
+        new(Attendance, FeatureTier.Basic, OnByDefault: true, IsAvailable: true),
+        new(Billing, FeatureTier.Basic, OnByDefault: true, IsAvailable: true),
+        new(MonthlyReport, FeatureTier.Basic, OnByDefault: true, IsAvailable: true),
+        new(Exams, FeatureTier.Full, OnByDefault: false, IsAvailable: false),
+        new(Expenses, FeatureTier.Full, OnByDefault: false, IsAvailable: false),
+        new(TeacherPayroll, FeatureTier.Full, OnByDefault: false, IsAvailable: false),
+    ];
+
+    public static FeatureDefinition? Find(string? key) =>
+        All.FirstOrDefault(f => string.Equals(f.Key, key, StringComparison.Ordinal));
+}
