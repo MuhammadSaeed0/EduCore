@@ -1,15 +1,22 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { AttendanceApi } from '../../core/api/attendance.api';
 import { GroupsApi } from '../../core/api/groups.api';
-import { Group, Student, StudentEnrollment } from '../../core/api/models';
+import {
+  AttendanceStatus,
+  Group,
+  Student,
+  StudentAttendanceItem,
+  StudentEnrollment,
+} from '../../core/api/models';
 import { StudentsApi } from '../../core/api/students.api';
 import { ConfirmService } from '../../shared/confirm';
 import { EndEnrollmentComponent } from '../../shared/end-enrollment';
 import { failureText, readApiFailure } from '../../shared/errors';
-import { formatDate } from '../../shared/format';
+import { attendanceNames, formatDate } from '../../shared/format';
 
-/** One student: details, guardian, groups; enroll in or leave groups. */
+/** One student: details, guardian, groups and attendance; enroll in or leave groups. */
 @Component({
   selector: 'app-student-detail-page',
   imports: [RouterLink, EndEnrollmentComponent],
@@ -134,6 +141,44 @@ import { formatDate } from '../../shared/format';
           </tbody>
         </table>
       </section>
+
+      <section class="card" aria-labelledby="attendance-title">
+        <h2 id="attendance-title">الحضور</h2>
+        @if (attendance().length > 0) {
+          <p class="counts">
+            حاضر {{ attendanceCounts()[1] }} · غائب {{ attendanceCounts()[2] }} · بعذر
+            {{ attendanceCounts()[3] }}
+          </p>
+        }
+        <table class="data">
+          <thead>
+            <tr>
+              <th scope="col">التاريخ</th>
+              <th scope="col">المجموعة</th>
+              <th scope="col">الحضور</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (a of attendance(); track a.sessionId) {
+              <tr>
+                <td>
+                  <a dir="ltr" [routerLink]="['/groups', a.groupId, 'attendance', a.date]">{{
+                    date(a.date)
+                  }}</a>
+                </td>
+                <td>
+                  <a [routerLink]="['/groups', a.groupId]">{{ a.groupName }}</a>
+                </td>
+                <td [attr.data-status]="a.status">{{ attendanceNames[a.status] }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="3">لم يسجل له حضور بعد.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
     }
   `,
 })
@@ -141,11 +186,21 @@ export class StudentDetailPage implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly api = inject(StudentsApi);
   private readonly groupsApi = inject(GroupsApi);
+  private readonly attendanceApi = inject(AttendanceApi);
   private readonly confirm = inject(ConfirmService);
   private readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
 
   protected readonly student = signal<Student | null>(null);
   protected readonly groups = signal<Group[]>([]);
+  protected readonly attendance = signal<StudentAttendanceItem[]>([]);
+  protected readonly attendanceNames = attendanceNames;
+  protected readonly attendanceCounts = computed(() => {
+    const counts: Record<AttendanceStatus, number> = { 1: 0, 2: 0, 3: 0 };
+    for (const item of this.attendance()) {
+      counts[item.status]++;
+    }
+    return counts;
+  });
   protected readonly groupId = signal<number | null>(null);
   protected readonly enrollDate = signal('');
   protected readonly busy = signal(false);
@@ -165,6 +220,9 @@ export class StudentDetailPage implements OnInit {
     this.groupsApi
       .list()
       .subscribe({ next: (groups) => this.groups.set(groups), error: () => undefined });
+    this.attendanceApi
+      .forStudent(this.id)
+      .subscribe({ next: (items) => this.attendance.set(items), error: () => undefined });
   }
 
   load(): void {

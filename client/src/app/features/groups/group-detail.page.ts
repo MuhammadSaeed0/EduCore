@@ -1,8 +1,10 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { AttendanceApi } from '../../core/api/attendance.api';
 import { GroupsApi } from '../../core/api/groups.api';
-import { Enrollment, Group, StudentListItem } from '../../core/api/models';
+import { Enrollment, Group, SessionSummary, StudentListItem } from '../../core/api/models';
+import { Clock } from '../../shared/clock';
 import { ConfirmService } from '../../shared/confirm';
 import { EndEnrollmentComponent } from '../../shared/end-enrollment';
 import { failureText, readApiFailure } from '../../shared/errors';
@@ -10,7 +12,7 @@ import { formatDate, formatMoney } from '../../shared/format';
 import { StudentPickerComponent } from '../../shared/student-picker';
 import { scheduleText } from './schedule-text';
 
-/** One group: its details, schedule and enrolled students. */
+/** One group: its details, schedule, enrolled students and recent attendance. */
 @Component({
   selector: 'app-group-detail-page',
   imports: [RouterLink, StudentPickerComponent, EndEnrollmentComponent],
@@ -110,17 +112,61 @@ import { scheduleText } from './schedule-text';
           </tbody>
         </table>
       </section>
+
+      <section class="card" aria-labelledby="sessions-title">
+        <div class="page-header">
+          <h2 id="sessions-title">الحصص</h2>
+          @if (g.isActive) {
+            <a class="button" [routerLink]="['/groups', g.id, 'attendance', today]">
+              تسجيل حضور اليوم
+            </a>
+          }
+        </div>
+        <table class="data">
+          <thead>
+            <tr>
+              <th scope="col">التاريخ</th>
+              <th scope="col">حاضر</th>
+              <th scope="col">غائب</th>
+              <th scope="col">بعذر</th>
+              <th scope="col">ملاحظات</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of sessions(); track s.id) {
+              <tr>
+                <td>
+                  <a dir="ltr" [routerLink]="['/groups', g.id, 'attendance', s.date]">{{
+                    date(s.date)
+                  }}</a>
+                </td>
+                <td>{{ s.present }}</td>
+                <td>{{ s.absent }}</td>
+                <td>{{ s.excused }}</td>
+                <td>{{ s.notes }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5">لم تسجل حصص في آخر 90 يومًا.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
     }
   `,
 })
 export class GroupDetailPage implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly api = inject(GroupsApi);
+  private readonly attendance = inject(AttendanceApi);
   private readonly confirm = inject(ConfirmService);
   private readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
 
   protected readonly group = signal<Group | null>(null);
   protected readonly enrollments = signal<Enrollment[]>([]);
+  protected readonly sessions = signal<SessionSummary[]>([]);
+  protected readonly today = inject(Clock).today();
   protected readonly includeEnded = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly actionError = signal<string | null>(null);
@@ -134,6 +180,10 @@ export class GroupDetailPage implements OnInit {
   ngOnInit(): void {
     this.loadGroup();
     this.loadEnrollments();
+    this.attendance.sessions(this.id).subscribe({
+      next: (sessions) => this.sessions.set(sessions),
+      error: () => this.sessions.set([]),
+    });
   }
 
   loadGroup(): void {

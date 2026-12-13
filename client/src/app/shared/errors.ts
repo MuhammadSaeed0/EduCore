@@ -17,6 +17,9 @@ const messages: Record<string, string> = {
   invalid_times: 'وقت النهاية لازم يكون بعد وقت البداية.',
   too_many: 'العدد أكبر من المسموح.',
   before_start: 'التاريخ قبل تاريخ البداية.',
+  in_future: 'لا يمكن اختيار تاريخ لم يأت بعد.',
+  not_enrolled: 'أحد الطلاب لم يكن في المجموعة في هذا اليوم.',
+  duplicated: 'تم تكرار نفس العنصر أكثر من مرة.',
 };
 
 export function errorMessage(code: string): string {

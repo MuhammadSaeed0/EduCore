@@ -1,4 +1,4 @@
-import { DayOfWeek } from '../core/api/models';
+import { AttendanceStatus, DayOfWeek } from '../core/api/models';
 
 /** Western digits in Arabic text (decided for EduCore: clearer next to phone numbers). */
 const numberFormat = new Intl.NumberFormat('ar-EG-u-nu-latn', {
@@ -86,3 +86,9 @@ export function roleName(role: string): string {
     ] ?? role
   );
 }
+
+export const attendanceNames: Record<AttendanceStatus, string> = {
+  1: 'حاضر',
+  2: 'غائب',
+  3: 'بعذر',
+};

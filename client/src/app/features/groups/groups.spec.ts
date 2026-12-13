@@ -7,7 +7,8 @@ import {
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Group } from '../../core/api/models';
+import { Group, SessionSummary } from '../../core/api/models';
+import { Clock } from '../../shared/clock';
 import { ConfirmService } from '../../shared/confirm';
 import { choose, signInAs, type } from '../../testing/test-helpers';
 import { GroupDetailPage } from './group-detail.page';
@@ -41,6 +42,10 @@ const group: Group = {
   schedules: [{ day: 6, startTime: '16:30:00', endTime: '18:00:00' }],
 };
 
+const sessions: SessionSummary[] = [
+  { id: 3, date: '2026-12-10', present: 2, absent: 1, excused: 0, notes: 'الفصل الثالث' },
+];
+
 describe('groups pages', () => {
   let http: HttpTestingController;
 
@@ -55,6 +60,7 @@ describe('groups pages', () => {
         ]),
         provideHttpClient(),
         provideHttpClientTesting(),
+        { provide: Clock, useValue: { today: () => '2026-12-13' } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -248,6 +254,7 @@ describe('groups pages', () => {
       await signInAs(role);
       const page = await open('/groups/5');
       get('/api/groups/5').flush(group);
+      get('/api/groups/5/sessions').flush(sessions);
       get('/api/groups/5/enrollments').flush([
         {
           id: 1,
@@ -341,8 +348,25 @@ describe('groups pages', () => {
       const page = await open('/groups/5');
       get('/api/groups/5').flush({ ...group, isActive: false });
       get('/api/groups/5/enrollments').flush([]);
+      get('/api/groups/5/sessions').flush(sessions);
       await page.harness.fixture.whenStable();
       expect(page.el.querySelector('app-student-picker')).toBeNull();
+      expect(page.el.textContent).not.toContain('تسجيل حضور اليوم');
+      // Recorded sheets stay reachable.
+      expect(page.el.querySelector('a[href="/groups/5/attendance/2026-12-10"]')).not.toBeNull();
+    });
+
+    it('lists recent sessions and links to today’s sheet', async () => {
+      const { el } = await openDetail('Employee');
+      const section = el.querySelector('section[aria-labelledby="sessions-title"]')!;
+      const cells = Array.from(section.querySelectorAll('tbody td')).map((td) =>
+        td.textContent!.trim(),
+      );
+      expect(cells).toEqual(['10/12/2026', '2', '1', '0', 'الفصل الثالث']);
+      const today = Array.from(section.querySelectorAll('a')).find(
+        (a) => a.textContent!.trim() === 'تسجيل حضور اليوم',
+      )!;
+      expect(today.getAttribute('href')).toBe('/groups/5/attendance/2026-12-13');
     });
 
     it('loads students who left when asked', async () => {

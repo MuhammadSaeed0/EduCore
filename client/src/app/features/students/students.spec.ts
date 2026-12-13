@@ -7,7 +7,7 @@ import {
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Student, StudentListItem } from '../../core/api/models';
+import { Student, StudentAttendanceItem, StudentListItem } from '../../core/api/models';
 import { ConfirmService } from '../../shared/confirm';
 import { choose, signInAs, type } from '../../testing/test-helpers';
 import { StudentDetailPage } from './student-detail.page';
@@ -51,6 +51,11 @@ const student: Student = {
     { id: 2, groupId: 6, groupName: 'فيزياء أولى', enrolledOn: '2026-09-15', leftOn: '2026-11-30' },
   ],
 };
+
+const attendance: StudentAttendanceItem[] = [
+  { sessionId: 2, groupId: 5, groupName: 'رياضيات أولى', date: '2026-12-10', status: 2 },
+  { sessionId: 1, groupId: 5, groupName: 'رياضيات أولى', date: '2026-12-03', status: 1 },
+];
 
 describe('student pages', () => {
   let http: HttpTestingController;
@@ -251,6 +256,7 @@ describe('student pages', () => {
       const harness = await RouterTestingHarness.create('/students/7');
       http.expectOne('/api/students/7').flush(value);
       http.expectOne('/api/groups').flush(groups);
+      http.expectOne('/api/students/7/attendance').flush(attendance);
       await harness.fixture.whenStable();
       return { harness, el: harness.routeNativeElement! };
     }
@@ -259,7 +265,9 @@ describe('student pages', () => {
       const { el } = await openDetail('Employee');
       expect(el.querySelector('dl')!.textContent).toContain('01/09/2026');
       expect(el.querySelector('dl')!.textContent).toContain('محمود (الأب)');
-      const rows = Array.from(el.querySelectorAll('tbody tr')).map((r) =>
+      const rows = Array.from(
+        el.querySelectorAll('section[aria-labelledby="groups-title"] tbody tr'),
+      ).map((r) =>
         Array.from(r.querySelectorAll('td'))
           .slice(0, 3)
           .map((td) => td.textContent!.trim()),
@@ -268,6 +276,24 @@ describe('student pages', () => {
         ['رياضيات أولى', '15/09/2026', '—'],
         ['فيزياء أولى', '15/09/2026', '30/11/2026'],
       ]);
+    });
+
+    it('shows the student’s attendance with totals', async () => {
+      const { el } = await openDetail('Employee');
+      const section = el.querySelector('section[aria-labelledby="attendance-title"]')!;
+      expect(section.querySelector('.counts')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+        'حاضر 1 · غائب 1 · بعذر 0',
+      );
+      const rows = Array.from(section.querySelectorAll('tbody tr')).map((r) =>
+        Array.from(r.querySelectorAll('td')).map((td) => td.textContent!.trim()),
+      );
+      expect(rows).toEqual([
+        ['10/12/2026', 'رياضيات أولى', 'غائب'],
+        ['03/12/2026', 'رياضيات أولى', 'حاضر'],
+      ]);
+      expect(section.querySelector('a')!.getAttribute('href')).toBe(
+        '/groups/5/attendance/2026-12-10',
+      );
     });
 
     it('lets employees edit but not archive', async () => {

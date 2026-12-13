@@ -154,3 +154,49 @@ export interface PagedResult<T> {
   page: number;
   pageSize: number;
 }
+
+/** 1 = present, 2 = absent, 3 = excused (server enum values). */
+export type AttendanceStatus = 1 | 2 | 3;
+
+export interface AttendanceRow {
+  studentId: number;
+  studentName: string;
+  studentPhone: string | null;
+  /** null until the student is recorded on this sheet. */
+  status: AttendanceStatus | null;
+}
+
+/** A group's attendance sheet for one day; `exists` is false until it is first saved. */
+export interface SessionSheet {
+  groupId: number;
+  groupName: string;
+  /** "yyyy-MM-dd" */
+  date: string;
+  exists: boolean;
+  notes: string | null;
+  students: AttendanceRow[];
+}
+
+export interface SessionSummary {
+  id: number;
+  /** "yyyy-MM-dd" */
+  date: string;
+  present: number;
+  absent: number;
+  excused: number;
+  notes: string | null;
+}
+
+export interface SessionInput {
+  notes: string | null;
+  records: { studentId: number; status: AttendanceStatus }[];
+}
+
+export interface StudentAttendanceItem {
+  sessionId: number;
+  groupId: number;
+  groupName: string;
+  /** "yyyy-MM-dd" */
+  date: string;
+  status: AttendanceStatus;
+}

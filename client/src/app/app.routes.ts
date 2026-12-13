@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard, guestGuard, managerGuard } from './core/auth.guard';
+import { unsavedChangesGuard } from './shared/unsaved-changes';
 
 export const routes: Routes = [
   {
@@ -62,6 +63,12 @@ export const routes: Routes = [
         canActivate: [managerGuard],
         loadComponent: () =>
           import('./features/groups/group-form.page').then((m) => m.GroupFormPage),
+      },
+      {
+        path: 'groups/:id/attendance/:date',
+        canDeactivate: [unsavedChangesGuard],
+        loadComponent: () =>
+          import('./features/attendance/attendance.page').then((m) => m.AttendancePage),
       },
       {
         path: 'settings',

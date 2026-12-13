@@ -552,3 +552,67 @@ legend {
   font-weight: 600;
   margin-block-end: 0.5rem;
 }
+
+/* ---- Attendance ------------------------------------------------------- */
+
+.date-nav {
+  align-items: center;
+}
+
+.date-nav label:not(.toggle) {
+  display: inline;
+  min-width: 0;
+}
+
+.status.success {
+  color: var(--success);
+}
+
+.counts {
+  margin: 0 0 0.75rem;
+  color: var(--text-muted);
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.choice:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.choice.selected[data-status='1'] {
+  border-color: var(--success);
+  color: var(--success);
+  font-weight: 600;
+}
+
+.choice.selected[data-status='2'] {
+  border-color: var(--danger);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.choice.selected[data-status='3'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+td[data-status='2'] {
+  color: var(--danger);
+}

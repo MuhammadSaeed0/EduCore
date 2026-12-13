@@ -1,0 +1,101 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { Group } from '../../core/api/models';
+import { Clock } from '../../shared/clock';
+import { signInAs } from '../../testing/test-helpers';
+import { HomePage } from './home.page';
+
+const base: Omit<Group, 'id' | 'name' | 'schedules'> = {
+  subjectId: 1,
+  subjectName: 'رياضيات',
+  gradeId: 10,
+  gradeName: 'الصف الأول الثانوي',
+  teacherId: 20,
+  teacherName: 'أحمد علي',
+  monthlyFeePiasters: 30000,
+  isActive: true,
+  activeStudents: 3,
+};
+
+describe('home page', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: '', component: HomePage }]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        // 2026-12-13 is a Sunday (day 0).
+        { provide: Clock, useValue: { today: () => '2026-12-13' } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  it('lists the groups meeting today in time order, with a link to take attendance', async () => {
+    await signInAs('Employee');
+    const harness = await RouterTestingHarness.create('/');
+    http
+      .expectOne((r) => r.url === '/api/students')
+      .flush({ items: [], total: 12, page: 1, pageSize: 1 });
+    http.expectOne('/api/teachers').flush([]);
+    http.expectOne('/api/groups').flush([
+      {
+        ...base,
+        id: 1,
+        name: 'مساء الأحد',
+        schedules: [
+          { day: 0, startTime: '18:00:00', endTime: '19:30:00' },
+          { day: 3, startTime: '18:00:00', endTime: '19:30:00' },
+        ],
+      },
+      {
+        ...base,
+        id: 2,
+        name: 'السبت فقط',
+        schedules: [{ day: 6, startTime: '10:00:00', endTime: '11:00:00' }],
+      },
+      {
+        ...base,
+        id: 3,
+        name: 'صباح الأحد',
+        schedules: [{ day: 0, startTime: '09:00:00', endTime: '10:30:00' }],
+      },
+    ]);
+    await harness.fixture.whenStable();
+
+    const section = harness.routeNativeElement!.querySelector(
+      'section[aria-labelledby="today-title"]',
+    )!;
+    const rows = Array.from(section.querySelectorAll('tbody tr')).map((r) =>
+      Array.from(r.querySelectorAll('td')).map((td) => td.textContent!.trim()),
+    );
+    expect(rows).toEqual([
+      ['صباح الأحد', '9:00 ص - 10:30 ص', 'تسجيل الحضور'],
+      ['مساء الأحد', '6:00 م - 7:30 م', 'تسجيل الحضور'],
+    ]);
+    expect(section.querySelector('a.button')!.getAttribute('href')).toBe(
+      '/groups/3/attendance/2026-12-13',
+    );
+  });
+
+  it('says when no group meets today', async () => {
+    await signInAs('Manager');
+    const harness = await RouterTestingHarness.create('/');
+    http
+      .expectOne((r) => r.url === '/api/students')
+      .flush({ items: [], total: 0, page: 1, pageSize: 1 });
+    http.expectOne('/api/teachers').flush([]);
+    http.expectOne('/api/groups').flush([]);
+    await harness.fixture.whenStable();
+    expect(harness.routeNativeElement!.querySelector('tbody td')!.textContent!.trim()).toBe(
+      'لا توجد مجموعات اليوم.',
+    );
+  });
+});

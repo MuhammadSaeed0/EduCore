@@ -1,0 +1,243 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { Group, SessionSheet } from '../../core/api/models';
+import { Clock } from '../../shared/clock';
+import { ConfirmService } from '../../shared/confirm';
+import { unsavedChangesGuard } from '../../shared/unsaved-changes';
+import { signInAs, type } from '../../testing/test-helpers';
+import { AttendancePage } from './attendance.page';
+
+@Component({ template: 'group page' })
+class GroupStub {}
+
+const group: Group = {
+  id: 5,
+  name: 'رياضيات أولى',
+  subjectId: 1,
+  subjectName: 'رياضيات',
+  gradeId: 10,
+  gradeName: 'الصف الأول الثانوي',
+  teacherId: 20,
+  teacherName: 'أحمد علي',
+  monthlyFeePiasters: 30000,
+  isActive: true,
+  activeStudents: 3,
+  schedules: [],
+};
+
+const sheet = (date: string, exists = false): SessionSheet => ({
+  groupId: 5,
+  groupName: 'رياضيات أولى',
+  date,
+  exists,
+  notes: exists ? 'الفصل الثالث' : null,
+  students: [
+    { studentId: 7, studentName: 'سارة محمود', studentPhone: null, status: exists ? 1 : null },
+    { studentId: 8, studentName: 'عمر خالد', studentPhone: null, status: exists ? 2 : null },
+    { studentId: 9, studentName: 'ليلى حسن', studentPhone: null, status: exists ? 3 : null },
+  ],
+});
+
+describe('attendance page', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'groups/:id', component: GroupStub },
+          {
+            path: 'groups/:id/attendance/:date',
+            component: AttendancePage,
+            canDeactivate: [unsavedChangesGuard],
+          },
+        ]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: Clock, useValue: { today: () => '2026-12-13' } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  async function open(date: string, value: SessionSheet | null, groupValue: Group = group) {
+    await signInAs('Employee');
+    const harness = await RouterTestingHarness.create(`/groups/5/attendance/${date}`);
+    http.expectOne('/api/groups/5').flush(groupValue);
+    if (value) {
+      http.expectOne(`/api/groups/5/sessions/${date}`).flush(value);
+    }
+    await harness.fixture.whenStable();
+    return { harness, el: harness.routeNativeElement! };
+  }
+
+  const button = (el: HTMLElement, text: string) =>
+    Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.trim() === text)!;
+  const choice = (el: HTMLElement, name: string, label: string) =>
+    Array.from(el.querySelectorAll('tbody tr'))
+      .find((r) => r.querySelector('td')!.textContent!.trim() === name)!
+      .querySelectorAll<HTMLInputElement>('input[type=radio]')[
+      ['حاضر', 'غائب', 'بعذر'].indexOf(label)
+    ];
+  const counts = (el: HTMLElement) =>
+    el.querySelector('.counts')!.textContent!.replace(/\s+/g, ' ').trim();
+
+  it('shows a recorded sheet with its statuses and notes', async () => {
+    const { el } = await open('2026-12-10', sheet('2026-12-10', true));
+    expect(el.querySelector('h1')!.textContent).toContain('رياضيات أولى');
+    expect(el.querySelector('#sheet-title .badge')!.textContent).toBe('مسجلة');
+    expect(choice(el, 'سارة محمود', 'حاضر').checked).toBe(true);
+    expect(choice(el, 'عمر خالد', 'غائب').checked).toBe(true);
+    expect(choice(el, 'ليلى حسن', 'بعذر').checked).toBe(true);
+    expect(el.querySelector<HTMLTextAreaElement>('#session-notes')!.value).toBe('الفصل الثالث');
+    expect(counts(el)).toBe('حاضر 1 · غائب 1 · بعذر 1 · بدون تسجيل 0');
+  });
+
+  it('marks the rest present and saves every student’s status', async () => {
+    const { harness, el } = await open('2026-12-13', sheet('2026-12-13'));
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask');
+    expect(el.querySelector('#sheet-title .badge')!.textContent).toBe('حصة جديدة');
+    expect(counts(el)).toBe('حاضر 0 · غائب 0 · بعذر 0 · بدون تسجيل 3');
+
+    choice(el, 'عمر خالد', 'غائب').click();
+    button(el, 'الكل حاضر').click();
+    type(el.querySelector('#session-notes')!, '  الفصل الرابع ');
+    await harness.fixture.whenStable();
+    expect(counts(el)).toBe('حاضر 2 · غائب 1 · بعذر 0 · بدون تسجيل 0');
+
+    button(el, 'حفظ الحضور').click();
+    await harness.fixture.whenStable();
+    const request = http.expectOne('/api/groups/5/sessions/2026-12-13');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({
+      notes: 'الفصل الرابع',
+      records: [
+        { studentId: 7, status: 1 },
+        { studentId: 8, status: 2 },
+        { studentId: 9, status: 1 },
+      ],
+    });
+    expect(ask).not.toHaveBeenCalled();
+    request.flush(sheet('2026-12-13', true));
+    await harness.fixture.whenStable();
+    expect(el.querySelector('.status.success')!.textContent).toBe('تم حفظ الحضور.');
+    expect(el.querySelector('#sheet-title .badge')!.textContent).toBe('مسجلة');
+  });
+
+  it('asks before saving a sheet with students left out, and sends only those marked', async () => {
+    const { harness, el } = await open('2026-12-13', sheet('2026-12-13'));
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
+    choice(el, 'سارة محمود', 'حاضر').click();
+
+    button(el, 'حفظ الحضور').click();
+    await harness.fixture.whenStable();
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining('2 من الطلاب بدون تسجيل'), 'حفظ');
+    http.expectNone('/api/groups/5/sessions/2026-12-13');
+
+    ask.mockResolvedValue(true);
+    button(el, 'حفظ الحضور').click();
+    await harness.fixture.whenStable();
+    const request = http.expectOne('/api/groups/5/sessions/2026-12-13');
+    expect(request.request.body.records).toEqual([{ studentId: 7, status: 1 }]);
+    request.flush(sheet('2026-12-13', true));
+  });
+
+  it('shows why saving failed', async () => {
+    const { harness, el } = await open('2026-12-13', sheet('2026-12-13'));
+    button(el, 'الكل حاضر').click();
+    button(el, 'حفظ الحضور').click();
+    await harness.fixture.whenStable();
+    http
+      .expectOne('/api/groups/5/sessions/2026-12-13')
+      .flush({ errors: { records: ['not_enrolled'] } }, { status: 400, statusText: 'Bad Request' });
+    await harness.fixture.whenStable();
+    expect(el.querySelector('[role=alert]')!.textContent).toContain(
+      'أحد الطلاب لم يكن في المجموعة في هذا اليوم.',
+    );
+  });
+
+  it('does not load days in the future or dates that do not exist', async () => {
+    const { harness, el } = await open('2026-12-14', null);
+    expect(el.querySelector('[role=alert]')!.textContent).toBe(
+      'لا يمكن تسجيل حضور ليوم لم يأت بعد.',
+    );
+    expect(el.querySelector('table')).toBeNull();
+
+    await harness.navigateByUrl('/groups/5/attendance/2026-02-30');
+    expect(el.querySelector('[role=alert]')!.textContent).toBe('التاريخ غير صحيح.');
+    expect(button(el, 'اليوم السابق').disabled).toBe(true);
+  });
+
+  it('moves between days, but not past today', async () => {
+    const { harness, el } = await open('2026-12-13', sheet('2026-12-13'));
+    expect(button(el, 'اليوم التالي').disabled).toBe(true);
+
+    button(el, 'اليوم السابق').click();
+    await harness.fixture.whenStable();
+    http.expectOne('/api/groups/5/sessions/2026-12-12').flush(sheet('2026-12-12', true));
+    await harness.fixture.whenStable();
+    expect(el.querySelector('#sheet-title')!.textContent).toContain('12/12/2026');
+    expect(button(el, 'اليوم التالي').disabled).toBe(false);
+  });
+
+  it('asks before leaving a day with unsaved changes', async () => {
+    const { harness, el } = await open('2026-12-13', sheet('2026-12-13'));
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
+    choice(el, 'سارة محمود', 'غائب').click();
+
+    button(el, 'اليوم السابق').click();
+    await harness.fixture.whenStable();
+    expect(ask).toHaveBeenCalledWith(expect.stringContaining('لم تحفظ'), 'خروج بدون حفظ');
+    http.expectNone('/api/groups/5/sessions/2026-12-12');
+    expect(choice(el, 'سارة محمود', 'غائب').checked).toBe(true);
+
+    ask.mockResolvedValue(true);
+    button(el, 'اليوم السابق').click();
+    await harness.fixture.whenStable();
+    http.expectOne('/api/groups/5/sessions/2026-12-12').flush(sheet('2026-12-12'));
+  });
+
+  it('leaves without asking when nothing changed', async () => {
+    const { harness, el } = await open('2026-12-10', sheet('2026-12-10', true));
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask');
+    el.querySelector<HTMLAnchorElement>('a[href="/groups/5"]')!.click();
+    await harness.fixture.whenStable();
+    expect(ask).not.toHaveBeenCalled();
+    expect(harness.routeNativeElement!.textContent).toContain('group page');
+  });
+
+  it('starts no new sheets for an archived group', async () => {
+    const archived = { ...group, isActive: false };
+    const { el } = await open('2026-12-13', sheet('2026-12-13'), archived);
+    expect(el.textContent).toContain('المجموعة مؤرشفة، ولا يمكن تسجيل حصص جديدة لها.');
+    expect(el.querySelector('table')).toBeNull();
+  });
+
+  it('lets an archived group’s recorded sheet be corrected', async () => {
+    const { el } = await open('2026-12-10', sheet('2026-12-10', true), {
+      ...group,
+      isActive: false,
+    });
+    expect(el.querySelector('table')).not.toBeNull();
+    expect(button(el, 'حفظ الحضور')).toBeDefined();
+  });
+
+  it('reports a group that does not belong to the centre', async () => {
+    await signInAs('Employee');
+    const harness = await RouterTestingHarness.create('/groups/5/attendance/2026-12-13');
+    http.expectOne('/api/groups/5').flush(null, { status: 404, statusText: 'Not Found' });
+    http
+      .expectOne('/api/groups/5/sessions/2026-12-13')
+      .error(new ProgressEvent('x'), { status: 404 });
+    await harness.fixture.whenStable();
+    expect(harness.routeNativeElement!.querySelector('[role=alert]')!.textContent).toContain(
+      'العنصر غير موجود',
+    );
+  });
+});
