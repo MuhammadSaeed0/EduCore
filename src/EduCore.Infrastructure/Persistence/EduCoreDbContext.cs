@@ -1,42 +1,133 @@
+using System.Reflection;
+using EduCore.Domain.Academics;
 using EduCore.Domain.Centres;
+using EduCore.Domain.Common;
+using EduCore.Domain.Students;
 using EduCore.Infrastructure.Identity;
+using EduCore.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace EduCore.Infrastructure.Persistence;
 
-public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options)
+/// <summary>
+/// The application database. Every <see cref="ITenantEntity"/> is filtered to the centre of the
+/// current request (named query filter <see cref="TenantFilter"/>); without a resolved centre the
+/// filter matches no rows. New tenant rows get their centre from the tenant context, never from input.
+/// </summary>
+public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenantContext? tenant = null)
     : IdentityDbContext<ApplicationUser, IdentityRole<int>, int>(options)
 {
+    /// <summary>Name of the query filter that scopes tenant tables. Do not replace or ignore it.</summary>
+    public const string TenantFilter = "Tenant";
+
+    private static readonly MethodInfo ApplyTenantFilterMethod =
+        typeof(EduCoreDbContext).GetMethod(nameof(ApplyTenantFilter), BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+    /// <summary>
+    /// The centre the filter matches, read on every query. Null (no centre resolved, e.g. the
+    /// platform host or a background job) matches nothing.
+    /// </summary>
+    private int? CurrentCentreId => tenant is { IsResolved: true } ? tenant.CentreId : null;
+
     public DbSet<Centre> Centres => Set<Centre>();
 
     public DbSet<CentreDomain> CentreDomains => Set<CentreDomain>();
 
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
+    public DbSet<Grade> Grades => Set<Grade>();
+
+    public DbSet<Subject> Subjects => Set<Subject>();
+
+    public DbSet<Teacher> Teachers => Set<Teacher>();
+
+    public DbSet<Group> Groups => Set<Group>();
+
+    public DbSet<GroupSchedule> GroupSchedules => Set<GroupSchedule>();
+
+    public DbSet<Student> Students => Set<Student>();
+
+    public DbSet<Enrollment> Enrollments => Set<Enrollment>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
         base.OnModelCreating(builder);
         builder.ApplyConfigurationsFromAssembly(typeof(EduCoreDbContext).Assembly);
+
+        foreach (var entityType in builder.Model.GetEntityTypes().ToList())
+        {
+            if (typeof(ITenantEntity).IsAssignableFrom(entityType.ClrType))
+            {
+                ApplyTenantFilterMethod.MakeGenericMethod(entityType.ClrType).Invoke(this, [builder]);
+            }
+        }
     }
+
+    private void ApplyTenantFilter<T>(ModelBuilder builder)
+        where T : class, ITenantEntity =>
+        builder.Entity<T>().HasQueryFilter(TenantFilter, e => e.CentreId == CurrentCentreId);
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        StampTenant();
         StampTimestamps();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
     public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        StampTenant();
         StampTimestamps();
         return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <summary>
+    /// New tenant rows take the current centre; existing rows may only be changed or deleted by
+    /// their own centre, and never moved to another one.
+    /// </summary>
+    private void StampTenant()
+    {
+        foreach (var entry in ChangeTracker.Entries<ITenantEntity>())
+        {
+            switch (entry.State)
+            {
+                case EntityState.Added:
+                    entry.Entity.CentreId = CurrentCentreId
+                        ?? throw new InvalidOperationException("Cannot add centre data without a resolved centre.");
+                    break;
+
+                case EntityState.Modified or EntityState.Deleted:
+                    var property = entry.Property(e => e.CentreId);
+                    if (CurrentCentreId is not { } centreId
+                        || property.OriginalValue != centreId
+                        || property.CurrentValue != centreId)
+                    {
+                        throw new InvalidOperationException("Centre data can only be changed by its own centre.");
+                    }
+
+                    break;
+            }
+        }
     }
 
     private void StampTimestamps()
     {
         var now = DateTime.UtcNow;
+
+        foreach (var entry in ChangeTracker.Entries<ITenantEntity>())
+        {
+            if (entry.State == EntityState.Added && entry.Metadata.FindProperty("CreatedAtUtc") is not null)
+            {
+                entry.Property("CreatedAtUtc").CurrentValue = now;
+            }
+            else if (entry.State == EntityState.Modified && entry.Metadata.FindProperty("UpdatedAtUtc") is not null)
+            {
+                entry.Property("UpdatedAtUtc").CurrentValue = now;
+            }
+        }
 
         foreach (var entry in ChangeTracker.Entries<Centre>())
         {

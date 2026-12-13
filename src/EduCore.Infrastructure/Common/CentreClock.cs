@@ -1,0 +1,22 @@
+namespace EduCore.Infrastructure.Common;
+
+/// <summary>Calendar dates as seen by the centres (Egypt time), not the server's time zone.</summary>
+public sealed class CentreClock(TimeProvider time)
+{
+    private static readonly TimeZoneInfo Zone = FindZone();
+
+    public DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), Zone).DateTime);
+
+    private static TimeZoneInfo FindZone()
+    {
+        foreach (var id in new[] { "Africa/Cairo", "Egypt Standard Time" })
+        {
+            if (TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone))
+            {
+                return zone;
+            }
+        }
+
+        return TimeZoneInfo.Utc;
+    }
+}

@@ -1,6 +1,10 @@
+using EduCore.Domain.Academics;
 using EduCore.Domain.Centres;
+using EduCore.Domain.Students;
+using EduCore.Infrastructure.Academics;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Persistence;
+using EduCore.Infrastructure.Tenancy;
 using Microsoft.EntityFrameworkCore;
 
 namespace EduCore.Api.Development;
@@ -36,6 +40,79 @@ internal static partial class DevelopmentSeeder
         {
             await SeedUsersAsync(db, scope.ServiceProvider.GetRequiredService<UserAccountService>(), logger);
         }
+
+        foreach (var centre in await db.Centres.AsNoTracking().ToListAsync())
+        {
+            await SeedCentreDataAsync(services, centre, logger);
+        }
+    }
+
+    /// <summary>
+    /// Centre data is written through a context bound to that centre, exactly like a request
+    /// on the centre's domain, so the tenant filter and stamping apply.
+    /// </summary>
+    private static async Task SeedCentreDataAsync(IServiceProvider services, Centre centre, ILogger logger)
+    {
+        await using var scope = services.CreateAsyncScope();
+        scope.ServiceProvider.GetRequiredService<ITenantContextSetter>().SetTenant(
+            new TenantInfo(centre.Id, centre.Slug, centre.Name, centre.Currency, centre.Status, "development-seeder", null));
+        var db = scope.ServiceProvider.GetRequiredService<EduCoreDbContext>();
+
+        await CentreCatalogDefaults.ProvisionAsync(db);
+
+        var label = centre.Slug switch
+        {
+            "alnoor" => "النور",
+            "mostakbal" => "المستقبل",
+            _ => null,
+        };
+        if (label is null || await db.Teachers.AnyAsync())
+        {
+            return;
+        }
+
+        var grade = await db.Grades.OrderByDescending(g => g.SortOrder).FirstAsync();
+        var math = await db.Subjects.FirstAsync(s => s.Name == "الرياضيات");
+        var physics = await db.Subjects.FirstAsync(s => s.Name == "الفيزياء");
+
+        var teachers = new[]
+        {
+            new Teacher { FullName = $"أ. سامي عادل - {label} (تجريبي)", Phone = "01100000001" },
+            new Teacher { FullName = $"أ. منى فؤاد - {label} (تجريبي)", Phone = "01100000002" },
+        };
+        var groups = new[]
+        {
+            new Group
+            {
+                Name = $"رياضيات ثالثة ثانوي - {label}", Subject = math, Grade = grade, Teacher = teachers[0], MonthlyFeePiasters = 30000,
+                Schedules = [new GroupSchedule { Day = DayOfWeek.Saturday, StartTime = new TimeOnly(16, 0), EndTime = new TimeOnly(18, 0) }],
+            },
+            new Group
+            {
+                Name = $"فيزياء ثالثة ثانوي - {label}", Subject = physics, Grade = grade, Teacher = teachers[1], MonthlyFeePiasters = 35000,
+                Schedules = [new GroupSchedule { Day = DayOfWeek.Monday, StartTime = new TimeOnly(17, 0), EndTime = new TimeOnly(19, 0) }],
+            },
+        };
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var students = Enumerable.Range(1, 5)
+            .Select(i => new Student
+            {
+                FullName = $"طالب {i} - {label} (تجريبي)",
+                Phone = $"0120000000{i}",
+                Grade = grade,
+                GuardianName = $"ولي أمر {i} (تجريبي)",
+                GuardianPhone = $"0150000000{i}",
+                GuardianRelation = "الأب",
+                JoinedOn = today,
+            })
+            .ToList();
+
+        db.Teachers.AddRange(teachers);
+        db.Groups.AddRange(groups);
+        db.Students.AddRange(students);
+        db.Enrollments.AddRange(students.Select((s, i) => new Enrollment { Student = s, Group = groups[i % 2], EnrolledOn = today }));
+        await db.SaveChangesAsync();
+        LogCentreDataSeeded(logger, centre.Slug);
     }
 
     private static async Task SeedCentresAsync(EduCoreDbContext db)
@@ -107,6 +184,9 @@ internal static partial class DevelopmentSeeder
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Seeded {Count} fictional development accounts (see README for sign-in details).")]
     private static partial void LogUsersSeeded(ILogger logger, int count);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Seeded fictional teachers, groups and students for centre {Slug}.")]
+    private static partial void LogCentreDataSeeded(ILogger logger, string slug);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "A development account could not be seeded: {Errors}")]
     private static partial void LogUserSeedFailed(ILogger logger, string errors);

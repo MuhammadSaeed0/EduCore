@@ -1,0 +1,65 @@
+using EduCore.Infrastructure.Academics;
+using EduCore.Infrastructure.Identity;
+using EduCore.Infrastructure.Students;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace EduCore.Api.Controllers;
+
+public sealed record EnrollRequest(int StudentId, DateOnly? EnrolledOn);
+
+public sealed record EndEnrollmentRequest(DateOnly? LeftOn);
+
+/// <summary>
+/// The centre's groups and their enrollments. Staff read and manage enrollments;
+/// managers create, change and archive groups.
+/// </summary>
+[ApiController]
+[Route("api/groups")]
+[Authorize(Roles = Roles.Staff)]
+public sealed class GroupsController(GroupService groups, EnrollmentService enrollments) : EduCoreControllerBase
+{
+    [HttpGet]
+    public Task<IReadOnlyList<GroupView>> List(
+        [FromQuery] int? subjectId, [FromQuery] int? gradeId, [FromQuery] int? teacherId, [FromQuery] bool includeArchived,
+        CancellationToken cancellationToken) =>
+        groups.ListAsync(new GroupFilter(subjectId, gradeId, teacherId, includeArchived), cancellationToken);
+
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<GroupView>> Get(int id, CancellationToken cancellationToken) =>
+        FromResult(await groups.GetAsync(id, cancellationToken));
+
+    [HttpPost]
+    [Authorize(Roles = Roles.Manager)]
+    public async Task<ActionResult<GroupView>> Create(GroupInput request, CancellationToken cancellationToken) =>
+        FromResult(await groups.SaveAsync(null, request, cancellationToken), created: true);
+
+    [HttpPut("{id:int}")]
+    [Authorize(Roles = Roles.Manager)]
+    public async Task<ActionResult<GroupView>> Update(int id, GroupInput request, CancellationToken cancellationToken) =>
+        FromResult(await groups.SaveAsync(id, request, cancellationToken));
+
+    [HttpPost("{id:int}/archive")]
+    [Authorize(Roles = Roles.Manager)]
+    public async Task<ActionResult<GroupView>> Archive(int id, CancellationToken cancellationToken) =>
+        FromResult(await groups.SetActiveAsync(id, false, cancellationToken));
+
+    [HttpPost("{id:int}/restore")]
+    [Authorize(Roles = Roles.Manager)]
+    public async Task<ActionResult<GroupView>> Restore(int id, CancellationToken cancellationToken) =>
+        FromResult(await groups.SetActiveAsync(id, true, cancellationToken));
+
+    [HttpGet("{id:int}/enrollments")]
+    public async Task<ActionResult<IReadOnlyList<EnrollmentView>>> Enrollments(
+        int id, [FromQuery] bool includeEnded, CancellationToken cancellationToken) =>
+        FromResult(await enrollments.ListForGroupAsync(id, includeEnded, cancellationToken));
+
+    [HttpPost("{id:int}/enrollments")]
+    public async Task<ActionResult<EnrollmentView>> Enroll(int id, EnrollRequest request, CancellationToken cancellationToken) =>
+        FromResult(await enrollments.EnrollAsync(id, request?.StudentId ?? 0, request?.EnrolledOn, cancellationToken), created: true);
+
+    [HttpPost("{id:int}/enrollments/{enrollmentId:int}/end")]
+    public async Task<ActionResult<EnrollmentView>> EndEnrollment(
+        int id, int enrollmentId, EndEnrollmentRequest? request, CancellationToken cancellationToken) =>
+        FromResult(await enrollments.EndAsync(id, enrollmentId, request?.LeftOn, cancellationToken));
+}

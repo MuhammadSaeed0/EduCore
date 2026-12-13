@@ -7,6 +7,9 @@ public static class Roles
     public const string Manager = "Manager";
     public const string Employee = "Employee";
 
+    /// <summary>Any centre staff member, for [Authorize(Roles = ...)].</summary>
+    public const string Staff = Manager + "," + Employee;
+
     /// <summary>Roles that can be given to centre staff.</summary>
     public static readonly IReadOnlyList<string> CentreRoles = [Manager, Employee];
 

@@ -1,0 +1,225 @@
+using EduCore.Domain.Students;
+using EduCore.Infrastructure.Common;
+using EduCore.Infrastructure.Identity;
+using EduCore.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace EduCore.Infrastructure.Students;
+
+public sealed record StudentInput(
+    string? FullName,
+    string? Phone,
+    int GradeId,
+    string? GuardianName,
+    string? GuardianPhone,
+    string? GuardianRelation,
+    string? School,
+    string? Notes,
+    DateOnly? JoinedOn);
+
+public sealed record StudentListItem(
+    int Id,
+    string FullName,
+    string? Phone,
+    int GradeId,
+    string GradeName,
+    string? GuardianName,
+    string? GuardianPhone,
+    bool IsActive,
+    int ActiveGroups);
+
+public sealed record StudentEnrollmentView(int Id, int GroupId, string GroupName, DateOnly EnrolledOn, DateOnly? LeftOn);
+
+public sealed record StudentView(
+    int Id,
+    string FullName,
+    string? Phone,
+    int GradeId,
+    string GradeName,
+    string? GuardianName,
+    string? GuardianPhone,
+    string? GuardianRelation,
+    string? School,
+    string? Notes,
+    DateOnly JoinedOn,
+    bool IsActive,
+    IReadOnlyList<StudentEnrollmentView> Enrollments);
+
+public sealed record StudentQuery(
+    string? Search = null,
+    int? GradeId = null,
+    int? GroupId = null,
+    bool IncludeArchived = false,
+    int Page = 1,
+    int PageSize = StudentQuery.DefaultPageSize)
+{
+    public const int DefaultPageSize = 50;
+    public const int MaxPageSize = 100;
+    public const int MaxSearchLength = 100;
+    public const int MaxPage = 100_000;
+}
+
+public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
+
+public sealed class StudentService(EduCoreDbContext db, CentreClock clock)
+{
+    public async Task<PagedResult<StudentListItem>> ListAsync(StudentQuery query, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var page = Math.Clamp(query.Page, 1, StudentQuery.MaxPage);
+        var pageSize = Math.Clamp(query.PageSize, 1, StudentQuery.MaxPageSize);
+
+        var students = db.Students.AsNoTracking().Where(s => query.IncludeArchived || s.IsActive);
+
+        var search = query.Search?.Trim();
+        if (!string.IsNullOrEmpty(search))
+        {
+            search = search.Length > StudentQuery.MaxSearchLength ? search[..StudentQuery.MaxSearchLength] : search;
+            var phone = LoginIdentifier.NormalizePhone(search);
+            if (phone is not null)
+            {
+                var phonePattern = $"%{phone}%";
+                students = students.Where(s => EF.Functions.Like(s.Phone!, phonePattern) || EF.Functions.Like(s.GuardianPhone!, phonePattern));
+            }
+            else
+            {
+                var namePattern = $"%{EscapeLike(search)}%";
+                students = students.Where(s => EF.Functions.Like(s.FullName, namePattern, "\\"));
+            }
+        }
+
+        if (query.GradeId is { } gradeId)
+        {
+            students = students.Where(s => s.GradeId == gradeId);
+        }
+
+        if (query.GroupId is { } groupId)
+        {
+            students = students.Where(s => s.Enrollments.Any(e => e.GroupId == groupId && e.LeftOn == null));
+        }
+
+        var total = await students.CountAsync(cancellationToken);
+        var items = await students
+            .OrderBy(s => s.FullName).ThenBy(s => s.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(s => new StudentListItem(
+                s.Id,
+                s.FullName,
+                s.Phone,
+                s.GradeId,
+                s.Grade!.Name,
+                s.GuardianName,
+                s.GuardianPhone,
+                s.IsActive,
+                s.Enrollments.Count(e => e.LeftOn == null)))
+            .ToListAsync(cancellationToken);
+
+        return new PagedResult<StudentListItem>(items, total, page, pageSize);
+    }
+
+    public async Task<Result<StudentView>> GetAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var student = await db.Students.AsNoTracking()
+            .Where(s => s.Id == id)
+            .Select(s => new StudentView(
+                s.Id,
+                s.FullName,
+                s.Phone,
+                s.GradeId,
+                s.Grade!.Name,
+                s.GuardianName,
+                s.GuardianPhone,
+                s.GuardianRelation,
+                s.School,
+                s.Notes,
+                s.JoinedOn,
+                s.IsActive,
+                s.Enrollments
+                    .OrderBy(e => e.LeftOn != null).ThenByDescending(e => e.EnrolledOn)
+                    .Select(e => new StudentEnrollmentView(e.Id, e.GroupId, e.Group!.Name, e.EnrolledOn, e.LeftOn))
+                    .ToList()))
+            .FirstOrDefaultAsync(cancellationToken);
+        return student is null ? Result<StudentView>.NotFound() : Result<StudentView>.Ok(student);
+    }
+
+    public async Task<Result<StudentView>> SaveAsync(int? id, StudentInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        Student? student = null;
+        if (id is not null)
+        {
+            student = await db.Students.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+            if (student is null)
+            {
+                return Result<StudentView>.NotFound();
+            }
+        }
+
+        var errors = new ValidationErrors();
+        var fullName = Input.RequiredText(input.FullName, Student.FullNameMaxLength, "fullName", errors);
+        var phone = Input.OptionalPhone(input.Phone, "phone", errors);
+        var guardianName = Input.OptionalText(input.GuardianName, Student.GuardianNameMaxLength, "guardianName", errors);
+        var guardianPhone = Input.OptionalPhone(input.GuardianPhone, "guardianPhone", errors);
+        var guardianRelation = Input.OptionalText(input.GuardianRelation, Student.GuardianRelationMaxLength, "guardianRelation", errors);
+        var school = Input.OptionalText(input.School, Student.SchoolMaxLength, "school", errors);
+        var notes = Input.OptionalText(input.Notes, Student.NotesMaxLength, "notes", errors);
+
+        var gradeActive = await db.Grades.Where(g => g.Id == input.GradeId).Select(g => (bool?)g.IsActive).FirstOrDefaultAsync(cancellationToken);
+        if (gradeActive is null)
+        {
+            errors.Add("gradeId", ErrorCodes.NotFound);
+        }
+        else if (gradeActive == false && student?.GradeId != input.GradeId)
+        {
+            errors.Add("gradeId", ErrorCodes.Archived);
+        }
+
+        if (errors.Any)
+        {
+            return Result<StudentView>.Invalid(errors);
+        }
+
+        if (student is null)
+        {
+            student = new Student { JoinedOn = input.JoinedOn ?? clock.Today };
+            db.Students.Add(student);
+        }
+        else if (input.JoinedOn is { } joinedOn)
+        {
+            student.JoinedOn = joinedOn;
+        }
+
+        student.FullName = fullName;
+        student.Phone = phone;
+        student.GradeId = input.GradeId;
+        student.GuardianName = guardianName;
+        student.GuardianPhone = guardianPhone;
+        student.GuardianRelation = guardianRelation;
+        student.School = school;
+        student.Notes = notes;
+
+        await db.SaveChangesAsync(cancellationToken);
+        return await GetAsync(student.Id, cancellationToken);
+    }
+
+    public async Task<Result<StudentView>> SetActiveAsync(int id, bool active, CancellationToken cancellationToken = default)
+    {
+        var student = await db.Students.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+        if (student is null)
+        {
+            return Result<StudentView>.NotFound();
+        }
+
+        student.IsActive = active;
+        await db.SaveChangesAsync(cancellationToken);
+        return await GetAsync(id, cancellationToken);
+    }
+
+    private static string EscapeLike(string value) =>
+        value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal)
+            .Replace("[", "\\[", StringComparison.Ordinal);
+}

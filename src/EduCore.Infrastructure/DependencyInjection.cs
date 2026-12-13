@@ -1,5 +1,8 @@
+using EduCore.Infrastructure.Academics;
+using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Persistence;
+using EduCore.Infrastructure.Students;
 using EduCore.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
@@ -35,6 +38,14 @@ public static class DependencyInjection
         services.AddScoped<TenantContext>();
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.AddScoped<ITenantContextSetter>(sp => sp.GetRequiredService<TenantContext>());
+
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<CentreClock>();
+        services.AddScoped<CatalogService>();
+        services.AddScoped<TeacherService>();
+        services.AddScoped<GroupService>();
+        services.AddScoped<StudentService>();
+        services.AddScoped<EnrollmentService>();
 
         services.AddDataProtection().SetApplicationName("EduCore");
         services.AddSingleton<IConfigureOptions<KeyManagementOptions>>(sp =>

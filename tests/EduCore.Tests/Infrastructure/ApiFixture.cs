@@ -1,4 +1,8 @@
+using EduCore.Domain.Academics;
 using EduCore.Domain.Centres;
+using EduCore.Domain.Students;
+using EduCore.Infrastructure.Academics;
+using EduCore.Infrastructure.Tenancy;
 using EduCore.Infrastructure;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Persistence;
@@ -29,6 +33,12 @@ public sealed class ApiFixture : IAsyncLifetime
 
     public TestUsers Users { get; private set; } = null!;
 
+    /// <summary>Sample rows of Alnoor (the centre under test in isolation tests).</summary>
+    public CentreData Alnoor { get; private set; } = null!;
+
+    /// <summary>Sample rows of Mostakbal (the "other" centre).</summary>
+    public CentreData Mostakbal { get; private set; } = null!;
+
     public ApiFixture()
     {
         var server = Environment.GetEnvironmentVariable("EDUCORE_TEST_SQLSERVER");
@@ -42,8 +52,15 @@ public sealed class ApiFixture : IAsyncLifetime
     public WebApplicationFactory<Program> Factory => _factory
         ?? throw new InvalidOperationException("Fixture not initialised.");
 
+    /// <summary>
+    /// A context with no centre: global tables (centres, users) only; tenant tables read as empty.
+    /// </summary>
     public EduCoreDbContext CreateDbContext() =>
         new(new DbContextOptionsBuilder<EduCoreDbContext>().UseSqlServer(ConnectionString).Options);
+
+    /// <summary>A context bound to one centre, as a request on that centre's domain would be.</summary>
+    public EduCoreDbContext CreateDbContext(Centre centre) =>
+        new(new DbContextOptionsBuilder<EduCoreDbContext>().UseSqlServer(ConnectionString).Options, new FixedTenant(centre));
 
     public async Task InitializeAsync()
     {
@@ -64,6 +81,9 @@ public sealed class ApiFixture : IAsyncLifetime
 
         await using var scope = _factory.Services.CreateAsyncScope();
         Users = await TestUsers.SeedAsync(scope.ServiceProvider.GetRequiredService<UserAccountService>(), Centres);
+
+        Alnoor = await CentreData.SeedAsync(CreateDbContext(Centres.Alnoor), "Alnoor");
+        Mostakbal = await CentreData.SeedAsync(CreateDbContext(Centres.Mostakbal), "Mostakbal");
     }
 
     public async Task DisposeAsync()
@@ -149,5 +169,39 @@ public sealed record TestUsers(
         ArgumentNullException.ThrowIfNull(result);
         Assert.True(result.Succeeded, string.Join(", ", result.Errors));
         return result.User!;
+    }
+}
+
+/// <summary>A tenant context fixed to one centre, for tests that use a context directly.</summary>
+public sealed class FixedTenant(Centre centre) : ITenantContext
+{
+    public bool IsResolved => true;
+
+    public bool IsPlatform => false;
+
+    public TenantInfo Tenant { get; } = new(centre.Id, centre.Slug, centre.Name, centre.Currency, centre.Status, centre.Slug + ".test", null);
+
+    public int CentreId => centre.Id;
+}
+
+/// <summary>One teacher, group, student and active enrollment seeded into a centre.</summary>
+public sealed record CentreData(int GradeId, int SubjectId, int TeacherId, int GroupId, int StudentId, int EnrollmentId)
+{
+    public static async Task<CentreData> SeedAsync(EduCoreDbContext db, string label)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        await using (db)
+        {
+            await CentreCatalogDefaults.ProvisionAsync(db);
+            var grade = await db.Grades.OrderBy(g => g.SortOrder).FirstAsync();
+            var subject = await db.Subjects.OrderBy(s => s.Name).FirstAsync();
+            var teacher = new Teacher { FullName = $"{label} Teacher", Phone = "01100000001" };
+            var group = new Group { Name = $"{label} Group", Subject = subject, Grade = grade, Teacher = teacher, MonthlyFeePiasters = 25000 };
+            var student = new Student { FullName = $"{label} Student", Phone = "01200000001", Grade = grade, JoinedOn = new DateOnly(2026, 9, 1) };
+            var enrollment = new Enrollment { Student = student, Group = group, EnrolledOn = new DateOnly(2026, 9, 1) };
+            db.AddRange(teacher, group, student, enrollment);
+            await db.SaveChangesAsync();
+            return new CentreData(grade.Id, subject.Id, teacher.Id, group.Id, student.Id, enrollment.Id);
+        }
     }
 }

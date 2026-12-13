@@ -60,6 +60,9 @@ e-mail or the phone number (`+20 100 000 0001` and Arabic digits also work).
 | mostakbal.localhost | `manager@mostakbal.test` or `01000000001` | Manager |
 | admin.localhost | `admin@educore.test` | PlatformAdmin |
 
+Each centre also gets the default grades and subjects, and Alnoor and Mostakbal get a few fictional
+teachers, groups and students.
+
 Accounts belong to one centre: an Alnoor account cannot sign in on Mostakbal's domain, and a
 sign-in cookie copied to another centre's domain is ignored. Platform admins sign in only on the
 hosts listed in `Platform:Hosts`.
@@ -81,6 +84,22 @@ The connection string is `ConnectionStrings:EduCore`. Development uses the Local
 Sign-in uses an HttpOnly cookie (`EduCore.Auth`). Unsafe requests need the `X-XSRF-TOKEN` header
 matching the `XSRF-TOKEN` cookie issued by `GET /api/auth/session`. Data-protection keys are
 stored in the database table `DataProtectionKeys`, so sessions survive restarts.
+
+## Centre data isolation
+
+Every table owned by a centre implements `ITenantEntity` and is protected three ways:
+
+1. A named EF Core query filter (`EduCoreDbContext.TenantFilter`) limits every query to the centre
+   resolved from the request host. Without a resolved centre it matches no rows.
+2. On save, new rows take the current centre and rows of another centre cannot be changed.
+3. Foreign keys between centre tables include `CentreId`, so the database rejects cross-centre links.
+
+Exception: `Users` (staff accounts) is not an `ITenantEntity`, because platform admins have no
+centre. It has no automatic filter; `UserAccountService` and `UsersController` filter by centre
+explicitly.
+
+Application code must not use `IgnoreQueryFilters`, `ExecuteSql*`, `FromSql*` or `SqlQuery`;
+a test scans `src/` for them. Money is stored in piasters (integers).
 
 ## Tests
 

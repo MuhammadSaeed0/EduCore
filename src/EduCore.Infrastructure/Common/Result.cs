@@ -1,0 +1,92 @@
+namespace EduCore.Infrastructure.Common;
+
+public enum ResultStatus
+{
+    Ok,
+    NotFound,
+    Invalid,
+    Conflict,
+}
+
+/// <summary>
+/// Outcome of an application operation. Errors map a field name (camelCase, as in the API)
+/// to machine-readable codes such as "required", "not_found" or "duplicate".
+/// "Not found" also covers rows of other centres: callers never learn they exist.
+/// </summary>
+[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1000:Do not declare static members on generic types",
+    Justification = "Factory methods are the intended way to build a result: Result<T>.Ok(value).")]
+public sealed class Result<T>
+{
+    private static readonly IReadOnlyDictionary<string, string[]> NoErrors = new Dictionary<string, string[]>();
+
+    private Result(ResultStatus status, T? value, IReadOnlyDictionary<string, string[]> errors)
+    {
+        Status = status;
+        Value = value;
+        Errors = errors;
+    }
+
+    public ResultStatus Status { get; }
+
+    public T? Value { get; }
+
+    public IReadOnlyDictionary<string, string[]> Errors { get; }
+
+    public bool Succeeded => Status == ResultStatus.Ok;
+
+    public static Result<T> Ok(T value) => new(ResultStatus.Ok, value, NoErrors);
+
+    public static Result<T> NotFound() => new(ResultStatus.NotFound, default, NoErrors);
+
+    public static Result<T> Invalid(ValidationErrors errors)
+    {
+        ArgumentNullException.ThrowIfNull(errors);
+        return new(ResultStatus.Invalid, default, errors.ToDictionary());
+    }
+
+    public static Result<T> Invalid(string field, string code) => Invalid(new ValidationErrors().Add(field, code));
+
+    public static Result<T> Conflict(string field, string code) =>
+        new(ResultStatus.Conflict, default, new ValidationErrors().Add(field, code).ToDictionary());
+
+    /// <summary>Same failure, different value type.</summary>
+    public Result<TOther> As<TOther>() =>
+        Succeeded ? throw new InvalidOperationException("A successful result has a value.") : new(Status, default, Errors);
+}
+
+public sealed class ValidationErrors
+{
+    private readonly Dictionary<string, List<string>> _errors = new(StringComparer.Ordinal);
+
+    public bool Any => _errors.Count > 0;
+
+    public ValidationErrors Add(string field, string code)
+    {
+        if (!_errors.TryGetValue(field, out var codes))
+        {
+            _errors[field] = codes = [];
+        }
+
+        codes.Add(code);
+        return this;
+    }
+
+    public IReadOnlyDictionary<string, string[]> ToDictionary() =>
+        _errors.ToDictionary(e => e.Key, e => e.Value.ToArray(), StringComparer.Ordinal);
+}
+
+public static class ErrorCodes
+{
+    public const string Required = "required";
+    public const string TooLong = "too_long";
+    public const string OutOfRange = "out_of_range";
+    public const string InvalidPhone = "invalid_phone";
+    public const string NotFound = "not_found";
+    public const string Archived = "archived";
+    public const string Duplicate = "duplicate";
+    public const string AlreadyEnrolled = "already_enrolled";
+    public const string AlreadyEnded = "already_ended";
+    public const string InvalidTimes = "invalid_times";
+    public const string TooMany = "too_many";
+    public const string BeforeStart = "before_start";
+}

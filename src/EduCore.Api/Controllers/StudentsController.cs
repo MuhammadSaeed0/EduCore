@@ -1,0 +1,46 @@
+using EduCore.Infrastructure.Identity;
+using EduCore.Infrastructure.Students;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace EduCore.Api.Controllers;
+
+/// <summary>The centre's students. Staff read, add and edit; managers archive and restore.</summary>
+[ApiController]
+[Route("api/students")]
+[Authorize(Roles = Roles.Staff)]
+public sealed class StudentsController(StudentService students) : EduCoreControllerBase
+{
+    [HttpGet]
+    public Task<PagedResult<StudentListItem>> List(
+        [FromQuery] string? search,
+        [FromQuery] int? gradeId,
+        [FromQuery] int? groupId,
+        [FromQuery] bool includeArchived,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = StudentQuery.DefaultPageSize,
+        CancellationToken cancellationToken = default) =>
+        students.ListAsync(new StudentQuery(search, gradeId, groupId, includeArchived, page, pageSize), cancellationToken);
+
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<StudentView>> Get(int id, CancellationToken cancellationToken) =>
+        FromResult(await students.GetAsync(id, cancellationToken));
+
+    [HttpPost]
+    public async Task<ActionResult<StudentView>> Create(StudentInput request, CancellationToken cancellationToken) =>
+        FromResult(await students.SaveAsync(null, request, cancellationToken), created: true);
+
+    [HttpPut("{id:int}")]
+    public async Task<ActionResult<StudentView>> Update(int id, StudentInput request, CancellationToken cancellationToken) =>
+        FromResult(await students.SaveAsync(id, request, cancellationToken));
+
+    [HttpPost("{id:int}/archive")]
+    [Authorize(Roles = Roles.Manager)]
+    public async Task<ActionResult<StudentView>> Archive(int id, CancellationToken cancellationToken) =>
+        FromResult(await students.SetActiveAsync(id, false, cancellationToken));
+
+    [HttpPost("{id:int}/restore")]
+    [Authorize(Roles = Roles.Manager)]
+    public async Task<ActionResult<StudentView>> Restore(int id, CancellationToken cancellationToken) =>
+        FromResult(await students.SetActiveAsync(id, true, cancellationToken));
+}
