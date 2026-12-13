@@ -109,7 +109,7 @@ namespace EduCore.Infrastructure.Persistence.Migrations
 
                     b.ToTable("CentreDomains", null, t =>
                         {
-                            t.HasCheckConstraint("CK_CentreDomains_HostName_Lowercase", "[HostName] = LOWER([HostName])");
+                            t.HasCheckConstraint("CK_CentreDomains_HostName_Lowercase", "[HostName] = LOWER([HostName]) COLLATE Latin1_General_BIN2");
                         });
                 });
 

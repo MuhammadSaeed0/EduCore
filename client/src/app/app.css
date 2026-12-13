@@ -14,7 +14,8 @@
   color: var(--success);
 }
 
-.status[data-state='degraded'],
+.status[data-state='suspended'],
+.status[data-state='unknown'],
 .status[data-state='offline'] {
   color: var(--danger);
 }

@@ -1,13 +1,24 @@
 <main class="shell">
-  <h1>EduCore</h1>
-  <p class="status" role="status" [attr.data-state]="state()">
-    @switch (state()) {
-      @case ('checking') { جاري الاتصال بالخادم… }
-      @case ('ok') { الخادم وقاعدة البيانات يعملان. }
-      @case ('degraded') { الخادم يعمل، لكن قاعدة البيانات غير متاحة. }
-      @case ('offline') { تعذر الاتصال بالخادم. }
+  @let result = lookup();
+  @if (result === null) {
+    <p class="status" role="status">جاري التحميل…</p>
+  } @else {
+    @switch (result.kind) {
+      @case ('ok') {
+        <h1>{{ result.centre.name }}</h1>
+        <p class="status" role="status" data-state="ok">النظام متصل.</p>
+      }
+      @case ('suspended') {
+        <p class="status" role="alert" data-state="suspended">هذا السنتر موقوف حاليًا. برجاء التواصل مع إدارة المنصة.</p>
+      }
+      @case ('unknown') {
+        <p class="status" role="alert" data-state="unknown">هذا النطاق غير مسجل.</p>
+      }
+      @case ('offline') {
+        <p class="status" role="alert" data-state="offline">تعذر الاتصال بالخادم.</p>
+      }
     }
-  </p>
+  }
 </main>
 
 <router-outlet />

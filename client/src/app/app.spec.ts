@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { Title } from '@angular/platform-browser';
 import { App } from './app';
 
 describe('App', () => {
@@ -16,23 +17,43 @@ describe('App', () => {
 
   afterEach(() => http.verify());
 
-  it('shows a healthy state when the API and database are up', async () => {
+  async function render(respond: (req: ReturnType<HttpTestingController['expectOne']>) => void) {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
-    http.expectOne('/api/health').flush({ status: 'ok', database: true });
+    respond(http.expectOne('/api/centre'));
     await fixture.whenStable();
+    return fixture.nativeElement as HTMLElement;
+  }
 
-    const status = (fixture.nativeElement as HTMLElement).querySelector('.status');
-    expect(status?.getAttribute('data-state')).toBe('ok');
+  it('shows the centre resolved by the server and uses its name as the page title', async () => {
+    const el = await render((req) =>
+      req.flush({ slug: 'alnoor', name: 'Alnoor Centre', currency: 'EGP', primaryHostName: 'alnoor.test' }),
+    );
+
+    expect(el.querySelector('h1')?.textContent).toContain('Alnoor Centre');
+    expect(TestBed.inject(Title).getTitle()).toBe('Alnoor Centre');
+  });
+
+  it('explains when the centre is suspended', async () => {
+    const el = await render((req) =>
+      req.flush({ code: 'centre_suspended' }, { status: 403, statusText: 'Forbidden' }),
+    );
+
+    expect(el.querySelector('.status')?.getAttribute('data-state')).toBe('suspended');
+    expect(el.querySelector('h1')).toBeNull();
+  });
+
+  it('explains when the domain is not registered', async () => {
+    const el = await render((req) =>
+      req.flush({ code: 'unknown_domain' }, { status: 404, statusText: 'Not Found' }),
+    );
+
+    expect(el.querySelector('.status')?.getAttribute('data-state')).toBe('unknown');
   });
 
   it('shows an offline state when the API cannot be reached', async () => {
-    const fixture = TestBed.createComponent(App);
-    fixture.detectChanges();
-    http.expectOne('/api/health').error(new ProgressEvent('error'));
-    await fixture.whenStable();
+    const el = await render((req) => req.error(new ProgressEvent('error')));
 
-    const status = (fixture.nativeElement as HTMLElement).querySelector('.status');
-    expect(status?.getAttribute('data-state')).toBe('offline');
+    expect(el.querySelector('.status')?.getAttribute('data-state')).toBe('offline');
   });
 });

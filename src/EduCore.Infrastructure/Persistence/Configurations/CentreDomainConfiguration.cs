@@ -9,7 +9,11 @@ internal sealed class CentreDomainConfiguration : IEntityTypeConfiguration<Centr
     public void Configure(EntityTypeBuilder<CentreDomain> builder)
     {
         builder.ToTable("CentreDomains", t =>
-            t.HasCheckConstraint("CK_CentreDomains_HostName_Lowercase", "[HostName] = LOWER([HostName])"));
+            // Binary collation: the default collation is case-insensitive, so a plain
+            // comparison would always be true and accept upper-case host names.
+            t.HasCheckConstraint(
+                "CK_CentreDomains_HostName_Lowercase",
+                "[HostName] = LOWER([HostName]) COLLATE Latin1_General_BIN2"));
 
         builder.Property(d => d.HostName).HasMaxLength(CentreDomain.HostNameMaxLength).IsUnicode(false).IsRequired();
         builder.Property(d => d.CreatedAtUtc).HasColumnType("datetime2(0)");

@@ -4,4 +4,7 @@
     <Project Path="src/EduCore.Domain/EduCore.Domain.csproj" />
     <Project Path="src/EduCore.Infrastructure/EduCore.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EduCore.Tests/EduCore.Tests.csproj" />
+  </Folder>
 </Solution>

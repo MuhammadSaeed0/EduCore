@@ -1,8 +1,7 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { Title } from '@angular/platform-browser';
 import { RouterOutlet } from '@angular/router';
-import { HealthService } from './core/health.service';
-
-type ConnectionState = 'checking' | 'ok' | 'degraded' | 'offline';
+import { CentreLookup, CentreService } from './core/centre.service';
 
 @Component({
   imports: [RouterOutlet],
@@ -11,14 +10,17 @@ type ConnectionState = 'checking' | 'ok' | 'degraded' | 'offline';
   templateUrl: './app.html',
 })
 export class App implements OnInit {
-  private readonly health = inject(HealthService);
+  private readonly centres = inject(CentreService);
+  private readonly title = inject(Title);
 
-  protected readonly state = signal<ConnectionState>('checking');
+  protected readonly lookup = signal<CentreLookup | null>(null);
 
   ngOnInit(): void {
-    this.health.check().subscribe({
-      next: (result) => this.state.set(result.status === 'ok' ? 'ok' : 'degraded'),
-      error: () => this.state.set('offline'),
+    this.centres.current().subscribe((result) => {
+      this.lookup.set(result);
+      if (result.kind === 'ok') {
+        this.title.setTitle(result.centre.name);
+      }
     });
   }
 }
