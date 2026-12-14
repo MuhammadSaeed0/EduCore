@@ -171,6 +171,7 @@ describe('report pages', () => {
     );
     // Employees do not see the monthly report.
     expect(el.querySelector('.tabs')!.textContent).not.toContain('التقرير الشهري');
+    expect(el.querySelector('.tabs')!.textContent).not.toContain('إقفال الشهور');
 
     Array.from(el.querySelectorAll('button'))
       .find((b) => b.textContent!.trim() === 'التالي')!

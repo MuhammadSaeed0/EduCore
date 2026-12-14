@@ -56,6 +56,7 @@ public static class DependencyInjection
         services.AddScoped<StudentService>();
         services.AddScoped<EnrollmentService>();
         services.AddScoped<AttendanceService>();
+        services.AddScoped<BooksService>();
         services.AddScoped<ChargeService>();
         services.AddScoped<PaymentService>();
         services.AddScoped<StaffService>();

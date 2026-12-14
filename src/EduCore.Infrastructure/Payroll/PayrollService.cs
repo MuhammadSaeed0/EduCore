@@ -77,7 +77,7 @@ public sealed record PayoutQuery(DateOnly? Month = null, int? TeacherId = null, 
 /// rules, and payouts. The group's current teacher earns its lines; a payout keeps the teacher it
 /// was paid to. Each change is one SaveChanges with its audit entry.
 /// </summary>
-public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, AuditLog audit)
+public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, AuditLog audit, BooksService books)
 {
     private const int Attempts = 3;
 
@@ -358,6 +358,10 @@ public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, Audit
         {
             errors.Add("paidOn", ErrorCodes.OutOfRange);
         }
+        else if (await books.IsClosedAsync(paidOn, cancellationToken))
+        {
+            errors.Add("paidOn", ErrorCodes.MonthClosed);
+        }
 
         var notes = Input.OptionalText(input.Notes, TeacherPayout.NotesMaxLength, "notes", errors);
         if (errors.Any)
@@ -420,6 +424,11 @@ public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, Audit
         if (payout.IsVoided)
         {
             return Result<PayoutView>.Conflict("id", ErrorCodes.AlreadyVoided);
+        }
+
+        if (await books.IsClosedAsync(payout.PaidOn, cancellationToken))
+        {
+            return Result<PayoutView>.Conflict("id", ErrorCodes.MonthClosed);
         }
 
         payout.VoidedAtUtc = DateTime.UtcNow;

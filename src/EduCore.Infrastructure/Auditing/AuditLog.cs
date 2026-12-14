@@ -34,6 +34,8 @@ public static class AuditActions
     public const string ExamResultsSaved = "exams.results_saved";
     public const string ChargesGenerated = "charges.generated";
     public const string ChargeDiscountSet = "charges.discount_set";
+    public const string MonthClosed = "books.month_closed";
+    public const string MonthReopened = "books.month_reopened";
     public const string StudentArchived = "students.student_archived";
     public const string StudentRestored = "students.student_restored";
     public const string GroupArchived = "students.group_archived";
@@ -62,7 +64,7 @@ public static class AuditActions
 
     /// <summary>The areas the trail can be filtered by.</summary>
     public static IReadOnlySet<string> Areas { get; } =
-        new HashSet<string>(["payments", "charges", "expenses", "payroll", "exams", "students", "settings", "platform"], StringComparer.Ordinal);
+        new HashSet<string>(["payments", "charges", "books", "expenses", "payroll", "exams", "students", "settings", "platform"], StringComparer.Ordinal);
 }
 
 public sealed record AuditItem(

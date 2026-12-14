@@ -235,6 +235,8 @@ describe('student pages', () => {
       type(el.querySelector<HTMLInputElement>('#guardian-phone')!, ' 01222222222 ');
       submit(el);
 
+      // The guardian's phone is not compared: brothers and sisters share it.
+      http.expectOne((r) => r.url === '/api/students/similar' && !r.params.has('phone')).flush([]);
       const create = http.expectOne((r) => r.method === 'POST' && r.url === '/api/students');
       expect(create.request.body).toEqual({
         fullName: 'سارة محمود',
@@ -265,6 +267,7 @@ describe('student pages', () => {
       choose(el.querySelector<HTMLSelectElement>('#student-grade')!, 'الصف الأول الثانوي');
       type(el.querySelector<HTMLInputElement>('#student-phone')!, '123');
       submit(el);
+      http.expectOne((r) => r.url === '/api/students/similar').flush([]);
       http
         .expectOne((r) => r.method === 'POST')
         .flush(
@@ -273,6 +276,81 @@ describe('student pages', () => {
         );
       await harness.fixture.whenStable();
       expect(fieldErrors(el)).toEqual(['رقم الموبايل غير صحيح.']);
+    });
+
+    describe('possible duplicates', () => {
+      const twin = {
+        id: 4,
+        fullName: 'أحمد على',
+        phone: '01011111111',
+        gradeName: 'الصف الأول الثانوي',
+        isActive: false,
+        sameName: true,
+        samePhone: true,
+      };
+
+      async function fill() {
+        const harness = await RouterTestingHarness.create('/students/new');
+        http.expectOne('/api/grades?includeArchived=true').flush(grades);
+        await harness.fixture.whenStable();
+        const el = harness.routeNativeElement!;
+        type(el.querySelector<HTMLInputElement>('#student-name')!, ' احمد علي ');
+        type(el.querySelector<HTMLInputElement>('#student-phone')!, '01011111111');
+        choose(el.querySelector<HTMLSelectElement>('#student-grade')!, 'الصف الأول الثانوي');
+        return { harness, el };
+      }
+
+      it('warns before saving and saves when asked again', async () => {
+        const { harness, el } = await fill();
+        const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        submit(el);
+        const check = http.expectOne((r) => r.url === '/api/students/similar');
+        expect(check.request.params.get('fullName')).toBe('احمد علي');
+        expect(check.request.params.get('phone')).toBe('01011111111');
+        check.flush([twin, { ...twin, id: 5, isActive: true, samePhone: false, phone: null }]);
+        await harness.fixture.whenStable();
+        http.expectNone((r) => r.method === 'POST');
+
+        const warning = el.querySelector('.similar')!;
+        const items = Array.from(warning.querySelectorAll('li'));
+        expect(items.length).toBe(2);
+        expect(items[0].querySelector('a')!.getAttribute('href')).toBe('/students/4');
+        expect(items[0].querySelector('.badge')!.textContent).toBe('مؤرشف');
+        expect(items[0].querySelector('.reason')!.textContent).toBe('نفس الاسم ورقم الهاتف');
+        expect(items[1].querySelector('.reason')!.textContent).toBe('نفس الاسم');
+        expect(items[1].querySelector('.badge')).toBeNull();
+
+        submit(el);
+        http.expectNone((r) => r.url === '/api/students/similar');
+        http.expectOne((r) => r.method === 'POST').flush({ ...student, id: 13 });
+        expect(navigate).toHaveBeenCalledWith(['/students', 13]);
+      });
+
+      it('checks again after the name or phone changes', async () => {
+        const { harness, el } = await fill();
+        submit(el);
+        http
+          .expectOne((r) => r.url === '/api/students/similar')
+          .flush([{ ...twin, sameName: false }]);
+        await harness.fixture.whenStable();
+        expect(el.querySelector('.similar .reason')!.textContent).toBe('نفس رقم الهاتف');
+
+        type(el.querySelector<HTMLInputElement>('#student-phone')!, '01033333333');
+        submit(el);
+        http.expectOne((r) => r.url === '/api/students/similar').flush([]);
+        await harness.fixture.whenStable();
+        expect(el.querySelector('.similar')).toBeNull();
+        http.expectOne((r) => r.method === 'POST').flush({ ...student, id: 14 });
+      });
+
+      it('saves anyway when the check fails', async () => {
+        const { el } = await fill();
+        submit(el);
+        http
+          .expectOne((r) => r.url === '/api/students/similar')
+          .flush(null, { status: 500, statusText: 'Server Error' });
+        http.expectOne((r) => r.method === 'POST').flush({ ...student, id: 15 });
+      });
     });
 
     it('edits a student and keeps their archived grade selectable', async () => {

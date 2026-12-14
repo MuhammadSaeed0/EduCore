@@ -10,6 +10,7 @@ import { FieldErrorsComponent } from '../../shared/field-errors';
 import { centreStatusNames, planName } from '../../shared/format';
 import { AuditTrailComponent } from '../../shared/audit-trail';
 import { BrandingEditorComponent } from '../../shared/branding-editor';
+import { FeaturesEditorComponent } from '../../shared/features-editor';
 
 /** One centre: its details, plan, status, domains and managers. */
 @Component({
@@ -20,6 +21,7 @@ import { BrandingEditorComponent } from '../../shared/branding-editor';
     FieldErrorsComponent,
     AuditTrailComponent,
     BrandingEditorComponent,
+    FeaturesEditorComponent,
   ],
   template: `
     <p><a routerLink="/centres">كل السناتر</a></p>
@@ -231,6 +233,8 @@ import { BrandingEditorComponent } from '../../shared/branding-editor';
           </div>
         </form>
       </section>
+
+      <app-features-editor [centreId]="c.id" [planCode]="c.planCode" />
 
       <app-branding-editor [centreId]="c.id" [name]="c.name" />
 

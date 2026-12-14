@@ -4,6 +4,7 @@ using EduCore.Domain.Branding;
 using EduCore.Infrastructure.Branding;
 using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
+using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Platform;
 using EduCore.Infrastructure.Students;
@@ -40,6 +41,21 @@ public sealed class PlatformController(PlatformCentreService centres, AuditLog a
         area is not null && !AuditActions.Areas.Contains(area) ? Invalid("area", ErrorCodes.OutOfRange)
         : await centres.ExistsAsync(id, cancellationToken) ? await audit.ListForAsync(id, area, page, cancellationToken)
         : NotFound();
+
+    // ---- Features: the same switch the centre's managers use, run for the given centre ----
+
+    [HttpGet("centres/{id:int}/features")]
+    public async Task<ActionResult<CentreFeatures>> Features(int id, CancellationToken cancellationToken) =>
+        FromResult(await centres.InCentreAsync(id, services =>
+            services.GetRequiredService<FeatureService>().ListAsync(cancellationToken), cancellationToken));
+
+    [HttpPut("centres/{id:int}/features/{key}")]
+    public async Task<ActionResult<FeatureState>> SetFeature(int id, string key, FeatureToggle request, CancellationToken cancellationToken)
+    {
+        var actor = CurrentActor();
+        return FromResult(await centres.InCentreAsync(id, services =>
+            services.GetRequiredService<FeatureService>().SetAsync(key, request, actor, cancellationToken), cancellationToken));
+    }
 
     // ---- Branding: the same service the centre's managers use, run for the given centre ----
 

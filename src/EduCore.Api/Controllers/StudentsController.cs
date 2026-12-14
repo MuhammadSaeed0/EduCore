@@ -22,6 +22,11 @@ public sealed class StudentsController(StudentService students) : EduCoreControl
         CancellationToken cancellationToken = default) =>
         students.ListAsync(new StudentQuery(search, gradeId, groupId, includeArchived, page, pageSize), cancellationToken);
 
+    /// <summary>Students who may be the one about to be added (a warning, never a block).</summary>
+    [HttpGet("similar")]
+    public Task<IReadOnlyList<SimilarStudent>> Similar([FromQuery] string? fullName, [FromQuery] string? phone, CancellationToken cancellationToken) =>
+        students.SimilarAsync(fullName, phone, cancellationToken);
+
     [HttpGet("{id:int}")]
     public async Task<ActionResult<StudentView>> Get(int id, CancellationToken cancellationToken) =>
         FromResult(await students.GetAsync(id, cancellationToken));

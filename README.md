@@ -124,7 +124,8 @@ it off; full-plan features start off. Switching on a key outside the plan answer
 | `attendance` | basic | attendance sheets |
 | `billing` | basic | charges, payments, receipts, balances, overdue report |
 | `monthly_report` | basic | the monthly report (also needs `billing`) |
-| `exams`, `expenses`, `teacher_payroll` | full | not built yet |
+| `exams`, `expenses`, `teacher_payroll` | full | exams and results, expenses and profit, teacher payroll |
+| `advanced_branding` | full | top navigation layout and a sign-in picture |
 
 Controllers or actions marked `[RequireFeature(key)]` answer `403 feature_disabled` when the
 feature is off. A test requires every endpoint to carry a feature or to be in the short list of
@@ -180,10 +181,11 @@ controller's `[PlatformOnly]` filter checks again. On a platform host, centre AP
 | `PUT centres/{id}/plan` | move to another plan; the centre's own feature choices are kept |
 | `POST centres/{id}/domains`, `DELETE …/domains/{domainId}`, `PUT …/domains/{domainId}/primary` | add, remove (not the primary), make primary |
 | `POST centres/{id}/managers` | a manager account with a temporary password |
+| `GET centres/{id}/features`, `PUT centres/{id}/features/{key}` | the centre's features, switched on or off for it within its plan (same rules as the manager's switch, recorded as a platform action) |
 
 The Angular client serves both sites from the same build: when `/api/centre` answers
 `platform_site`, only the platform routes match (`siteMatch`), with the centres list, a new-centre
-form and a page per centre (details, plan, status, domains, managers).
+form and a page per centre (details, plan, features, status, domains, managers, branding, audit).
 
 Rules: a domain is a lower-case DNS name with at least two labels, belongs to one centre, and
 cannot be a platform host (`reserved`). Every change that affects how a host resolves (status,
@@ -203,6 +205,7 @@ throws on any update or delete of one.
 | --- | --- |
 | `payments` | `created`, `voided` (receipt number, amount, reason) |
 | `charges` | `generated` (month, how many), `discount_set` (charge, amount, reason) |
+| `books` | `month_closed` (month), `month_reopened` (month, reason) |
 | `students` | student and group archived / restored (only when the state changes), enrollment ended |
 | `settings` | `feature_set`, `password_changed`, branding, staff accounts (`staff_added`, `staff_role_set`, `staff_deactivated`, `staff_reactivated`, `staff_password_set`) |
 | `platform` | centre created / updated, status, plan, domains, manager added |
@@ -264,6 +267,40 @@ them (largest first), and every receipt of the day in number order with the void
 For managers it also subtracts the expenses and teacher payouts dated that day, each only when its
 feature is on (`expensesPiasters` / `payoutsPiasters` are null otherwise, and so not subtracted).
 In the client: the "خزنة اليوم" tab under reports, with a print button.
+
+## Possible duplicate students
+
+Before a new student is saved, the client asks `GET /api/students/similar?fullName=&phone=`
+(staff) for up to five students of the centre who may be the same person: the same name, with
+spaces and the spellings of alef (أ إ آ ا), taa marbuta (ة ه) and yaa (ى ي) ignored, or the same
+own phone. The guardian's phone is not compared, since brothers and sisters share it. Active
+students come first. The form lists them with a link to each and saves only when the user
+presses save again with the same name and phone; it is a warning, never a block, and if the
+check fails the student is saved anyway. Editing a student is not checked.
+
+## Closing months
+
+A manager closes a month once it is over (`POST /api/books/{yyyy-MM}/close`, billing feature,
+managers only). Closed months lock the money dated in them, by the date the money moved:
+
+- payments by `paidOn`, expenses by `spentOn`, teacher payouts by `paidOn`: none can be recorded
+  or voided in a closed month (`month_closed`);
+- the month's charges can no longer be generated, and their discounts can no longer change.
+
+Collecting a closed month's charge, or paying a teacher for a closed month, with a later date is
+still allowed; so a closed month's "collected" and "remaining" figures and its payroll statement
+keep moving as old debts are paid. Its cash, expenses and profit do not.
+
+Months close in order. The first close may be any month that is over and locks everything before
+it too; after that only the next month (`not_next`), never one already closed (`already_closed`).
+Only the latest closed month can be reopened (`POST /api/books/{yyyy-MM}/reopen` with a reason;
+`not_last` otherwise). `GET /api/books` gives the latest closed month, the next one that can be
+closed and the closed months (latest 24). Both actions are in the audit trail (`books`). In the
+client: the "إقفال الشهور" tab under reports (managers).
+
+Known limits: a payment saved at the very moment its month is being closed can still get in (the
+check and the save are not one transaction). Pay rules are not dated, so changing a group's rule
+also changes the payroll statement of closed months.
 
 ## Expenses and profit
 

@@ -166,7 +166,15 @@ export interface PagedResult<T> {
 
 /** Areas the audit trail can be filtered by. */
 export type AuditArea =
-  'payments' | 'charges' | 'expenses' | 'payroll' | 'exams' | 'students' | 'settings' | 'platform';
+  | 'payments'
+  | 'charges'
+  | 'books'
+  | 'expenses'
+  | 'payroll'
+  | 'exams'
+  | 'students'
+  | 'settings'
+  | 'platform';
 
 /** One audit trail entry. `details` is a JSON object whose fields depend on the action. */
 export interface AuditItem {
@@ -397,6 +405,36 @@ export interface DailyCashReport {
   netPiasters: number;
   recorders: DailyRecorderLine[];
   receipts: DailyReceipt[];
+}
+
+/** A student who may be the one being added: same name (spelling folded) or same own phone. */
+export interface SimilarStudent {
+  id: number;
+  fullName: string;
+  phone: string | null;
+  gradeName: string;
+  isActive: boolean;
+  sameName: boolean;
+  samePhone: boolean;
+}
+
+export interface ClosedMonth {
+  /** "yyyy-MM-dd", the first day of the month. */
+  month: string;
+  closedAtUtc: string;
+  closedByName: string;
+}
+
+/**
+ * Closed months. Every day up to the end of `closedThrough` is locked. `nextToClose` is the only
+ * month that can be closed next (null when it is not over yet, or when none is closed: then any
+ * month up to `latestClosable` can be).
+ */
+export interface Books {
+  closedThrough: string | null;
+  nextToClose: string | null;
+  latestClosable: string;
+  closed: ClosedMonth[];
 }
 
 export interface MonthlyReport {

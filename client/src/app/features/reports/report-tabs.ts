@@ -4,7 +4,10 @@ import { AuthService } from '../../core/auth.service';
 import { CentreService } from '../../core/centre.service';
 import { Feature } from '../../core/features';
 
-/** Links between the report pages; the monthly and profit reports are for managers, when their feature is on. */
+/**
+ * Links between the report pages (all need billing). The monthly and profit reports are for
+ * managers when their feature is on; closing months is for managers.
+ */
 @Component({
   selector: 'app-report-tabs',
   imports: [RouterLink, RouterLinkActive],
@@ -17,6 +20,9 @@ import { Feature } from '../../core/features';
       }
       @if (auth.isManager() && centres.hasFeature(expenses)) {
         <a routerLink="/reports/profit" routerLinkActive="active">صافي الربح</a>
+      }
+      @if (auth.isManager()) {
+        <a routerLink="/reports/books" routerLinkActive="active">إقفال الشهور</a>
       }
     </nav>
   `,

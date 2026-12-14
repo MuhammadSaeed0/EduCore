@@ -15,6 +15,7 @@ import {
 export const auditAreaNames: Record<AuditArea, string> = {
   payments: 'المدفوعات',
   charges: 'الاشتراكات',
+  books: 'إقفال الشهور',
   expenses: 'المصروفات',
   exams: 'الامتحانات',
   payroll: 'مرتبات المدرسين',
@@ -37,6 +38,8 @@ const actionNames: Record<string, string> = {
   'payroll.payout_created': 'صرف لمدرس',
   'payroll.payout_voided': 'إلغاء صرف لمدرس',
   'charges.discount_set': 'تعديل خصم',
+  'books.month_closed': 'إقفال شهر',
+  'books.month_reopened': 'إعادة فتح شهر',
   'students.student_archived': 'أرشفة طالب',
   'students.student_restored': 'استعادة طالب',
   'students.group_archived': 'أرشفة مجموعة',
@@ -135,6 +138,10 @@ export function describeAudit(item: AuditItem): string {
         `خصم ${money(d['discountPiasters'])} على اشتراك شهر ${formatMonth(text(d['month']))}`,
         d['reason'],
       );
+    case 'books.month_closed':
+      return `شهر ${formatMonth(ref)}`;
+    case 'books.month_reopened':
+      return withReason(`شهر ${formatMonth(ref)}`, d['reason']);
     case 'students.student_archived':
     case 'students.student_restored':
     case 'students.group_archived':

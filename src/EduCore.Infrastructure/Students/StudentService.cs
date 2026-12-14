@@ -62,6 +62,9 @@ public sealed record StudentQuery(
     public const int MinPhoneDigits = 4;
 }
 
+/// <param name="SameName">The name matches (spelling folded); otherwise only the phone does.</param>
+public sealed record SimilarStudent(int Id, string FullName, string? Phone, string GradeName, bool IsActive, bool SameName, bool SamePhone);
+
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 
 public sealed class StudentService(EduCoreDbContext db, CentreClock clock, AuditLog audit)
@@ -208,6 +211,50 @@ public sealed class StudentService(EduCoreDbContext db, CentreClock clock, Audit
         await db.SaveChangesAsync(cancellationToken);
         return await GetAsync(student.Id, cancellationToken);
     }
+
+    public const int MaxSimilar = 5;
+
+    /// <summary>
+    /// Students who may be the one being added: the same name (ignoring spaces and the usual
+    /// spellings of alef, taa marbuta and yaa) or the same own phone. Only a warning for the desk,
+    /// never a block. The guardian's phone is not compared: brothers and sisters share it.
+    /// Active students first, at most <see cref="MaxSimilar"/>.
+    /// </summary>
+    public async Task<IReadOnlyList<SimilarStudent>> SimilarAsync(string? fullName, string? phone, CancellationToken cancellationToken = default)
+    {
+        var name = NameKey(fullName);
+        var number = LoginIdentifier.NormalizePhone(phone);
+        if (name.Length == 0 && number is null)
+        {
+            return [];
+        }
+
+        // The same folding as NameKey, in SQL.
+        var students = db.Students.AsNoTracking().Where(s =>
+            (number != null && s.Phone == number)
+            || (name != "" && s.FullName
+                .Replace("أ", "ا").Replace("إ", "ا").Replace("آ", "ا")
+                .Replace("ة", "ه").Replace("ى", "ي").Replace(" ", "") == name));
+        var found = await students
+            .OrderByDescending(s => s.IsActive).ThenBy(s => s.FullName).ThenBy(s => s.Id)
+            .Take(MaxSimilar)
+            .Select(s => new { s.Id, s.FullName, s.Phone, GradeName = s.Grade!.Name, s.IsActive })
+            .ToListAsync(cancellationToken);
+        return found
+            .Select(s => new SimilarStudent(
+                s.Id, s.FullName, s.Phone, s.GradeName, s.IsActive,
+                name.Length > 0 && string.Equals(NameKey(s.FullName), name, StringComparison.OrdinalIgnoreCase),
+                number is not null && s.Phone == number))
+            .ToList();
+    }
+
+    /// <summary>A name folded for comparing: no spaces, one spelling of alef, taa marbuta and yaa.</summary>
+    private static string NameKey(string? name) =>
+        (name ?? "")
+            .Replace('أ', 'ا').Replace('إ', 'ا').Replace('آ', 'ا')
+            .Replace('ة', 'ه').Replace('ى', 'ي')
+            .Replace(" ", "", StringComparison.Ordinal)
+            .Trim();
 
     public async Task<Result<StudentView>> SetActiveAsync(int id, bool active, CancellationToken cancellationToken = default)
     {

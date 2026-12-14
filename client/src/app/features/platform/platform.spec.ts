@@ -5,6 +5,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import {
   AuditItem,
+  CentreFeatures,
   PlatformCentre,
   PlatformCentreSummary,
   PlatformPlan,
@@ -172,11 +173,18 @@ describe('platform pages', () => {
   });
 
   describe('centre detail', () => {
+    const centreFeatures: CentreFeatures = {
+      planCode: 'basic',
+      planName: 'الأساسية',
+      features: [{ key: 'attendance', tier: 1, isAvailable: true, inPlan: true, isEnabled: true }],
+    };
+
     async function openDetail(value: PlatformCentre = centre, audit: AuditItem[] = []) {
       const harness = await RouterTestingHarness.create('/centres/5');
       http.expectOne('/api/platform/centres/5').flush(value);
       http.expectOne('/api/platform/plans').flush(plans);
       await harness.fixture.whenStable();
+      http.expectOne('/api/platform/centres/5/features').flush(centreFeatures);
       http.expectOne('/api/platform/centres/5/branding').flush(brandingSettings);
       http
         .expectOne('/api/platform/centres/5/audit?page=1')
@@ -325,6 +333,10 @@ describe('platform pages', () => {
       put.flush({ ...centre, planId: 2, planCode: 'full', planName: 'Full' });
       await harness.fixture.whenStable();
       expect(section.querySelector('strong')!.textContent).toBe('الكاملة');
+      // The centre's features are read again for the new plan.
+      http
+        .expectOne('/api/platform/centres/5/features')
+        .flush({ ...centreFeatures, planCode: 'full', planName: 'الكاملة' });
     });
 
     it('adds a manager with a temporary password and reloads the list', async () => {

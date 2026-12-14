@@ -354,6 +354,47 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.ToTable("AuditEntries", (string)null);
                 });
 
+            modelBuilder.Entity("EduCore.Domain.Billing.ClosedMonth", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ClosedByName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("ClosedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_ClosedMonths_CentreId_Id");
+
+                    b.HasIndex("ClosedByUserId");
+
+                    b.HasIndex("CentreId", "Month")
+                        .IsUnique();
+
+                    b.ToTable("ClosedMonths", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ClosedMonths_Month", "DATEPART(day, [Month]) = 1");
+                        });
+                });
+
             modelBuilder.Entity("EduCore.Domain.Billing.MonthlyCharge", b =>
                 {
                     b.Property<int>("Id")
@@ -1688,6 +1729,21 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Centre");
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Billing.ClosedMonth", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("ClosedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("EduCore.Domain.Billing.MonthlyCharge", b =>

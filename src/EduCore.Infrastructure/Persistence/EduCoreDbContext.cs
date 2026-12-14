@@ -69,6 +69,8 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
 
     public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
 
+    public DbSet<ClosedMonth> ClosedMonths => Set<ClosedMonth>();
+
     public DbSet<Plan> Plans => Set<Plan>();
 
     public DbSet<PlanFeature> PlanFeatures => Set<PlanFeature>();

@@ -113,4 +113,14 @@ public static class ErrorCodes
     public const string MissingImage = "missing_image";
     public const string InvalidImage = "invalid_image";
     public const string TooLarge = "too_large";
+
+    /// <summary>The date or month falls in a closed month.</summary>
+    public const string MonthClosed = "month_closed";
+    public const string AlreadyClosed = "already_closed";
+
+    /// <summary>Months are closed in order: only the month after the latest closed one.</summary>
+    public const string NotNext = "not_next";
+
+    /// <summary>Only the latest closed month can be reopened.</summary>
+    public const string NotLast = "not_last";
 }

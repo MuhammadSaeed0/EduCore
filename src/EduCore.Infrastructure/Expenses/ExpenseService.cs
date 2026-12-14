@@ -55,7 +55,7 @@ public sealed record ProfitReport(
     IReadOnlyList<ExpenseCategoryLine> Categories);
 
 /// <summary>Expenses (managers only) and the month's profit. Each change is one SaveChanges, audited in it.</summary>
-public sealed class ExpenseService(EduCoreDbContext db, CentreClock clock, AuditLog audit)
+public sealed class ExpenseService(EduCoreDbContext db, CentreClock clock, AuditLog audit, BooksService books)
 {
     private const int Attempts = 3;
 
@@ -128,6 +128,10 @@ public sealed class ExpenseService(EduCoreDbContext db, CentreClock clock, Audit
         {
             errors.Add("spentOn", ErrorCodes.OutOfRange);
         }
+        else if (await books.IsClosedAsync(spentOn, cancellationToken))
+        {
+            errors.Add("spentOn", ErrorCodes.MonthClosed);
+        }
 
         var description = Input.RequiredText(input.Description, Expense.DescriptionMaxLength, "description", errors);
         if (errors.Any)
@@ -191,6 +195,11 @@ public sealed class ExpenseService(EduCoreDbContext db, CentreClock clock, Audit
         if (expense.IsVoided)
         {
             return Result<ExpenseView>.Conflict("id", ErrorCodes.AlreadyVoided);
+        }
+
+        if (await books.IsClosedAsync(expense.SpentOn, cancellationToken))
+        {
+            return Result<ExpenseView>.Conflict("id", ErrorCodes.MonthClosed);
         }
 
         expense.VoidedAtUtc = DateTime.UtcNow;

@@ -1,11 +1,14 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
-import { FeaturesApi } from '../../core/api/features.api';
-import { CentreFeatures, FeatureState } from '../../core/api/models';
-import { CentreService } from '../../core/centre.service';
-import { featureNames } from '../../core/features';
-import { failureText } from '../../shared/errors';
+import { Component, effect, inject, input, signal, untracked } from '@angular/core';
+import { FeaturesApi } from '../core/api/features.api';
+import { CentreFeatures, FeatureState } from '../core/api/models';
+import { CentreService } from '../core/centre.service';
+import { featureNames } from '../core/features';
+import { failureText } from './errors';
 
-/** The centre's plan and its features; the manager switches the plan's features on or off. */
+/**
+ * The centre's plan and its features, switched on or off within the plan: by the signed-in
+ * manager for their own centre, or with `centreId` by a platform admin for any centre.
+ */
 @Component({
   selector: 'app-features-editor',
   template: `
@@ -34,7 +37,7 @@ import { failureText } from '../../shared/errors';
                 @if (!f.isAvailable) {
                   <span class="badge">قريبًا</span>
                 } @else if (!f.inPlan) {
-                  <span class="badge">غير متاحة في خطتك</span>
+                  <span class="badge">غير متاحة في خطة السنتر</span>
                 } @else {
                   <label>
                     <input
@@ -54,16 +57,25 @@ import { failureText } from '../../shared/errors';
     </section>
   `,
 })
-export class FeaturesEditorComponent implements OnInit {
+export class FeaturesEditorComponent {
   private readonly api = inject(FeaturesApi);
   private readonly centres = inject(CentreService);
+
+  /** A centre on the platform site; leave out for the signed-in manager's own centre. */
+  readonly centreId = input<number | null>(null);
+  /** The centre's plan on the platform site; the list reloads when it changes. */
+  readonly planCode = input<string | null>(null);
 
   protected readonly plan = signal<CentreFeatures | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 
-  ngOnInit(): void {
-    this.load();
+  constructor() {
+    effect(() => {
+      this.centreId();
+      this.planCode();
+      untracked(() => this.load());
+    });
   }
 
   protected name(key: string): string {
@@ -74,11 +86,13 @@ export class FeaturesEditorComponent implements OnInit {
     const enabled = box.checked;
     this.busy.set(true);
     this.error.set(null);
-    this.api.set(feature.key, enabled).subscribe({
+    this.api.set(feature.key, enabled, this.centreId()).subscribe({
       next: () => {
         this.busy.set(false);
         this.load();
-        this.centres.refresh().subscribe();
+        if (this.centreId() === null) {
+          this.centres.refresh().subscribe();
+        }
       },
       error: (error: unknown) => {
         // The box shows the click, not the saved state; put it back.
@@ -91,7 +105,7 @@ export class FeaturesEditorComponent implements OnInit {
   }
 
   private load(): void {
-    this.api.list().subscribe({
+    this.api.list(this.centreId()).subscribe({
       next: (plan) => this.plan.set(plan),
       error: (error: unknown) => this.error.set(failureText(error)),
     });

@@ -49,7 +49,7 @@ public sealed record DiscountInput(int DiscountPiasters, string? Reason);
 /// of it (<see cref="Membership.DuringMonth"/>); groups with no fee are skipped. Generating is
 /// safe to repeat: existing charges are kept as they are and only missing ones are added.
 /// </summary>
-public sealed class ChargeService(EduCoreDbContext db, CentreClock clock, AuditLog audit)
+public sealed class ChargeService(EduCoreDbContext db, CentreClock clock, AuditLog audit, BooksService books)
 {
     public async Task<Result<GenerateResult>> GenerateAsync(DateOnly month, CancellationToken cancellationToken = default)
     {
@@ -57,6 +57,11 @@ public sealed class ChargeService(EduCoreDbContext db, CentreClock clock, AuditL
         if (!Months.IsMonthStart(month) || month < Months.Earliest || month > latest)
         {
             return Result<GenerateResult>.Invalid("month", ErrorCodes.OutOfRange);
+        }
+
+        if (await books.IsClosedAsync(month, cancellationToken))
+        {
+            return Result<GenerateResult>.Conflict("month", ErrorCodes.MonthClosed);
         }
 
         for (var attempt = 1; ; attempt++)
@@ -172,6 +177,11 @@ public sealed class ChargeService(EduCoreDbContext db, CentreClock clock, AuditL
             if (errors.Any)
             {
                 return Result<ChargeView>.Invalid(errors);
+            }
+
+            if (await books.IsClosedAsync(charge.Month, cancellationToken))
+            {
+                return Result<ChargeView>.Conflict("discountPiasters", ErrorCodes.MonthClosed);
             }
 
             if (charge.AmountPiasters - input.DiscountPiasters < charge.PaidPiasters)

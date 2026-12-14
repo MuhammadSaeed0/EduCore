@@ -2,7 +2,7 @@ import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BrandingEditorComponent } from '../../shared/branding-editor';
 import { CatalogEditorComponent } from './catalog-editor';
-import { FeaturesEditorComponent } from './features-editor';
+import { FeaturesEditorComponent } from '../../shared/features-editor';
 
 @Component({
   selector: 'app-settings-page',

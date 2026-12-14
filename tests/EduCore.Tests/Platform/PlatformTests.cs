@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using EduCore.Domain.Centres;
 using EduCore.Domain.Plans;
+using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Platform;
 using EduCore.Tests.Infrastructure;
@@ -371,5 +372,66 @@ public sealed class PlatformTests(ApiFixture fixture)
         using var missing = await admin.PostAsync($"{Centres}/999999/managers",
             new { fullName = "Other", email = "other@x.test", password = TestUsers.Password });
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+    }
+
+    // ---- A centre's features, switched by the platform ----------------------------------------
+
+    [Fact]
+    public async Task Admins_see_and_switch_a_centres_features_within_its_plan()
+    {
+        using var admin = await AdminAsync();
+        var centre = await CreateCentreAsync(admin, NewSlug(), Plan.FullId);
+        using var manager = await CentreManagerAsync(admin, centre);
+
+        var list = await ReadAsync<CentreFeatures>(await admin.GetAsync($"{Centres}/{centre.Id}/features"));
+        Assert.Equal("full", list.PlanCode);
+        var exams = list.Features.Single(f => f.Key == FeatureKeys.Exams);
+        Assert.Equal((true, false), (exams.InPlan, exams.IsEnabled));
+
+        var on = await ReadAsync<FeatureState>(
+            await admin.SendAsync(HttpMethod.Put, $"{Centres}/{centre.Id}/features/{FeatureKeys.Exams}", new { enabled = true }));
+        Assert.True(on.IsEnabled);
+        // The centre sees it on its next request.
+        Assert.Contains(FeatureKeys.Exams, (await ReadAsync<CentreInfo>(await manager.GetAsync("/api/centre"))).Features);
+
+        await ReadAsync<FeatureState>(
+            await admin.SendAsync(HttpMethod.Put, $"{Centres}/{centre.Id}/features/{FeatureKeys.Billing}", new { enabled = false }));
+        Assert.DoesNotContain(FeatureKeys.Billing, (await ReadAsync<CentreInfo>(await manager.GetAsync("/api/centre"))).Features);
+
+        // Recorded in the centre's trail as done by the platform.
+        var trail = await ReadAsync<EduCore.Infrastructure.Students.PagedResult<AuditItem>>(await manager.GetAsync("/api/audit?area=settings"));
+        var entry = trail.Items.First(i => i.Action == AuditActions.FeatureSet);
+        Assert.Equal((FeatureKeys.Billing, true), (entry.EntityRef, entry.ByPlatform));
+
+        // Unknown feature or centre.
+        using (var missing = await admin.SendAsync(HttpMethod.Put, $"{Centres}/{centre.Id}/features/nope", new { enabled = true }))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        }
+
+        using (var missing = await admin.GetAsync($"{Centres}/999999/features"))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        }
+
+        using (var missing = await admin.SendAsync(HttpMethod.Put, $"{Centres}/999999/features/{FeatureKeys.Exams}", new { enabled = true }))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task A_feature_outside_the_plan_cannot_be_switched_on_by_the_platform_either()
+    {
+        using var admin = await AdminAsync();
+        var centre = await CreateCentreAsync(admin, NewSlug(), Plan.BasicId);
+        Assert.Equal(["not_in_plan"], await ErrorCodesAsync(
+            await admin.SendAsync(HttpMethod.Put, $"{Centres}/{centre.Id}/features/{FeatureKeys.Exams}", new { enabled = true }),
+            HttpStatusCode.Conflict, "key"));
+
+        // A centre manager cannot reach these endpoints from the centre's domain.
+        using var manager = await CentreManagerAsync(admin, centre);
+        using var denied = await manager.GetAsync($"{Centres}/{centre.Id}/features");
+        Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
     }
 }

@@ -659,6 +659,25 @@ legend {
   color: var(--success);
 }
 
+.status.warning {
+  border-inline-start: 4px solid var(--danger);
+}
+
+.status.warning h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.status.warning ul {
+  margin: 0 0 0.5rem;
+  padding-inline-start: 1.25rem;
+}
+
+.status.warning .reason {
+  margin-inline-start: 0.5rem;
+  color: var(--text-muted);
+}
+
 .counts {
   margin: 0 0 0.75rem;
   color: var(--text-muted);

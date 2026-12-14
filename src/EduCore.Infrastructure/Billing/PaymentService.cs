@@ -71,7 +71,7 @@ public sealed record StudentBalance(
 /// payments racing for the same charge, or for the next receipt number, make the database refuse
 /// one of them (row version / unique receipt index); that one is re-checked from scratch.
 /// </summary>
-public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, AuditLog audit)
+public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, AuditLog audit, BooksService books)
 {
     public const int MaxAllocations = 50;
     public const int RecentPayments = 20;
@@ -126,6 +126,10 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
         else if (paidOn < Months.Earliest)
         {
             errors.Add("paidOn", ErrorCodes.OutOfRange);
+        }
+        else if (await books.IsClosedAsync(paidOn, cancellationToken))
+        {
+            errors.Add("paidOn", ErrorCodes.MonthClosed);
         }
 
         var allocations = input.Allocations ?? [];
@@ -220,6 +224,11 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
             if (payment.IsVoided)
             {
                 return Result<PaymentView>.Conflict("id", ErrorCodes.AlreadyVoided);
+            }
+
+            if (await books.IsClosedAsync(payment.PaidOn, cancellationToken))
+            {
+                return Result<PaymentView>.Conflict("id", ErrorCodes.MonthClosed);
             }
 
             payment.VoidedAtUtc = DateTime.UtcNow;

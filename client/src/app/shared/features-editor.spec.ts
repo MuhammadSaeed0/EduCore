@@ -1,9 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { CentreFeatures } from '../../core/api/models';
-import { CentreService } from '../../core/centre.service';
-import { useCentre } from '../../testing/centre';
+import { CentreFeatures } from '../core/api/models';
+import { CentreService } from '../core/centre.service';
+import { useCentre } from '../testing/centre';
 import { FeaturesEditorComponent } from './features-editor';
 
 describe('FeaturesEditorComponent', () => {
@@ -51,7 +51,7 @@ describe('FeaturesEditorComponent', () => {
     expect(row(fixture, 'exams').querySelector('input')).toBeNull();
     expect(row(fixture, 'exams').textContent).toContain('قريبًا');
     expect(row(fixture, 'expenses').querySelector('input')).toBeNull();
-    expect(row(fixture, 'expenses').textContent).toContain('غير متاحة في خطتك');
+    expect(row(fixture, 'expenses').textContent).toContain('غير متاحة في خطة السنتر');
   });
 
   it('switches a feature on, then reloads the list and the centre', async () => {
@@ -100,5 +100,35 @@ describe('FeaturesEditorComponent', () => {
     );
     expect(row(fixture, 'billing').querySelector<HTMLInputElement>('input')!.checked).toBe(false);
     expect(TestBed.inject(CentreService).hasFeature('billing')).toBe(false);
+  });
+
+  it('switches a feature of any centre on the platform site, without touching the signed-in centre', async () => {
+    const fixture = TestBed.createComponent(FeaturesEditorComponent);
+    fixture.componentRef.setInput('centreId', 5);
+    fixture.componentRef.setInput('planCode', 'basic');
+    fixture.detectChanges();
+    http.expectOne('/api/platform/centres/5/features').flush(basic);
+    await fixture.whenStable();
+
+    const box = row(fixture, 'billing').querySelector<HTMLInputElement>('input')!;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    const put = http.expectOne(
+      (r) => r.method === 'PUT' && r.url === '/api/platform/centres/5/features/billing',
+    );
+    expect(put.request.body).toEqual({ enabled: true });
+    put.flush({ ...basic.features[1], isEnabled: true });
+    http.expectOne('/api/platform/centres/5/features').flush(basic);
+    // No reload of the signed-in site's own centre.
+    http.expectNone('/api/centre');
+
+    // A new plan reloads the list.
+    fixture.componentRef.setInput('planCode', 'full');
+    fixture.detectChanges();
+    http
+      .expectOne('/api/platform/centres/5/features')
+      .flush({ ...basic, planCode: 'full', planName: 'الكاملة' });
+    await fixture.whenStable();
+    expect(el(fixture).textContent).toContain('الكاملة');
   });
 });

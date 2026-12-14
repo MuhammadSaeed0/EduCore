@@ -1,7 +1,14 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { PagedResult, Student, StudentInput, StudentListItem, StudentQuery } from './models';
+import {
+  PagedResult,
+  SimilarStudent,
+  Student,
+  StudentInput,
+  StudentListItem,
+  StudentQuery,
+} from './models';
 
 /** The centre's students. Searching and paging happen on the server. */
 @Injectable({ providedIn: 'root' })
@@ -28,6 +35,15 @@ export class StudentsApi {
 
   get(id: number): Observable<Student> {
     return this.http.get<Student>(`/api/students/${id}`);
+  }
+
+  /** Students who may be the same person as a new one (at most five). */
+  similar(fullName: string, phone: string | null): Observable<SimilarStudent[]> {
+    let params = new HttpParams().set('fullName', fullName);
+    if (phone) {
+      params = params.set('phone', phone);
+    }
+    return this.http.get<SimilarStudent[]>('/api/students/similar', { params });
   }
 
   create(input: StudentInput): Observable<Student> {

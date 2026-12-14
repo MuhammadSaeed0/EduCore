@@ -3,7 +3,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { CatalogApi } from '../../core/api/catalog.api';
-import { Grade, Student, StudentInput } from '../../core/api/models';
+import { Grade, SimilarStudent, Student, StudentInput } from '../../core/api/models';
 import { StudentsApi } from '../../core/api/students.api';
 import { FieldErrors, readApiFailure } from '../../shared/errors';
 import { FieldErrorsComponent } from '../../shared/field-errors';
@@ -121,6 +121,28 @@ import { FieldErrorsComponent } from '../../shared/field-errors';
         <p class="status error" role="alert">{{ message }}</p>
       }
 
+      @if (similar().length) {
+        <section class="status warning similar" role="alert" aria-labelledby="similar-title">
+          <h2 id="similar-title">قد يكون هذا الطالب مسجلًا بالفعل</h2>
+          <ul>
+            @for (s of similar(); track s.id) {
+              <li>
+                <a [routerLink]="['/students', s.id]">{{ s.fullName }}</a>،
+                {{ s.gradeName }}
+                @if (s.phone) {
+                  ، <span dir="ltr">{{ s.phone }}</span>
+                }
+                @if (!s.isActive) {
+                  <span class="badge">مؤرشف</span>
+                }
+                <span class="reason">{{ reason(s) }}</span>
+              </li>
+            }
+          </ul>
+          <p>إذا كان طالبًا مختلفًا اضغط حفظ مرة أخرى.</p>
+        </section>
+      }
+
       <div class="actions">
         <button type="submit" [disabled]="busy()">حفظ</button>
         <a
@@ -143,6 +165,9 @@ export class StudentFormPage implements OnInit {
   protected readonly busy = signal(false);
   protected readonly errors = signal<FieldErrors>({});
   protected readonly general = signal<string | null>(null);
+  protected readonly similar = signal<SimilarStudent[]>([]);
+  /** Name and phone already checked for duplicates; saving again with them goes ahead. */
+  private checked: string | null = null;
 
   protected readonly form = inject(NonNullableFormBuilder).group({
     fullName: '',
@@ -210,6 +235,44 @@ export class StudentFormPage implements OnInit {
       notes: value.notes.trim() || null,
       joinedOn: value.joinedOn || null,
     };
+    if (this.studentId === null) {
+      const key = `${input.fullName.trim()}|${input.phone ?? ''}`;
+      if (key !== this.checked) {
+        this.busy.set(true);
+        this.errors.set({});
+        this.general.set(null);
+        this.api.similar(input.fullName.trim(), input.phone).subscribe({
+          next: (found) => {
+            this.busy.set(false);
+            this.checked = key;
+            this.similar.set(found);
+            if (found.length === 0) {
+              this.send(input);
+            }
+          },
+          // Only a warning: if the check fails, save anyway.
+          error: () => {
+            this.busy.set(false);
+            this.checked = key;
+            this.similar.set([]);
+            this.send(input);
+          },
+        });
+        return;
+      }
+    }
+    this.send(input);
+  }
+
+  protected reason(s: SimilarStudent): string {
+    return s.sameName && s.samePhone
+      ? 'نفس الاسم ورقم الهاتف'
+      : s.sameName
+        ? 'نفس الاسم'
+        : 'نفس رقم الهاتف';
+  }
+
+  private send(input: StudentInput): void {
     const request: Observable<Student> =
       this.studentId === null ? this.api.create(input) : this.api.update(this.studentId, input);
 

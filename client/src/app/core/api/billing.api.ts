@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  Books,
   Charge,
   ChargeQuery,
   DailyCashReport,
@@ -83,6 +84,19 @@ export class BillingApi {
   /** One day's cash; `date` is "yyyy-MM-dd" (default today). */
   daily(date?: string): Observable<DailyCashReport> {
     return this.http.get<DailyCashReport>('/api/reports/daily', { params: params({ date }) });
+  }
+
+  books(): Observable<Books> {
+    return this.http.get<Books>('/api/books');
+  }
+
+  /** Closes a month; `month` is "yyyy-MM". */
+  closeMonth(month: string): Observable<Books> {
+    return this.http.post<Books>(`/api/books/${month}/close`, {});
+  }
+
+  reopenMonth(month: string, reason: string): Observable<Books> {
+    return this.http.post<Books>(`/api/books/${month}/reopen`, { reason });
   }
 
   monthly(month: string): Observable<MonthlyReport> {
