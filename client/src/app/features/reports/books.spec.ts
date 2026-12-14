@@ -16,6 +16,7 @@ import { Feature } from '../../core/features';
 import { describeAudit, auditActionName, auditAreaNames } from '../../shared/audit';
 import { ConfirmService } from '../../shared/confirm';
 import { useCentre } from '../../testing/centre';
+import { formatDateTime } from '../../shared/format';
 import { signInAs } from '../../testing/test-helpers';
 import { BooksPage } from './books.page';
 
@@ -109,13 +110,11 @@ describe('closing months', () => {
     expect(text(el, '.through')).toBe('الشهور مقفولة حتى نهاية أكتوبر 2026.');
     expect(el.querySelector('input.first-month')).toBeNull();
     const rows = Array.from(el.querySelectorAll('table.closed tbody tr')).map((r) =>
-      Array.from(r.querySelectorAll('td'))
-        .slice(0, 2)
-        .map((td) => td.textContent!.trim()),
+      Array.from(r.querySelectorAll('td')).map((td) => td.textContent!.trim()),
     );
     expect(rows).toEqual([
-      ['أكتوبر 2026', 'أحمد المدير'],
-      ['سبتمبر 2026', 'منى السيد'],
+      ['أكتوبر 2026', 'أحمد المدير', formatDateTime('2026-11-02T08:00:00Z')],
+      ['سبتمبر 2026', 'منى السيد', formatDateTime('2026-10-03T08:00:00Z')],
     ]);
 
     button(el, 'إقفال نوفمبر 2026').click();

@@ -3,7 +3,7 @@ import { BillingApi } from '../../core/api/billing.api';
 import { Books } from '../../core/api/models';
 import { ConfirmService } from '../../shared/confirm';
 import { failureText, readApiFailure } from '../../shared/errors';
-import { formatMonth } from '../../shared/format';
+import { formatDateTime, formatMonth } from '../../shared/format';
 import { ReportTabsComponent } from './report-tabs';
 
 export const reopenReasonMaxLength = 200;
@@ -139,7 +139,7 @@ export class BooksPage implements OnInit {
   }
 
   protected dateTime(utc: string): string {
-    return new Date(utc).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
+    return formatDateTime(utc);
   }
 
   protected async close(month: string): Promise<void> {
