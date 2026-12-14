@@ -8,12 +8,26 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EduCore.Infrastructure.Payroll;
 
-/// <summary>A rule to set; a null kind removes the group's rule.</summary>
-public sealed record PayRuleInput(PayKind? Kind, int? PercentBasisPoints, int? AmountPiasters);
+/// <summary>
+/// A rule to set from a month on (default: the current month); a null kind means no rule from
+/// then. Earlier months keep the rule they had.
+/// </summary>
+public sealed record PayRuleInput(PayKind? Kind, int? PercentBasisPoints, int? AmountPiasters, DateOnly? From = null);
 
 public sealed record PayRuleView(PayKind Kind, int? PercentBasisPoints, int? AmountPiasters);
 
-public sealed record GroupPayRuleItem(int GroupId, string GroupName, int TeacherId, string TeacherName, bool IsActive, PayRuleView? Rule);
+/// <summary>A group's rule as of a month.</summary>
+/// <param name="From">The month the rule in effect started; null without a rule.</param>
+/// <param name="NextChange">The first later month with another row (a rule change set in advance), if any.</param>
+public sealed record GroupPayRuleItem(
+    int GroupId,
+    string GroupName,
+    int TeacherId,
+    string TeacherName,
+    bool IsActive,
+    PayRuleView? Rule,
+    DateOnly? From,
+    DateOnly? NextChange);
 
 /// <param name="CollectedPiasters">What was collected for the group's charges of the month (percentage rules).</param>
 /// <param name="Sessions">Sessions held in the month.</param>
@@ -81,25 +95,17 @@ public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, Audit
 {
     private const int Attempts = 3;
 
-    public async Task<IReadOnlyList<GroupPayRuleItem>> RulesAsync(CancellationToken cancellationToken = default)
+    /// <summary>Every active group (and archived ones with a rule) with its rule as of the month.</summary>
+    public async Task<IReadOnlyList<GroupPayRuleItem>> RulesAsync(DateOnly month, CancellationToken cancellationToken = default)
     {
         var groups = await db.Groups.AsNoTracking()
-            .Select(g => new
-            {
-                g.Id,
-                g.Name,
-                g.TeacherId,
-                TeacherName = g.Teacher!.FullName,
-                g.IsActive,
-                Rule = db.GroupPayRules.Where(r => r.GroupId == g.Id)
-                    .Select(r => new PayRuleView(r.Kind, r.PercentBasisPoints, r.AmountPiasters))
-                    .FirstOrDefault(),
-            })
+            .Select(g => new { g.Id, g.Name, g.TeacherId, TeacherName = g.Teacher!.FullName, g.IsActive })
             .ToListAsync(cancellationToken);
+        var rows = await RuleRowsAsync(null, cancellationToken);
         return groups
+            .Select(g => Item(g.Id, g.Name, g.TeacherId, g.TeacherName, g.IsActive, rows[g.Id], Months.Start(month)))
             .Where(g => g.IsActive || g.Rule is not null)
-            .OrderBy(g => g.TeacherName, StringComparer.Ordinal).ThenBy(g => g.Name, StringComparer.Ordinal).ThenBy(g => g.Id)
-            .Select(g => new GroupPayRuleItem(g.Id, g.Name, g.TeacherId, g.TeacherName, g.IsActive, g.Rule))
+            .OrderBy(g => g.TeacherName, StringComparer.Ordinal).ThenBy(g => g.GroupName, StringComparer.Ordinal).ThenBy(g => g.GroupId)
             .ToList();
     }
 
@@ -149,6 +155,16 @@ public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, Audit
                 break;
         }
 
+        var from = input.From ?? Months.Start(clock.Today);
+        if (!Months.IsMonthStart(from) || from < Months.Earliest || from > Months.Start(clock.Today).AddMonths(1))
+        {
+            errors.Add("from", ErrorCodes.OutOfRange);
+        }
+        else if (await books.IsClosedAsync(from, cancellationToken))
+        {
+            errors.Add("from", ErrorCodes.MonthClosed);
+        }
+
         if (errors.Any)
         {
             return Result<GroupPayRuleItem>.Invalid(errors);
@@ -156,44 +172,52 @@ public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, Audit
 
         for (var attempt = 1; ; attempt++)
         {
-            var rule = await db.GroupPayRules.FirstOrDefaultAsync(r => r.GroupId == groupId, cancellationToken);
-            if (input.Kind is not { } kind)
+            var rows = await db.GroupPayRules.Where(r => r.GroupId == groupId).ToListAsync(cancellationToken);
+            var row = rows.FirstOrDefault(r => r.EffectiveFrom == from);
+            var before = rows.Where(r => r.EffectiveFrom < from).MaxBy(r => r.EffectiveFrom);
+            if (input.Kind is null && before?.Kind is null)
             {
-                if (rule is not null)
+                // No rule before either: nothing to store, only an earlier change at this month to drop.
+                if (row is not null)
                 {
-                    db.GroupPayRules.Remove(rule);
+                    db.GroupPayRules.Remove(row);
                 }
             }
             else
             {
-                if (rule is null)
+                if (row is null)
                 {
-                    rule = new GroupPayRule { GroupId = groupId };
-                    db.GroupPayRules.Add(rule);
+                    row = new GroupPayRule { GroupId = groupId, EffectiveFrom = from };
+                    db.GroupPayRules.Add(row);
                 }
 
-                rule.Kind = kind;
-                rule.PercentBasisPoints = percent;
-                rule.AmountPiasters = amount;
+                row.Kind = input.Kind;
+                row.PercentBasisPoints = percent;
+                row.AmountPiasters = amount;
             }
 
             audit.Record(AuditActions.PayRuleSet, "group", groupId,
-                new { Group = group.Name, Kind = (int?)input.Kind, PercentBasisPoints = percent, AmountPiasters = amount });
+                new { Group = group.Name, Kind = (int?)input.Kind, PercentBasisPoints = percent, AmountPiasters = amount, From = Months.Format(from) });
             try
             {
                 await db.SaveChangesAsync(cancellationToken);
                 db.ChangeTracker.Clear();
                 break;
             }
-            catch (DbUpdateException exception) when (attempt < Attempts && DbErrors.IsUniqueViolation(exception))
+            catch (DbUpdateException exception) when (attempt < Attempts && DbErrors.IsRace(exception))
             {
-                // Two managers set the first rule of the group at once: update the other one's row.
+                // Two managers set the group's rule for the same month at once: update the other one's row.
                 db.ChangeTracker.Clear();
+            }
+            catch (DbUpdateException exception) when (DbErrors.IsRace(exception))
+            {
+                db.ChangeTracker.Clear();
+                return Result<GroupPayRuleItem>.Conflict("from", ErrorCodes.Busy);
             }
         }
 
-        var view = input.Kind is { } set ? new PayRuleView(set, percent, amount) : null;
-        return Result<GroupPayRuleItem>.Ok(new GroupPayRuleItem(group.Id, group.Name, group.TeacherId, group.TeacherName, group.IsActive, view));
+        var saved = await RuleRowsAsync(groupId, cancellationToken);
+        return Result<GroupPayRuleItem>.Ok(Item(group.Id, group.Name, group.TeacherId, group.TeacherName, group.IsActive, saved[groupId], from));
     }
 
     public async Task<Result<PayrollStatement>> StatementAsync(DateOnly month, CancellationToken cancellationToken = default)
@@ -214,18 +238,12 @@ public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, Audit
             .GroupBy(s => s.GroupId)
             .Select(g => new { GroupId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.GroupId, x => x.Count, cancellationToken);
-        var groups = await db.Groups.AsNoTracking()
-            .Select(g => new
-            {
-                g.Id,
-                g.Name,
-                g.TeacherId,
-                TeacherName = g.Teacher!.FullName,
-                Rule = db.GroupPayRules.Where(r => r.GroupId == g.Id)
-                    .Select(r => new PayRuleView(r.Kind, r.PercentBasisPoints, r.AmountPiasters))
-                    .FirstOrDefault(),
-            })
-            .ToListAsync(cancellationToken);
+        var rules = await RuleRowsAsync(null, cancellationToken);
+        var groups = (await db.Groups.AsNoTracking()
+                .Select(g => new { g.Id, g.Name, g.TeacherId, TeacherName = g.Teacher!.FullName })
+                .ToListAsync(cancellationToken))
+            .Select(g => new { g.Id, g.Name, g.TeacherId, g.TeacherName, Rule = RuleView(At(rules[g.Id], month)) })
+            .ToList();
         var paid = await db.TeacherPayouts.AsNoTracking()
             .Where(p => p.Month == month && p.VoidedAtUtc == null)
             .GroupBy(p => new { p.TeacherId, TeacherName = p.Teacher!.FullName })
@@ -274,6 +292,39 @@ public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, Audit
         var totalDue = teachers.Sum(t => t.DuePiasters);
         var totalPaid = teachers.Sum(t => t.PaidPiasters);
         return Result<PayrollStatement>.Ok(new PayrollStatement(month, teachers, unruled, totalDue, totalPaid, totalDue - totalPaid));
+    }
+
+    private sealed record RuleRow(int GroupId, DateOnly From, PayKind? Kind, int? PercentBasisPoints, int? AmountPiasters);
+
+    /// <summary>Rule rows by group (one group, or all).</summary>
+    private async Task<ILookup<int, RuleRow>> RuleRowsAsync(int? groupId, CancellationToken cancellationToken)
+    {
+        var rows = db.GroupPayRules.AsNoTracking();
+        if (groupId is { } id)
+        {
+            rows = rows.Where(r => r.GroupId == id);
+        }
+
+        return (await rows
+                .Select(r => new RuleRow(r.GroupId, r.EffectiveFrom, r.Kind, r.PercentBasisPoints, r.AmountPiasters))
+                .ToListAsync(cancellationToken))
+            .ToLookup(r => r.GroupId);
+    }
+
+    /// <summary>The row in effect in the month: the latest one starting in it or before.</summary>
+    private static RuleRow? At(IEnumerable<RuleRow> rows, DateOnly month) =>
+        rows.Where(r => r.From <= month).MaxBy(r => r.From);
+
+    private static PayRuleView? RuleView(RuleRow? row) =>
+        row?.Kind is { } kind ? new PayRuleView(kind, row.PercentBasisPoints, row.AmountPiasters) : null;
+
+    private static GroupPayRuleItem Item(int id, string name, int teacherId, string teacherName, bool isActive, IEnumerable<RuleRow> rows, DateOnly month)
+    {
+        var list = rows.ToList();
+        var current = At(list, month);
+        var rule = RuleView(current);
+        var next = list.Where(r => r.From > month).Select(r => (DateOnly?)r.From).Min();
+        return new GroupPayRuleItem(id, name, teacherId, teacherName, isActive, rule, rule is null ? null : current!.From, next);
     }
 
     /// <summary>What a rule earns; shares are rounded down to the piaster.</summary>

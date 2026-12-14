@@ -16,7 +16,12 @@ public enum PayKind : byte
     FixedMonthly = 3,
 }
 
-/// <summary>The deal with the teacher of one group. A group without a rule earns nothing in the statement.</summary>
+/// <summary>
+/// The deal with the teacher of one group from a month on. A month uses the group's row with the
+/// latest <see cref="EffectiveFrom"/> not after it, so changing the deal never rewrites earlier
+/// months. A row without a kind means "no rule" from that month; a group without a rule earns
+/// nothing in the statement.
+/// </summary>
 public class GroupPayRule : ITenantEntity
 {
     /// <summary>100% in basis points.</summary>
@@ -33,7 +38,11 @@ public class GroupPayRule : ITenantEntity
 
     public Group? Group { get; set; }
 
-    public PayKind Kind { get; set; }
+    /// <summary>First day of the first month the row applies to.</summary>
+    public DateOnly EffectiveFrom { get; set; }
+
+    /// <summary>Null: no rule from <see cref="EffectiveFrom"/> on.</summary>
+    public PayKind? Kind { get; set; }
 
     /// <summary>For <see cref="PayKind.Percentage"/>: 7000 = 70%.</summary>
     public int? PercentBasisPoints { get; set; }

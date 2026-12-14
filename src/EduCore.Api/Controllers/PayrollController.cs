@@ -15,11 +15,21 @@ namespace EduCore.Api.Controllers;
 [Route("api/payroll")]
 [Authorize(Roles = Roles.Manager)]
 [RequireFeature(FeatureKeys.TeacherPayroll)]
-public sealed class PayrollController(PayrollService payroll) : EduCoreControllerBase
+public sealed class PayrollController(PayrollService payroll, CentreClock clock) : EduCoreControllerBase
 {
+    /// <summary>Each group's rule as of the month (default: the current month).</summary>
     [HttpGet("rules")]
-    public Task<IReadOnlyList<GroupPayRuleItem>> Rules(CancellationToken cancellationToken) =>
-        payroll.RulesAsync(cancellationToken);
+    public async Task<ActionResult<IReadOnlyList<GroupPayRuleItem>>> Rules([FromQuery] string? month, CancellationToken cancellationToken)
+    {
+        if (month is null)
+        {
+            return Ok(await payroll.RulesAsync(clock.Today, cancellationToken));
+        }
+
+        return TryParseMonth(month, out var value)
+            ? Ok(await payroll.RulesAsync(value, cancellationToken))
+            : Invalid("month", ErrorCodes.OutOfRange);
+    }
 
     [HttpPut("rules/{groupId:int}")]
     public async Task<ActionResult<GroupPayRuleItem>> SetRule(int groupId, PayRuleInput request, CancellationToken cancellationToken) =>

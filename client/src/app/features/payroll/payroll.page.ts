@@ -221,7 +221,10 @@ export const payoutVoidReasonMaxLength = 200;
     </section>
 
     <section class="card" aria-labelledby="rules-title">
-      <h2 id="rules-title">طريقة حساب كل مجموعة</h2>
+      <h2 id="rules-title">طريقة حساب كل مجموعة في {{ monthLabel() }}</h2>
+      <p class="muted">
+        التعديل يسري من الشهر المختار وما بعده، والشهور السابقة تحتفظ بطريقة حسابها.
+      </p>
       <table class="data rules">
         <thead>
           <tr>
@@ -263,6 +266,7 @@ export const payoutVoidReasonMaxLength = 200;
                   <app-field-errors [errors]="ruleErrors()" field="kind" />
                   <app-field-errors [errors]="ruleErrors()" field="percentBasisPoints" />
                   <app-field-errors [errors]="ruleErrors()" field="amountPiasters" />
+                  <app-field-errors [errors]="ruleErrors()" field="from" />
                   @if (ruleError(); as message) {
                     <p class="field-error" role="alert">{{ message }}</p>
                   }
@@ -276,7 +280,15 @@ export const payoutVoidReasonMaxLength = 200;
               <tr [attr.data-group]="r.groupId" [class.archived]="!r.isActive">
                 <td>{{ r.groupName }}</td>
                 <td>{{ r.teacherName }}</td>
-                <td>{{ ruleText(r.rule) }}</td>
+                <td>
+                  {{ ruleText(r.rule) }}
+                  @if (r.from) {
+                    <span class="muted since">من {{ monthName(r.from) }}</span>
+                  }
+                  @if (r.nextChange) {
+                    <span class="muted next-change">تتغير من {{ monthName(r.nextChange) }}</span>
+                  }
+                </td>
                 <td class="row-actions">
                   <button type="button" class="secondary" (click)="edit(r)">تعديل</button>
                 </td>
@@ -337,7 +349,9 @@ export class PayrollPage implements OnInit {
       this.month.set(value);
       this.paying.set(null);
       this.voiding.set(null);
+      this.editing.set(null);
       this.loadMonth();
+      this.loadRules();
     }
   }
 
@@ -458,6 +472,7 @@ export class PayrollPage implements OnInit {
         kind,
         percentBasisPoints: kind === 1 ? value : null,
         amountPiasters: kind && kind !== 1 ? value : null,
+        from: `${this.month()}-01`,
       })
       .subscribe({
         next: (saved) => {
@@ -490,6 +505,10 @@ export class PayrollPage implements OnInit {
     }
   }
 
+  protected monthName(value: string): string {
+    return formatMonth(value);
+  }
+
   protected unruledNames(s: PayrollStatement): string {
     return s.groupsWithoutRule.map((g) => `${g.groupName} (${g.teacherName})`).join('، ');
   }
@@ -516,8 +535,14 @@ export class PayrollPage implements OnInit {
   }
 
   private loadRules(): void {
-    this.api.rules().subscribe({
-      next: (rules) => this.rules.set(rules),
+    const month = this.month();
+    this.api.rules(month).subscribe({
+      // A slower answer for a month no longer shown is dropped.
+      next: (rules) => {
+        if (month === this.month()) {
+          this.rules.set(rules);
+        }
+      },
       error: (error: unknown) => this.error.set(readApiFailure(error).general),
     });
   }

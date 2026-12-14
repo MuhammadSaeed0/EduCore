@@ -56,6 +56,12 @@ public sealed record PaymentQuery(
 /// <summary>A student's account.</summary>
 /// <param name="DuePiasters">Unpaid amount of charges up to the current month.</param>
 /// <param name="UpcomingPiasters">Unpaid amount of charges for later months (generated early).</param>
+/// <param name="Siblings">
+/// Other students with the same guardian phone (at most <see cref="PaymentService.MaxSiblings"/>,
+/// active first), each with what they owe up to the current month.
+/// </param>
+/// <param name="MoreSiblings">More students share the guardian phone than are listed.</param>
+/// <param name="FamilyDuePiasters">What the student and the listed siblings owe together.</param>
 public sealed record StudentBalance(
     int StudentId,
     string StudentName,
@@ -64,7 +70,13 @@ public sealed record StudentBalance(
     int DuePiasters,
     int UpcomingPiasters,
     IReadOnlyList<ChargeView> Charges,
-    IReadOnlyList<PaymentListItem> RecentPayments);
+    IReadOnlyList<PaymentListItem> RecentPayments,
+    IReadOnlyList<SiblingBalance> Siblings,
+    bool MoreSiblings,
+    int FamilyDuePiasters);
+
+/// <summary>A student sharing the guardian phone, and what they owe up to the current month.</summary>
+public sealed record SiblingBalance(int StudentId, string FullName, bool IsActive, int DuePiasters);
 
 /// <summary>
 /// Payments and their allocation to charges. Each operation is one SaveChanges (atomic). Two
@@ -75,6 +87,7 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
 {
     public const int MaxAllocations = 50;
     public const int RecentPayments = 20;
+    public const int MaxSiblings = 10;
     private const int Attempts = 3;
 
     public async Task<Result<PaymentView>> CreateAsync(PaymentInput input, Actor actor, CancellationToken cancellationToken = default)
@@ -326,7 +339,9 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
     /// <summary>All of a student's charges with what is left, and their latest payments.</summary>
     public async Task<Result<StudentBalance>> BalanceAsync(int studentId, CancellationToken cancellationToken = default)
     {
-        var student = await db.Students.AsNoTracking().Where(s => s.Id == studentId).Select(s => new { s.Id, s.FullName }).FirstOrDefaultAsync(cancellationToken);
+        var student = await db.Students.AsNoTracking().Where(s => s.Id == studentId)
+            .Select(s => new { s.Id, s.FullName, s.GuardianPhone })
+            .FirstOrDefaultAsync(cancellationToken);
         if (student is null)
         {
             return Result<StudentBalance>.NotFound();
@@ -342,15 +357,43 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
         var payments = (await ListAsync(new PaymentQuery(StudentId: studentId, PageSize: RecentPayments), cancellationToken)).Items;
 
         var currentMonth = Months.Start(clock.Today);
+        List<SiblingBalance> siblings = [];
+        if (student.GuardianPhone is { } guardianPhone)
+        {
+            // Phones are stored normalised, so the same number always compares equal.
+            siblings = await db.Students.AsNoTracking()
+                .Where(s => s.GuardianPhone == guardianPhone && s.Id != studentId)
+                .OrderByDescending(s => s.IsActive).ThenBy(s => s.FullName).ThenBy(s => s.Id)
+                .Take(MaxSiblings + 1)
+                .Select(s => new SiblingBalance(
+                    s.Id,
+                    s.FullName,
+                    s.IsActive,
+                    db.MonthlyCharges
+                        .Where(c => c.StudentId == s.Id && c.Month <= currentMonth)
+                        .Sum(c => (int?)(c.AmountPiasters - c.DiscountPiasters - c.PaidPiasters)) ?? 0))
+                .ToListAsync(cancellationToken);
+        }
+
+        var more = siblings.Count > MaxSiblings;
+        if (more)
+        {
+            siblings.RemoveAt(MaxSiblings);
+        }
+
+        var due = charges.Where(c => c.Month <= currentMonth).Sum(c => c.RemainingPiasters);
         return Result<StudentBalance>.Ok(new StudentBalance(
             student.Id,
             student.FullName,
             charges.Sum(c => c.NetPiasters),
             charges.Sum(c => c.PaidPiasters),
-            charges.Where(c => c.Month <= currentMonth).Sum(c => c.RemainingPiasters),
+            due,
             charges.Where(c => c.Month > currentMonth).Sum(c => c.RemainingPiasters),
             charges,
-            payments));
+            payments,
+            siblings,
+            more,
+            due + siblings.Sum(s => s.DuePiasters)));
     }
 
     private static string Truncate(string name) =>

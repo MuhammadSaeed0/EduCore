@@ -116,7 +116,10 @@ export function describeAudit(item: AuditItem): string {
     case 'expenses.voided':
       return withReason(`مصروف رقم ${ref} بمبلغ ${money(d['amountPiasters'])}`, d['reason']);
     case 'payroll.rule_set':
-      return `${text(d['group'])}: ${describeRule(ruleOf(d))}`;
+      return (
+        `${text(d['group'])}: ${describeRule(ruleOf(d))}` +
+        (d['from'] ? ` من ${formatMonth(text(d['from']))}` : '')
+      );
     case 'payroll.payout_created':
       return `صرف رقم ${ref} لـ${text(d['teacher'])} عن ${formatMonth(text(d['month']))} بمبلغ ${money(d['amountPiasters'])}`;
     case 'payroll.payout_voided':

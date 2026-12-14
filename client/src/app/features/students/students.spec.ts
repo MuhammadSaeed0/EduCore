@@ -104,6 +104,9 @@ const balance: StudentBalance = {
       isVoided: true,
     },
   ],
+  siblings: [],
+  moreSiblings: false,
+  familyDuePiasters: 20000,
 };
 
 describe('student pages', () => {
@@ -478,6 +481,105 @@ describe('student pages', () => {
       expect(section.querySelector('a.button')!.getAttribute('href')).toBe(
         '/payments/new?studentId=7',
       );
+    });
+
+    it('lists no siblings when none share the guardian phone', async () => {
+      const { el } = await openDetail('Employee');
+      expect(el.querySelector('table.siblings')).toBeNull();
+    });
+
+    it('lists siblings with what each owes and the family total, and opens one', async () => {
+      const family: StudentBalance = {
+        ...balance,
+        siblings: [
+          { studentId: 8, fullName: 'علي محمود', isActive: true, duePiasters: 15000 },
+          { studentId: 9, fullName: 'منى محمود', isActive: false, duePiasters: 0 },
+        ],
+        familyDuePiasters: 35000,
+      };
+      await signInAs('Employee');
+      const harness = await RouterTestingHarness.create('/students/7');
+      http.expectOne('/api/students/7').flush(student);
+      http.expectOne('/api/groups').flush(groups);
+      http.expectOne('/api/students/7/attendance').flush(attendance);
+      http.expectOne('/api/students/7/exams').flush(examResults);
+      http.expectOne('/api/students/7/balance').flush(family);
+      await harness.fixture.whenStable();
+      const el = harness.routeNativeElement!;
+      const text = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
+      const table = el.querySelector('table.siblings')!;
+      expect(
+        Array.from(table.querySelectorAll('tbody tr')).map((r) =>
+          Array.from(r.querySelectorAll('td')).map(text),
+        ),
+      ).toEqual([
+        ['علي محمود', '150 ج.م'],
+        ['منى محمودمؤرشف', '0 ج.م'],
+      ]);
+      expect(table.querySelector('tr[data-student="9"] .badge')!.textContent).toBe('مؤرشف');
+      expect(table.querySelector('tr[data-student="8"] .badge')).toBeNull();
+      expect(table.querySelector('tr[data-student="9"]')!.classList).toContain('archived');
+      expect(Array.from(table.querySelectorAll('tfoot th, tfoot td')).map(text)).toEqual([
+        'المستحق على الأسرة كلها',
+        '350 ج.م',
+      ]);
+      expect(el.querySelector('.more-siblings')).toBeNull();
+
+      // The same page shows the sibling: everything is asked for again and the old student is gone.
+      table.querySelector<HTMLAnchorElement>('tr[data-student="8"] a')!.click();
+      await harness.fixture.whenStable();
+      const sibling = http.expectOne('/api/students/8');
+      http.expectOne('/api/students/8/attendance').flush([]);
+      http.expectOne('/api/students/8/exams').flush([]);
+      const siblingBalance = http.expectOne('/api/students/8/balance');
+      http.expectNone('/api/groups');
+      await harness.fixture.whenStable();
+      expect(el.querySelector('table.siblings')).toBeNull();
+      expect(el.textContent).not.toContain('سارة محمود');
+      sibling.flush({ ...student, id: 8, fullName: 'علي محمود' });
+      await harness.fixture.whenStable();
+      // Student 7's account is not shown while student 8's is on its way.
+      expect(el.querySelector('table.siblings')).toBeNull();
+      expect(el.querySelector('section[aria-labelledby="account-title"] dl')).toBeNull();
+      siblingBalance.flush({
+        ...family,
+        studentId: 8,
+        siblings: [{ studentId: 7, fullName: 'سارة محمود', isActive: true, duePiasters: 20000 }],
+        moreSiblings: true,
+      });
+      await harness.fixture.whenStable();
+      expect(el.querySelector('h1')!.textContent).toContain('علي محمود');
+      expect(el.querySelector('table.siblings tr[data-student="7"]')).not.toBeNull();
+      expect(el.querySelector('.more-siblings')!.textContent).toContain('يظهر أول 1 فقط');
+    });
+
+    it('drops a late answer for the student shown before', async () => {
+      const { harness, el } = await openDetail('Employee');
+      await harness.navigateByUrl('/students/8');
+      const late = http.expectOne('/api/students/8');
+      const lateAttendance = http.expectOne('/api/students/8/attendance');
+      const lateExams = http.expectOne('/api/students/8/exams');
+      const lateBalance = http.expectOne('/api/students/8/balance');
+      await harness.navigateByUrl('/students/9');
+      http.expectOne('/api/students/9').flush({ ...student, id: 9, fullName: 'الحالي' });
+      http.expectOne('/api/students/9/attendance').flush([]);
+      http.expectOne('/api/students/9/exams').flush([]);
+      http.expectOne('/api/students/9/balance').flush(balance);
+      // Student 8's answers arrive after student 9's.
+      late.flush({ ...student, id: 8, fullName: 'متأخر' });
+      lateAttendance.flush(attendance);
+      lateExams.flush(examResults);
+      lateBalance.flush({
+        ...balance,
+        siblings: [{ studentId: 7, fullName: 'سارة محمود', isActive: true, duePiasters: 1 }],
+      });
+      await harness.fixture.whenStable();
+      expect(el.querySelector('h1')!.textContent).toContain('الحالي');
+      expect(el.querySelector('table.siblings')).toBeNull();
+      expect(el.textContent).not.toContain('الباب الثاني');
+      expect(
+        el.querySelectorAll('section[aria-labelledby="attendance-title"] tbody tr td a').length,
+      ).toBe(0);
     });
 
     it('hides the account, attendance and exams, and asks for none, when their features are off', async () => {

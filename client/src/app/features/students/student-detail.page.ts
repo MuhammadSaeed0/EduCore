@@ -1,4 +1,5 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { CentreService } from '../../core/centre.service';
@@ -165,6 +166,43 @@ import { attendanceNames, formatDate, formatMoney, formatMonth } from '../../sha
               <dd>{{ money(b.paidPiasters) }}</dd>
             </dl>
 
+            @if (b.siblings.length) {
+              <h3 id="siblings-title">إخوة على نفس رقم ولي الأمر</h3>
+              <table class="data siblings" aria-labelledby="siblings-title">
+                <thead>
+                  <tr>
+                    <th scope="col">الطالب</th>
+                    <th scope="col">المستحق حتى الآن</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (sib of b.siblings; track sib.studentId) {
+                    <tr [class.archived]="!sib.isActive" [attr.data-student]="sib.studentId">
+                      <td>
+                        <a [routerLink]="['/students', sib.studentId]">{{ sib.fullName }}</a>
+                        @if (!sib.isActive) {
+                          <span class="badge">مؤرشف</span>
+                        }
+                      </td>
+                      <td>{{ money(sib.duePiasters) }}</td>
+                    </tr>
+                  }
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row">المستحق على الأسرة كلها</th>
+                    <td>{{ money(b.familyDuePiasters) }}</td>
+                  </tr>
+                </tfoot>
+              </table>
+              @if (b.moreSiblings) {
+                <p class="muted more-siblings">
+                  يظهر أول {{ b.siblings.length }} فقط، والإجمالي لهم وحدهم. راجع رقم ولي الأمر إن
+                  كان مشتركًا بين أسر مختلفة.
+                </p>
+              }
+            }
+
             <h3>الاشتراكات غير المدفوعة</h3>
             <table class="data unpaid">
               <thead>
@@ -312,7 +350,10 @@ export class StudentDetailPage implements OnInit {
   private readonly billingApi = inject(BillingApi);
   private readonly confirm = inject(ConfirmService);
   private readonly centres = inject(CentreService);
-  private readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
+  /** The student shown; changes when a link leads to another student (the page is reused). */
+  private id = 0;
 
   protected readonly attendanceOn = computed(() => this.centres.hasFeature(Feature.attendance));
   protected readonly examsOn = computed(() => this.centres.hasFeature(Feature.exams));
@@ -351,31 +392,54 @@ export class StudentDetailPage implements OnInit {
   });
 
   ngOnInit(): void {
-    this.load();
     this.groupsApi
       .list()
       .subscribe({ next: (groups) => this.groups.set(groups), error: () => undefined });
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      this.id = Number(params.get('id'));
+      this.show();
+    });
+  }
+
+  /** Clears what belonged to the previous student and loads this one. */
+  private show(): void {
+    this.student.set(null);
+    this.attendance.set([]);
+    this.exams.set([]);
+    this.balance.set(null);
+    this.error.set(null);
+    this.actionError.set(null);
+    this.groupId.set(null);
+    this.enrollDate.set('');
+    const id = this.id;
+    // Answers for a student no longer shown are dropped.
+    const current = () => id === this.id;
+    this.load();
     if (this.attendanceOn()) {
-      this.attendanceApi
-        .forStudent(this.id)
-        .subscribe({ next: (items) => this.attendance.set(items), error: () => undefined });
+      this.attendanceApi.forStudent(id).subscribe({
+        next: (items) => current() && this.attendance.set(items),
+        error: () => undefined,
+      });
     }
     if (this.examsOn()) {
-      this.examsApi
-        .forStudent(this.id)
-        .subscribe({ next: (items) => this.exams.set(items), error: () => undefined });
+      this.examsApi.forStudent(id).subscribe({
+        next: (items) => current() && this.exams.set(items),
+        error: () => undefined,
+      });
     }
     if (this.billingOn()) {
-      this.billingApi
-        .balance(this.id)
-        .subscribe({ next: (balance) => this.balance.set(balance), error: () => undefined });
+      this.billingApi.balance(id).subscribe({
+        next: (balance) => current() && this.balance.set(balance),
+        error: () => undefined,
+      });
     }
   }
 
   load(): void {
-    this.api.get(this.id).subscribe({
-      next: (student) => this.student.set(student),
-      error: (error: unknown) => this.error.set(readApiFailure(error).general),
+    const id = this.id;
+    this.api.get(id).subscribe({
+      next: (student) => id === this.id && this.student.set(student),
+      error: (error: unknown) => id === this.id && this.error.set(readApiFailure(error).general),
     });
   }
 

@@ -147,8 +147,20 @@ public sealed class PayrollTests(ApiFixture fixture)
         }
     }
 
-    private static Task<HttpResponseMessage> SetRuleAsync(BrowserSession manager, int groupId, object rule) =>
-        manager.SendAsync(HttpMethod.Put, $"/api/payroll/rules/{groupId}", rule);
+    /// <summary>Sets a rule from a month on: by default from January, so it covers the seeded months.</summary>
+    private static Task<HttpResponseMessage> SetRuleAsync(BrowserSession manager, int groupId, object rule, string? from = "2026-01-01")
+    {
+        var body = JsonSerializer.SerializeToNode(rule)!.AsObject();
+        if (from is not null)
+        {
+            body["from"] = from;
+        }
+
+        return manager.SendAsync(HttpMethod.Put, $"/api/payroll/rules/{groupId}", body);
+    }
+
+    private static async Task<GroupPayRuleItem> RuleAtAsync(BrowserSession manager, int groupId, string month) =>
+        (await ReadAsync<List<GroupPayRuleItem>>(await manager.GetAsync($"/api/payroll/rules?month={month}"))).Single(r => r.GroupId == groupId);
 
     private static Task<HttpResponseMessage> PayAsync(BrowserSession manager, int teacherId, int amount, string month = "2026-09-01", string? paidOn = "2026-09-28", string? notes = null) =>
         manager.PostAsync("/api/payroll/payouts", new { teacherId, month, amountPiasters = amount, paidOn, notes });
@@ -193,6 +205,99 @@ public sealed class PayrollTests(ApiFixture fixture)
         Assert.Equal(4, trail.Items.Count);
         Assert.All(trail.Items, i => Assert.Equal(AuditActions.PayRuleSet, i.Action));
         Assert.Equal(data.GroupA.ToString(System.Globalization.CultureInfo.InvariantCulture), trail.Items[0].EntityRef);
+    }
+
+    [Fact]
+    public async Task A_rule_applies_from_its_month_and_earlier_months_keep_theirs()
+    {
+        var centre = await CentreAsync();
+        using var manager = centre.Manager;
+        var data = await SeedAsync(centre);
+
+        var share = await ReadAsync<GroupPayRuleItem>(await SetRuleAsync(manager, data.GroupA, new { kind = 1, percentBasisPoints = 7000 }, "2026-09-01"));
+        Assert.Equal((new DateOnly(2026, 9, 1), (DateOnly?)null), (share.From, share.NextChange));
+        var fixedPay = await ReadAsync<GroupPayRuleItem>(await SetRuleAsync(manager, data.GroupA, new { kind = 3, amountPiasters = 300000 }, "2026-11-01"));
+        Assert.Equal(new PayRuleView(PayKind.FixedMonthly, null, 300000), fixedPay.Rule);
+        Assert.Equal(new DateOnly(2026, 11, 1), fixedPay.From);
+
+        // Changing September's rule again answers as of September, with November's change ahead.
+        var again = await ReadAsync<GroupPayRuleItem>(await SetRuleAsync(manager, data.GroupA, new { kind = 1, percentBasisPoints = 7000 }, "2026-09-01"));
+        Assert.Equal((PayKind.Percentage, new DateOnly(2026, 9, 1), (DateOnly?)new DateOnly(2026, 11, 1)), (again.Rule!.Kind, again.From, again.NextChange));
+
+        var august = await RuleAtAsync(manager, data.GroupA, "2026-08");
+        Assert.Equal((null, null, new DateOnly(2026, 9, 1)), (august.Rule, august.From, august.NextChange));
+        var october = await RuleAtAsync(manager, data.GroupA, "2026-10");
+        Assert.Equal(new PayRuleView(PayKind.Percentage, 7000, null), october.Rule);
+        Assert.Equal((new DateOnly(2026, 9, 1), new DateOnly(2026, 11, 1)), (october.From, october.NextChange));
+        var december = await RuleAtAsync(manager, data.GroupA, "2026-12");
+        Assert.Equal((PayKind.FixedMonthly, new DateOnly(2026, 11, 1), (DateOnly?)null), (december.Rule!.Kind, december.From, december.NextChange));
+        // Without a month, the rules are as of this month.
+        Assert.Equal(december, (await ReadAsync<List<GroupPayRuleItem>>(await manager.GetAsync("/api/payroll/rules"))).Single(r => r.GroupId == data.GroupA));
+
+        // September's statement keeps the share. Group D (a session in August) gets a rule from
+        // September, so August's statement still lists it without one.
+        Assert.Equal(7000, (await StatementAsync(manager)).Teachers.Single(t => t.TeacherId == data.Teacher1).DuePiasters);
+        await ReadAsync<GroupPayRuleItem>(await SetRuleAsync(manager, data.GroupD, new { kind = 3, amountPiasters = 50000 }, "2026-09-01"));
+        var augustStatement = await StatementAsync(manager, "2026-08");
+        Assert.Equal([data.GroupD], augustStatement.GroupsWithoutRule.Select(g => g.GroupId));
+        Assert.Empty(augustStatement.Teachers);
+
+        // Removing the rule from December on leaves November's fixed amount in place.
+        var removed = await ReadAsync<GroupPayRuleItem>(await SetRuleAsync(manager, data.GroupA, new { kind = (int?)null }, "2026-12-01"));
+        Assert.Equal((null, null, null), (removed.Rule, removed.From, removed.NextChange));
+        Assert.Equal(PayKind.FixedMonthly, (await RuleAtAsync(manager, data.GroupA, "2026-11")).Rule!.Kind);
+        Assert.Null((await RuleAtAsync(manager, data.GroupA, "2026-12")).Rule);
+
+        // Removing from a month with no rule before it drops the change set for that month.
+        await ReadAsync<GroupPayRuleItem>(await SetRuleAsync(manager, data.GroupB, new { kind = 2, amountPiasters = 100 }, "2026-10-01"));
+        await ReadAsync<GroupPayRuleItem>(await SetRuleAsync(manager, data.GroupB, new { kind = (int?)null }, "2026-10-01"));
+        await using (var db = fixture.CreateDbContext())
+        {
+            Assert.False(await db.GroupPayRules.IgnoreQueryFilters().AnyAsync(r => r.GroupId == data.GroupB));
+            Assert.Equal(3, await db.GroupPayRules.IgnoreQueryFilters().CountAsync(r => r.GroupId == data.GroupA));
+        }
+
+        // Without a month the rule starts this month, and the trail says from when.
+        var now = await ReadAsync<GroupPayRuleItem>(await SetRuleAsync(manager, data.GroupC, new { kind = 2, amountPiasters = 100 }, from: null));
+        var thisMonth = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+        Assert.Equal(thisMonth, now.From);
+        var trail = await ReadAsync<PagedResult<AuditItem>>(await manager.GetAsync("/api/audit?area=payroll"));
+        Assert.Contains("\"from\":\"" + thisMonth.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture), trail.Items[0].Details, StringComparison.Ordinal);
+
+        Assert.Equal(["out_of_range"], await ErrorsAsync(await manager.GetAsync("/api/payroll/rules?month=2026-9"), "month"));
+    }
+
+    [Theory]
+    [InlineData("2026-09-15", "out_of_range")]
+    [InlineData("2019-12-01", "out_of_range")]
+    [InlineData("+2", "out_of_range")]
+    [InlineData("2026-09-01", "month_closed")]
+    [InlineData("2026-08-01", "month_closed")]
+    public async Task A_rule_cannot_start_in_a_closed_month_or_out_of_range(string from, string code)
+    {
+        var centre = await CentreAsync();
+        using var manager = centre.Manager;
+        var data = await SeedAsync(centre);
+        await ReadAsync<GroupPayRuleItem>(await SetRuleAsync(manager, data.GroupA, new { kind = 1, percentBasisPoints = 7000 }, "2026-01-01"));
+        using (var close = await manager.PostAsync("/api/books/2026-09/close", new { }))
+        {
+            Assert.Equal(HttpStatusCode.OK, close.StatusCode);
+        }
+
+        var thisMonth = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+        if (from == "+2")
+        {
+            from = thisMonth.AddMonths(2).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        Assert.Equal([code], await ErrorsAsync(await SetRuleAsync(manager, data.GroupA, new { kind = 1, percentBasisPoints = 1000 }, from), "from"));
+        Assert.Equal(7000, (await RuleAtAsync(manager, data.GroupA, "2026-09")).Rule!.PercentBasisPoints);
+
+        // The month after the closed one, and next month, are open.
+        await ReadAsync<GroupPayRuleItem>(await SetRuleAsync(manager, data.GroupA, new { kind = 1, percentBasisPoints = 1000 }, "2026-10-01"));
+        var next = thisMonth.AddMonths(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        await ReadAsync<GroupPayRuleItem>(await SetRuleAsync(manager, data.GroupA, new { kind = 1, percentBasisPoints = 2000 }, next));
+        Assert.Equal(7000, (await StatementAsync(manager)).Teachers.Single(t => t.TeacherId == data.Teacher1).DuePiasters);
     }
 
     [Theory]

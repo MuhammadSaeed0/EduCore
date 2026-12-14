@@ -336,6 +336,19 @@ export interface StudentBalance {
   upcomingPiasters: number;
   charges: Charge[];
   recentPayments: PaymentListItem[];
+  /** Other students with the same guardian phone (at most 10, active first). */
+  siblings: SiblingBalance[];
+  /** More students share the guardian phone than are listed. */
+  moreSiblings: boolean;
+  /** What the student and the listed siblings owe up to the current month. */
+  familyDuePiasters: number;
+}
+
+export interface SiblingBalance {
+  studentId: number;
+  fullName: string;
+  isActive: boolean;
+  duePiasters: number;
 }
 
 export interface OverdueItem {

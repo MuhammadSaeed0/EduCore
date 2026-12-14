@@ -6,6 +6,7 @@ using EduCore.Infrastructure.Billing;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Students;
 using EduCore.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 
 namespace EduCore.Tests.Billing;
 
@@ -432,6 +433,107 @@ public sealed class BillingApiTests(ApiFixture fixture)
 
         var balance = await ReadAsync<StudentBalance>(await employee.GetAsync($"/api/students/{early}/balance"), HttpStatusCode.OK);
         Assert.Equal((0, 30000), (balance.DuePiasters, balance.UpcomingPiasters));
+    }
+
+    [Fact]
+    public async Task A_balance_lists_the_siblings_sharing_the_guardian_phone_with_what_they_owe()
+    {
+        using var manager = await ManagerAsync();
+        var group = await GroupAsync(manager, 20000);
+        var digits = Random.Shared.Next(1_000_000, 9_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var phone = "0128" + digits;
+        var student = await StudentAsync(manager, phone);
+        var archived = await StudentAsync(manager, phone);
+        var paidUp = await StudentAsync(manager, "+20 128 " + digits); // the same number, written differently
+        var noPhone = await StudentAsync(manager);
+        var otherFamily = await StudentAsync(manager, "0127" + digits);
+        foreach (var id in new[] { student, paidUp, archived, noPhone, otherFamily })
+        {
+            await EnrollAsync(manager, group.Id, id, "2022-07-01", "2022-07-31");
+        }
+
+        await GenerateAsync(manager, "2022-07");
+        var paidCharge = (await ChargesAsync(manager, $"studentId={paidUp}")).Single();
+        await ReadAsync<PaymentView>(await PayAsync(manager, paidUp, (paidCharge.Id, 20000)), HttpStatusCode.Created);
+        var archivedCharge = (await ChargesAsync(manager, $"studentId={archived}")).Single();
+        await ReadAsync<ChargeView>(
+            await manager.SendAsync(HttpMethod.Put, $"/api/charges/{archivedCharge.Id}/discount", new { discountPiasters = 5000, reason = "Sibling" }),
+            HttpStatusCode.OK);
+
+        // Next month's charge (generated early) is not due yet, for a sibling as for the student.
+        var later = await GroupAsync(manager, 7000);
+        var nextMonth = CurrentMonth.AddMonths(1);
+        await EnrollAsync(manager, later.Id, paidUp, nextMonth.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        await GenerateAsync(manager, nextMonth.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture));
+        using (var archive = await manager.PostAsync($"/api/students/{archived}/archive"))
+        {
+            Assert.Equal(HttpStatusCode.OK, archive.StatusCode);
+        }
+
+        // A student of another centre with the same guardian phone is never listed.
+        using (var other = new BrowserSession(fixture.Factory, "mostakbal.test"))
+        {
+            using (var login = await other.LoginAsync("manager@mostakbal.test", TestUsers.Password))
+            {
+                Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+            }
+
+            await ReadAsync<StudentView>(
+                await other.PostAsync("/api/students", new { fullName = Unique("Other Centre"), gradeId = fixture.Mostakbal.GradeId, guardianPhone = phone }),
+                HttpStatusCode.Created);
+        }
+
+        using var employee = await EmployeeAsync();
+        var balance = await ReadAsync<StudentBalance>(await employee.GetAsync($"/api/students/{student}/balance"), HttpStatusCode.OK);
+        // Active first (the archived sibling was added earlier); the discount is taken off.
+        Assert.Equal(
+            [(paidUp, true, 0), (archived, false, 15000)],
+            balance.Siblings.Select(s => (s.StudentId, s.IsActive, s.DuePiasters)));
+        Assert.False(balance.MoreSiblings);
+        Assert.Equal((20000, 35000), (balance.DuePiasters, balance.FamilyDuePiasters));
+
+        // From the sibling's side the student appears too; a student without a guardian phone has none.
+        var fromSibling = await ReadAsync<StudentBalance>(await employee.GetAsync($"/api/students/{paidUp}/balance"), HttpStatusCode.OK);
+        Assert.Equal([student, archived], fromSibling.Siblings.Select(s => s.StudentId));
+        Assert.Equal((0, 7000, 35000), (fromSibling.DuePiasters, fromSibling.UpcomingPiasters, fromSibling.FamilyDuePiasters));
+        var alone = await ReadAsync<StudentBalance>(await employee.GetAsync($"/api/students/{noPhone}/balance"), HttpStatusCode.OK);
+        Assert.Empty(alone.Siblings);
+        Assert.Equal(alone.DuePiasters, alone.FamilyDuePiasters);
+    }
+
+    [Fact]
+    public async Task At_most_ten_siblings_are_listed()
+    {
+        using var manager = await ManagerAsync();
+        var phone = "0126" + Random.Shared.Next(1_000_000, 9_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var students = new List<int>();
+        for (var i = 0; i < PaymentService.MaxSiblings + 2; i++)
+        {
+            students.Add(await StudentAsync(manager, phone));
+        }
+
+        var balance = await ReadAsync<StudentBalance>(await manager.GetAsync($"/api/students/{students[0]}/balance"), HttpStatusCode.OK);
+        Assert.Equal(PaymentService.MaxSiblings, balance.Siblings.Count);
+        Assert.True(balance.MoreSiblings);
+        Assert.DoesNotContain(students[0], balance.Siblings.Select(s => s.StudentId));
+
+        // Exactly ten siblings: all listed, none left out.
+        var last = students[^1];
+        using (var archive = await manager.PostAsync($"/api/students/{last}/archive"))
+        {
+            Assert.Equal(HttpStatusCode.OK, archive.StatusCode);
+        }
+
+        await using (var db = fixture.CreateDbContext(fixture.Centres.Alnoor))
+        {
+            var row = await db.Students.SingleAsync(s => s.Id == last);
+            row.GuardianPhone = null;
+            await db.SaveChangesAsync();
+        }
+
+        balance = await ReadAsync<StudentBalance>(await manager.GetAsync($"/api/students/{students[0]}/balance"), HttpStatusCode.OK);
+        Assert.Equal(PaymentService.MaxSiblings, balance.Siblings.Count);
+        Assert.False(balance.MoreSiblings);
     }
 
     // ---- Permissions --------------------------------------------------------------------------------

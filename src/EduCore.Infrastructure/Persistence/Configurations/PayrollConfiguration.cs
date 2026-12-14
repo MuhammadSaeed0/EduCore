@@ -19,15 +19,17 @@ internal sealed class GroupPayRuleConfiguration : IEntityTypeConfiguration<Group
             .HasPrincipalKey(g => new { g.CentreId, g.Id })
             .OnDelete(DeleteBehavior.Restrict);
 
-        // One rule per group.
-        builder.HasIndex(r => new { r.CentreId, r.GroupId }).IsUnique();
+        // One row per group and starting month.
+        builder.HasIndex(r => new { r.CentreId, r.GroupId, r.EffectiveFrom }).IsUnique();
 
         builder.ToTable(t =>
         {
             t.HasCheckConstraint(
                 "CK_GroupPayRules_Value",
                 $"([Kind] = 1 AND [PercentBasisPoints] BETWEEN 0 AND {GroupPayRule.MaxPercentBasisPoints} AND [AmountPiasters] IS NULL) OR " +
-                $"([Kind] IN (2, 3) AND [AmountPiasters] BETWEEN 0 AND {GroupPayRule.MaxAmountPiasters} AND [PercentBasisPoints] IS NULL)");
+                $"([Kind] IN (2, 3) AND [AmountPiasters] BETWEEN 0 AND {GroupPayRule.MaxAmountPiasters} AND [PercentBasisPoints] IS NULL) OR " +
+                "([Kind] IS NULL AND [AmountPiasters] IS NULL AND [PercentBasisPoints] IS NULL)");
+            t.HasCheckConstraint("CK_GroupPayRules_From", "DATEPART(day, [EffectiveFrom]) = 1");
         });
     }
 }

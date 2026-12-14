@@ -81,6 +81,27 @@ public sealed class SimilarStudentsTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Tashkeel_tatweel_and_letter_case_do_not_hide_the_same_name()
+    {
+        using var employee = await SignInAsync("alnoor.test", "01000000002");
+        var tag = Tag();
+        var marked = await AddAsync(employee, $"مُحَمَّدٌ عـــلِيّ {tag}");
+        var plain = await AddAsync(employee, $"يوسف كريم {tag}");
+        var latin = await AddAsync(employee, $"Omar Hany {tag}");
+
+        var match = Assert.Single(await ReadAsync<SimilarStudent[]>(await SimilarAsync(employee, $"محمد علي {tag}", null)));
+        Assert.Equal((marked.Id, true), (match.Id, match.SameName));
+        match = Assert.Single(await ReadAsync<SimilarStudent[]>(await SimilarAsync(employee, $"يُوسُفْ كـريـم {tag}", null)));
+        Assert.Equal((plain.Id, true), (match.Id, match.SameName));
+        match = Assert.Single(await ReadAsync<SimilarStudent[]>(await SimilarAsync(employee, $"OMAR hany {tag}", null)));
+        Assert.Equal((latin.Id, true), (match.Id, match.SameName));
+
+        // Marks alone are not a name, and a name differing in more than marks is not a match.
+        Assert.Empty(await ReadAsync<SimilarStudent[]>(await SimilarAsync(employee, "ـــَُ", null)));
+        Assert.Empty(await ReadAsync<SimilarStudent[]>(await SimilarAsync(employee, $"محمود علي {tag}", null)));
+    }
+
+    [Fact]
     public async Task The_same_own_phone_is_found_but_not_a_shared_guardian_phone()
     {
         using var employee = await SignInAsync("alnoor.test", "01000000002");

@@ -215,8 +215,8 @@ public sealed class StudentService(EduCoreDbContext db, CentreClock clock, Audit
     public const int MaxSimilar = 5;
 
     /// <summary>
-    /// Students who may be the one being added: the same name (ignoring spaces and the usual
-    /// spellings of alef, taa marbuta and yaa) or the same own phone. Only a warning for the desk,
+    /// Students who may be the one being added: the same name (ignoring spaces, tashkeel, tatweel,
+    /// letter case and the usual spellings of alef, taa marbuta and yaa) or the same own phone. Only a warning for the desk,
     /// never a block. The guardian's phone is not compared: brothers and sisters share it.
     /// Active students first, at most <see cref="MaxSimilar"/>.
     /// </summary>
@@ -229,12 +229,19 @@ public sealed class StudentService(EduCoreDbContext db, CentreClock clock, Audit
             return [];
         }
 
-        // The same folding as NameKey, in SQL.
+        // The same folding as NameKey, in SQL. A binary collation makes REPLACE see the marks,
+        // which linguistic collations may ignore; letter case is then folded by LOWER (ToLower
+        // here is translated to SQL, so no .NET culture applies).
+#pragma warning disable CA1304, CA1311, CA1862
         var students = db.Students.AsNoTracking().Where(s =>
             (number != null && s.Phone == number)
-            || (name != "" && s.FullName
+            || (name != "" && EF.Functions.Collate(s.FullName, BinaryCollation)
+                .Replace("\u064B", "").Replace("\u064C", "").Replace("\u064D", "").Replace("\u064E", "")
+                .Replace("\u064F", "").Replace("\u0650", "").Replace("\u0651", "").Replace("\u0652", "")
+                .Replace("\u0670", "").Replace("\u0640", "")
                 .Replace("أ", "ا").Replace("إ", "ا").Replace("آ", "ا")
-                .Replace("ة", "ه").Replace("ى", "ي").Replace(" ", "") == name));
+                .Replace("ة", "ه").Replace("ى", "ي").Replace(" ", "").ToLower() == name));
+#pragma warning restore CA1304, CA1311, CA1862
         var found = await students
             .OrderByDescending(s => s.IsActive).ThenBy(s => s.FullName).ThenBy(s => s.Id)
             .Take(MaxSimilar)
@@ -243,18 +250,41 @@ public sealed class StudentService(EduCoreDbContext db, CentreClock clock, Audit
         return found
             .Select(s => new SimilarStudent(
                 s.Id, s.FullName, s.Phone, s.GradeName, s.IsActive,
-                name.Length > 0 && string.Equals(NameKey(s.FullName), name, StringComparison.OrdinalIgnoreCase),
+                name.Length > 0 && NameKey(s.FullName) == name,
                 number is not null && s.Phone == number))
             .ToList();
     }
 
-    /// <summary>A name folded for comparing: no spaces, one spelling of alef, taa marbuta and yaa.</summary>
-    private static string NameKey(string? name) =>
-        (name ?? "")
-            .Replace('أ', 'ا').Replace('إ', 'ا').Replace('آ', 'ا')
-            .Replace('ة', 'ه').Replace('ى', 'ي')
-            .Replace(" ", "", StringComparison.Ordinal)
-            .Trim();
+    private const string BinaryCollation = "Latin1_General_100_BIN2";
+
+    /// <summary>Tashkeel (fathatan to sukun, and the dagger alef) and tatweel.</summary>
+    private const string IgnoredMarks = "\u064B\u064C\u064D\u064E\u064F\u0650\u0651\u0652\u0670\u0640";
+
+    /// <summary>
+    /// A name folded for comparing: no spaces, tashkeel or tatweel, lower case, and one spelling of
+    /// alef, taa marbuta and yaa.
+    /// </summary>
+    private static string NameKey(string? name)
+    {
+        var folded = new System.Text.StringBuilder();
+        foreach (var c in name ?? "")
+        {
+            if (char.IsWhiteSpace(c) || IgnoredMarks.Contains(c, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            folded.Append(c switch
+            {
+                'أ' or 'إ' or 'آ' => 'ا',
+                'ة' => 'ه',
+                'ى' => 'ي',
+                _ => char.ToLowerInvariant(c),
+            });
+        }
+
+        return folded.ToString();
+    }
 
     public async Task<Result<StudentView>> SetActiveAsync(int id, bool active, CancellationToken cancellationToken = default)
     {

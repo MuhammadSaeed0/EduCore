@@ -953,10 +953,13 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2(0)");
 
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
                     b.Property<int>("GroupId")
                         .HasColumnType("int");
 
-                    b.Property<byte>("Kind")
+                    b.Property<byte?>("Kind")
                         .HasColumnType("tinyint");
 
                     b.Property<int?>("PercentBasisPoints")
@@ -970,12 +973,14 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.HasAlternateKey("CentreId", "Id")
                         .HasName("AK_GroupPayRules_CentreId_Id");
 
-                    b.HasIndex("CentreId", "GroupId")
+                    b.HasIndex("CentreId", "GroupId", "EffectiveFrom")
                         .IsUnique();
 
                     b.ToTable("GroupPayRules", null, t =>
                         {
-                            t.HasCheckConstraint("CK_GroupPayRules_Value", "([Kind] = 1 AND [PercentBasisPoints] BETWEEN 0 AND 10000 AND [AmountPiasters] IS NULL) OR ([Kind] IN (2, 3) AND [AmountPiasters] BETWEEN 0 AND 100000000 AND [PercentBasisPoints] IS NULL)");
+                            t.HasCheckConstraint("CK_GroupPayRules_From", "DATEPART(day, [EffectiveFrom]) = 1");
+
+                            t.HasCheckConstraint("CK_GroupPayRules_Value", "([Kind] = 1 AND [PercentBasisPoints] BETWEEN 0 AND 10000 AND [AmountPiasters] IS NULL) OR ([Kind] IN (2, 3) AND [AmountPiasters] BETWEEN 0 AND 100000000 AND [PercentBasisPoints] IS NULL) OR ([Kind] IS NULL AND [AmountPiasters] IS NULL AND [PercentBasisPoints] IS NULL)");
                         });
                 });
 

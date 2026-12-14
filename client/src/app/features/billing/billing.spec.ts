@@ -48,6 +48,9 @@ const balance: StudentBalance = {
     charge(2, '2026-12-01', 20000),
   ],
   recentPayments: [],
+  siblings: [],
+  moreSiblings: false,
+  familyDuePiasters: 20000,
 };
 
 const payment: Payment = {

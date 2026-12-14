@@ -272,11 +272,20 @@ In the client: the "خزنة اليوم" tab under reports, with a print button.
 
 Before a new student is saved, the client asks `GET /api/students/similar?fullName=&phone=`
 (staff) for up to five students of the centre who may be the same person: the same name, with
-spaces and the spellings of alef (أ إ آ ا), taa marbuta (ة ه) and yaa (ى ي) ignored, or the same
-own phone. The guardian's phone is not compared, since brothers and sisters share it. Active
+spaces, tashkeel (ً to ْ and the dagger alef), tatweel (ـ), letter case and the spellings of alef
+(أ إ آ ا), taa marbuta (ة ه) and yaa (ى ي) ignored, or the same own phone. The guardian's phone is not compared, since brothers and sisters share it. Active
 students come first. The form lists them with a link to each and saves only when the user
 presses save again with the same name and phone; it is a warning, never a block, and if the
 check fails the student is saved anyway. Editing a student is not checked.
+
+## Siblings
+
+A student's account (`GET /api/students/{id}/balance`, billing feature, staff) also lists the
+other students of the centre with the same guardian phone (`siblings`: up to 10, active ones
+first, each with what they owe up to this month), whether more share the phone
+(`moreSiblings`), and what the student and the listed siblings owe together
+(`familyDuePiasters`). Phones are stored normalised, so the same number matches however it was
+typed. In the client the student page shows them under the account, each linking to its own page.
 
 ## Closing months
 
@@ -298,9 +307,11 @@ Only the latest closed month can be reopened (`POST /api/books/{yyyy-MM}/reopen`
 closed and the closed months (latest 24). Both actions are in the audit trail (`books`). In the
 client: the "إقفال الشهور" tab under reports (managers).
 
+A group's pay rule cannot start in a closed month (below), so closed months keep their payroll
+statement's rules.
+
 Known limits: a payment saved at the very moment its month is being closed can still get in (the
-check and the save are not one transaction). Pay rules are not dated, so changing a group's rule
-also changes the payroll statement of closed months.
+check and the save are not one transaction).
 
 ## Expenses and profit
 
@@ -325,11 +336,17 @@ In the client: "المصروفات" (menu) and the "صافي الربح" tab und
 
 Full-plan feature `teacher_payroll`, off until the centre switches it on; managers only.
 
-- **Rules** (`GET /api/payroll/rules`, `PUT /api/payroll/rules/{groupId}`): one per group, of
+- **Rules** (`GET /api/payroll/rules?month=yyyy-MM`, `PUT /api/payroll/rules/{groupId}`): of
   kind percentage of collected `1` (`percentBasisPoints`, 7000 = 70%), amount per session `2` or
-  fixed monthly amount `3` (`amountPiasters`). `kind: null` removes the rule.
+  fixed monthly amount `3` (`amountPiasters`); `kind: null` means no rule. Rules are dated: a
+  rule applies from its month (`from`, the first day of a month; this month by default, at most
+  next month, never a closed month: `month_closed`) until the group's next change, so earlier
+  months keep the rule they had. Setting a rule for a month that already has one replaces it.
+  The list gives each group's rule as of the month (this month by default), the month it started
+  (`from`) and the next change set ahead, if any (`nextChange`). Rules set before rules were
+  dated start in January 2020.
 - **Statement** (`GET /api/payroll?month=yyyy-MM`): for each group active in the month (a
-  session or a charge), what its teacher is due under the rule. "Collected" means the same as in
+  session or a charge), what its teacher is due under the rule in effect that month. "Collected" means the same as in
   the monthly report: paid towards the month's charges, whenever paid. Pay goes to the group's
   current teacher. Active groups without a rule are listed separately and count nothing.
 - **Payouts** (`POST /api/payroll/payouts`, `GET /api/payroll/payouts?month&teacherId`): what was
@@ -337,7 +354,9 @@ Full-plan feature `teacher_payroll`, off until the centre switches it on; manage
   remainder). Sequentially numbered, never edited or deleted; `POST .../{id}/void` cancels one
   with a reason. The statement shows due, paid and remaining per teacher.
 
-Rules and payouts are in the audit trail (`payroll`). In the client: "مرتبات المدرسين" (menu).
+Rules and payouts are in the audit trail (`payroll`). In the client: "مرتبات المدرسين" (menu); the
+rules table follows the month chosen on the page, and a change saved there applies from that
+month.
 
 ## Exams
 

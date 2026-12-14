@@ -90,6 +90,8 @@ const rules: GroupPayRuleItem[] = [
     teacherName: 'أحمد علي',
     isActive: true,
     rule: { kind: 1, percentBasisPoints: 7000, amountPiasters: null },
+    from: '2026-09-01',
+    nextChange: null,
   },
   {
     groupId: 7,
@@ -98,6 +100,8 @@ const rules: GroupPayRuleItem[] = [
     teacherName: 'منى حسن',
     isActive: true,
     rule: null,
+    from: null,
+    nextChange: '2027-01-01',
   },
 ];
 
@@ -132,7 +136,7 @@ describe('PayrollPage', () => {
     await signInAs('Manager');
     const harness = await RouterTestingHarness.create('/payroll');
     flushMonth();
-    http.expectOne('/api/payroll/rules').flush(rules);
+    http.expectOne('/api/payroll/rules?month=2026-12').flush(rules);
     await harness.fixture.whenStable();
     return { harness, el: harness.routeNativeElement! };
   }
@@ -140,7 +144,9 @@ describe('PayrollPage', () => {
   const button = (el: Element, text: string) =>
     Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.trim() === text)!;
   const cells = (row: Element) =>
-    Array.from(row.querySelectorAll('td, th')).map((c) => c.textContent!.trim());
+    Array.from(row.querySelectorAll('td, th')).map((c) =>
+      c.textContent!.replace(/\s+/g, ' ').trim(),
+    );
 
   it('shows each teacher’s due, paid and remaining, with how each group was counted', async () => {
     const { el } = await open();
@@ -260,16 +266,45 @@ describe('PayrollPage', () => {
     http
       .expectOne('/api/payroll/payouts?month=2026-11&pageSize=200')
       .flush({ items: [], total: 0, page: 1, pageSize: 200 });
+    const november = http.expectOne('/api/payroll/rules?month=2026-11');
     await harness.fixture.whenStable();
     expect(el.querySelector('table.statement')!.textContent).toContain('لا يوجد مستحقات');
     expect(el.querySelector('.unruled')).toBeNull();
+    expect(el.querySelector('#rules-title')!.textContent).toContain('نوفمبر 2026');
+
+    // October is picked before November's rules arrive: the late November answer is dropped.
+    input.value = '2026-10';
+    input.dispatchEvent(new Event('change'));
+    http.expectOne('/api/payroll?month=2026-10').flush({ ...statement, month: '2026-10-01' });
+    http
+      .expectOne('/api/payroll/payouts?month=2026-10&pageSize=200')
+      .flush({ items: [], total: 0, page: 1, pageSize: 200 });
+    const october = http.expectOne('/api/payroll/rules?month=2026-10');
+    november.flush([{ ...rules[0], groupName: 'قديم' }]);
+    await harness.fixture.whenStable();
+    expect(el.querySelector('table.rules')!.textContent).not.toContain('قديم');
+    october.flush([{ ...rules[1], rule: null, nextChange: null }]);
+    await harness.fixture.whenStable();
+    const rows = el.querySelectorAll('table.rules tbody tr');
+    expect(rows.length).toBe(1);
+    expect(cells(rows[0])[2]).toBe('بدون قاعدة');
+  });
+
+  it('shows since when each rule applies and a change set ahead', async () => {
+    const { el } = await open();
+    const rulesTable = el.querySelector('table.rules')!;
+    expect(el.querySelector('#rules-title')!.textContent).toContain('ديسمبر 2026');
+    expect(cells(rulesTable.querySelector('tr[data-group="5"]')!)[2]).toBe(
+      '70% من المحصل من سبتمبر 2026',
+    );
+    expect(cells(rulesTable.querySelector('tr[data-group="7"]')!)[2]).toBe(
+      'بدون قاعدة تتغير من يناير 2027',
+    );
   });
 
   it('sets a group’s rule, typed in percent or pounds, and removes it', async () => {
     const { harness, el } = await open();
     const rulesTable = el.querySelector('table.rules')!;
-    expect(cells(rulesTable.querySelector('tr[data-group="5"]')!)[2]).toBe('70% من المحصل');
-    expect(cells(rulesTable.querySelector('tr[data-group="7"]')!)[2]).toBe('بدون قاعدة');
 
     button(rulesTable.querySelector('tr[data-group="7"]')!, 'تعديل').click();
     await harness.fixture.whenStable();
@@ -279,11 +314,23 @@ describe('PayrollPage', () => {
     await harness.fixture.whenStable();
     button(rulesTable, 'حفظ').click();
     const put = http.expectOne('/api/payroll/rules/7');
-    expect(put.request.body).toEqual({ kind: 1, percentBasisPoints: 3333, amountPiasters: null });
-    put.flush({ ...rules[1], rule: { kind: 1, percentBasisPoints: 3333, amountPiasters: null } });
+    expect(put.request.body).toEqual({
+      kind: 1,
+      percentBasisPoints: 3333,
+      amountPiasters: null,
+      from: '2026-12-01',
+    });
+    put.flush({
+      ...rules[1],
+      rule: { kind: 1, percentBasisPoints: 3333, amountPiasters: null },
+      from: '2026-12-01',
+      nextChange: null,
+    });
     flushMonth();
     await harness.fixture.whenStable();
-    expect(cells(rulesTable.querySelector('tr[data-group="7"]')!)[2]).toBe('33.33% من المحصل');
+    expect(cells(rulesTable.querySelector('tr[data-group="7"]')!)[2]).toBe(
+      '33.33% من المحصل من ديسمبر 2026',
+    );
 
     button(rulesTable.querySelector('tr[data-group="5"]')!, 'تعديل').click();
     await harness.fixture.whenStable();
@@ -297,6 +344,7 @@ describe('PayrollPage', () => {
       kind: 2,
       percentBasisPoints: null,
       amountPiasters: 15000,
+      from: '2026-12-01',
     });
   });
 
@@ -317,6 +365,13 @@ describe('PayrollPage', () => {
     await harness.fixture.whenStable();
     expect(rulesTable.textContent).toContain('القيمة خارج النطاق المسموح.');
 
+    button(rulesTable, 'حفظ').click();
+    http
+      .expectOne('/api/payroll/rules/5')
+      .flush({ errors: { from: ['month_closed'] } }, { status: 400, statusText: 'Bad Request' });
+    await harness.fixture.whenStable();
+    expect(rulesTable.textContent).toContain('هذا الشهر مقفول.');
+
     choose(el.querySelector<HTMLSelectElement>('#rule-kind')!, 'بدون قاعدة');
     await harness.fixture.whenStable();
     expect(el.querySelector('#rule-value')).toBeNull();
@@ -326,8 +381,9 @@ describe('PayrollPage', () => {
       kind: null,
       percentBasisPoints: null,
       amountPiasters: null,
+      from: '2026-12-01',
     });
-    put.flush({ ...rules[0], rule: null });
+    put.flush({ ...rules[0], rule: null, from: null });
     flushMonth();
     await harness.fixture.whenStable();
     expect(cells(rulesTable.querySelector('tr[data-group="5"]')!)[2]).toBe('بدون قاعدة');
@@ -414,6 +470,11 @@ describe('payroll audit descriptions', () => {
     expect(describeAudit(entry('payroll.rule_set', '5', { group: 'رياضيات', kind: null }))).toBe(
       'رياضيات: بدون قاعدة',
     );
+    expect(
+      describeAudit(
+        entry('payroll.rule_set', '5', { group: 'رياضيات', kind: null, from: '2027-01' }),
+      ),
+    ).toBe('رياضيات: بدون قاعدة من يناير 2027');
     expect(
       describeAudit(
         entry('payroll.payout_created', '4', {

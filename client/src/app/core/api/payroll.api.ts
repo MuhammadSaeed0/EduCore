@@ -25,13 +25,20 @@ export interface GroupPayRuleItem {
   teacherId: number;
   teacherName: string;
   isActive: boolean;
+  /** The rule as of the month asked for. */
   rule: PayRule | null;
+  /** First day of the month that rule started; null without a rule. */
+  from: string | null;
+  /** First day of the next month with a change set in advance, if any. */
+  nextChange: string | null;
 }
 
 export interface PayRuleInput {
   kind: PayKind | null;
   percentBasisPoints: number | null;
   amountPiasters: number | null;
+  /** First day of the month the rule starts; earlier months keep theirs. */
+  from: string;
 }
 
 export interface PayLine {
@@ -119,8 +126,11 @@ export function describeRule(rule: PayRule | null): string {
 export class PayrollApi {
   private readonly http = inject(HttpClient);
 
-  rules(): Observable<GroupPayRuleItem[]> {
-    return this.http.get<GroupPayRuleItem[]>('/api/payroll/rules');
+  /** Each group's rule as of the month (yyyy-MM). */
+  rules(month: string): Observable<GroupPayRuleItem[]> {
+    return this.http.get<GroupPayRuleItem[]>('/api/payroll/rules', {
+      params: new HttpParams().set('month', month),
+    });
   }
 
   setRule(groupId: number, input: PayRuleInput): Observable<GroupPayRuleItem> {
