@@ -903,3 +903,13 @@ tr.inline-edit td {
 .branding-editor input[type='file'] {
   width: auto;
 }
+
+/* Family statement: one section per child. */
+.statement .member + .member {
+  margin-top: 1rem;
+}
+
+.statement .member h2 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 1.05rem;
+}

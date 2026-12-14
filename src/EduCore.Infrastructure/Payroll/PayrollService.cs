@@ -224,6 +224,55 @@ public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, Audit
         return Result<GroupPayRuleItem>.Ok(Item(group.Id, group.Name, group.TeacherId, group.TeacherName, group.IsActive, saved[groupId], from));
     }
 
+    /// <summary>
+    /// Cancels a change set ahead: the group's row starting at <paramref name="from"/>, a month
+    /// after the current one, is removed, so the rule before it carries on. Rows of this month or
+    /// earlier are history and stay (set a new rule instead). Answers the group as of this month.
+    /// </summary>
+    public async Task<Result<GroupPayRuleItem>> CancelChangeAsync(int groupId, DateOnly from, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await books.WriteAsync("from", ct => CancelChangeLockedAsync(groupId, from, ct), cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another manager cancelled it at the same moment.
+            db.ChangeTracker.Clear();
+            return Result<GroupPayRuleItem>.NotFound();
+        }
+    }
+
+    private async Task<Result<GroupPayRuleItem>> CancelChangeLockedAsync(int groupId, DateOnly from, CancellationToken cancellationToken)
+    {
+        var group = await db.Groups.Where(g => g.Id == groupId)
+            .Select(g => new { g.Id, g.Name, g.TeacherId, TeacherName = g.Teacher!.FullName, g.IsActive })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (group is null)
+        {
+            return Result<GroupPayRuleItem>.NotFound();
+        }
+
+        var thisMonth = Months.Start(clock.Today);
+        if (!Months.IsMonthStart(from) || from <= thisMonth)
+        {
+            return Result<GroupPayRuleItem>.Invalid("from", ErrorCodes.OutOfRange);
+        }
+
+        var row = await db.GroupPayRules.FirstOrDefaultAsync(r => r.GroupId == groupId && r.EffectiveFrom == from, cancellationToken);
+        if (row is null)
+        {
+            return Result<GroupPayRuleItem>.NotFound();
+        }
+
+        db.GroupPayRules.Remove(row);
+        audit.Record(AuditActions.PayRuleChangeCancelled, "group", groupId, new { Group = group.Name, From = Months.Format(from) });
+        await db.SaveChangesAsync(cancellationToken);
+        db.ChangeTracker.Clear();
+        var saved = await RuleRowsAsync(groupId, cancellationToken);
+        return Result<GroupPayRuleItem>.Ok(Item(group.Id, group.Name, group.TeacherId, group.TeacherName, group.IsActive, saved[groupId], thisMonth));
+    }
+
     public async Task<Result<PayrollStatement>> StatementAsync(DateOnly month, CancellationToken cancellationToken = default)
     {
         if (!Months.IsMonthStart(month) || month < Months.Earliest)

@@ -114,6 +114,11 @@ public sealed class PaymentsController(PaymentService payments) : EduCoreControl
     [HttpGet("students/{id:int}/balance")]
     public async Task<ActionResult<StudentBalance>> Balance(int id, CancellationToken cancellationToken) =>
         FromResult(await payments.BalanceAsync(id, cancellationToken));
+
+    /// <summary>What the student's family owes up to this month, to print for the guardian.</summary>
+    [HttpGet("students/{id:int}/family-statement")]
+    public async Task<ActionResult<FamilyStatement>> FamilyStatement(int id, CancellationToken cancellationToken) =>
+        FromResult(await payments.FamilyStatementAsync(id, cancellationToken));
 }
 
 /// <summary>Billing reports. Staff see who owes money; only managers see the month's totals.</summary>
@@ -146,8 +151,14 @@ public sealed class ReportsController(BillingReportService reports, FeatureServi
 
     [HttpGet("overdue")]
     public Task<PagedResult<OverdueItem>> Overdue(
-        [FromQuery] int page = 1, [FromQuery] int pageSize = BillingReportService.DefaultPageSize, CancellationToken cancellationToken = default) =>
-        reports.OverdueAsync(page, pageSize, cancellationToken);
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = BillingReportService.DefaultPageSize,
+        [FromQuery] int minAge = 0,
+        CancellationToken cancellationToken = default) =>
+        reports.OverdueAsync(page, pageSize, minAge, cancellationToken);
+
+    [HttpGet("overdue/aging")]
+    public Task<AgingSummary> Aging(CancellationToken cancellationToken) => reports.AgingAsync(cancellationToken);
 
     [HttpGet("monthly")]
     [RequireFeature(FeatureKeys.MonthlyReport)]

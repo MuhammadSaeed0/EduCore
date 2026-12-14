@@ -315,6 +315,16 @@ export const payoutVoidReasonMaxLength = 200;
                 </td>
                 <td class="row-actions">
                   <button type="button" class="secondary" (click)="edit(r)">تعديل</button>
+                  @if (canCancel(r)) {
+                    <button
+                      type="button"
+                      class="secondary"
+                      [disabled]="busy()"
+                      (click)="cancelChange(r)"
+                    >
+                      إلغاء التغيير
+                    </button>
+                  }
                 </td>
               </tr>
             }
@@ -528,6 +538,33 @@ export class PayrollPage implements OnInit {
           this.ruleError.set(failure.general);
         },
       });
+  }
+
+  /** Only a change in a month still to come can be cancelled; earlier ones are history. */
+  protected canCancel(item: GroupPayRuleItem): boolean {
+    return !!item.nextChange && item.nextChange.slice(0, 7) > this.maxMonth;
+  }
+
+  protected cancelChange(item: GroupPayRuleItem): void {
+    if (this.busy() || !item.nextChange) {
+      return;
+    }
+    this.busy.set(true);
+    this.error.set(null);
+    this.api.cancelChange(item.groupId, item.nextChange.slice(0, 7)).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.loadRules();
+        this.loadMonth();
+      },
+      error: (error: unknown) => {
+        this.busy.set(false);
+        const failure = readApiFailure(error);
+        this.error.set(
+          failure.general ?? Object.values(failure.fields).flat().map(errorMessage).join(' '),
+        );
+      },
+    });
   }
 
   protected ruleText(rule: PayRule | null): string {

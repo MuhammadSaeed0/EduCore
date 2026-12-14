@@ -14,7 +14,17 @@ public sealed record OverdueItem(
     bool IsActive,
     int Months,
     DateOnly OldestMonth,
-    int RemainingPiasters);
+    int RemainingPiasters,
+    int ThisMonthPiasters,
+    int OneMonthLatePiasters,
+    int TwoMonthsLatePiasters,
+    int OlderPiasters);
+
+/// <summary>What is owed for charges of one age: 0 this month, 1 last month, 2 two months ago, 3 three months ago or older.</summary>
+public sealed record AgingBucket(int Age, int Students, int AmountPiasters);
+
+/// <summary>Everything owed up to this month, by how old the charges are.</summary>
+public sealed record AgingSummary(DateOnly Month, int Students, int RemainingPiasters, IReadOnlyList<AgingBucket> Buckets);
 
 public sealed record MonthlyGroupLine(
     int GroupId,
@@ -81,18 +91,25 @@ public sealed class BillingReportService(EduCoreDbContext db, CentreClock clock)
     public const int DefaultPageSize = 50;
     public const int MaxPageSize = 200;
 
+    /// <summary>Oldest age bucket: charges of three months ago or older.</summary>
+    public const int OldestAge = 3;
+
     /// <summary>
     /// Students who still owe money for the current month or earlier (charges generated early
-    /// for later months are not due yet). Largest amounts first.
+    /// for later months are not due yet), with what they owe by age. <paramref name="minAge"/>
+    /// keeps only students owing for a charge at least that many months old (0 to 3). Largest amounts first.
     /// </summary>
-    public async Task<PagedResult<OverdueItem>> OverdueAsync(int page, int pageSize, CancellationToken cancellationToken = default)
+    public async Task<PagedResult<OverdueItem>> OverdueAsync(int page, int pageSize, int minAge = 0, CancellationToken cancellationToken = default)
     {
         page = Math.Clamp(page, 1, StudentQuery.MaxPage);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+        minAge = Math.Clamp(minAge, 0, OldestAge);
         var currentMonth = Months.Start(clock.Today);
+        var lastMonth = currentMonth.AddMonths(-1);
+        var twoMonthsAgo = currentMonth.AddMonths(-2);
+        var oldestAllowed = currentMonth.AddMonths(-minAge);
 
-        var owing = db.MonthlyCharges.AsNoTracking()
-            .Where(c => c.Month <= currentMonth && c.AmountPiasters - c.DiscountPiasters - c.PaidPiasters > 0)
+        var owing = Owing(currentMonth)
             .GroupBy(c => c.StudentId)
             .Select(g => new
             {
@@ -100,7 +117,12 @@ public sealed class BillingReportService(EduCoreDbContext db, CentreClock clock)
                 Months = g.Select(c => c.Month).Distinct().Count(),
                 OldestMonth = g.Min(c => c.Month),
                 Remaining = g.Sum(c => c.AmountPiasters - c.DiscountPiasters - c.PaidPiasters),
-            });
+                ThisMonth = g.Sum(c => c.Month == currentMonth ? c.AmountPiasters - c.DiscountPiasters - c.PaidPiasters : 0),
+                OneMonth = g.Sum(c => c.Month == lastMonth ? c.AmountPiasters - c.DiscountPiasters - c.PaidPiasters : 0),
+                TwoMonths = g.Sum(c => c.Month == twoMonthsAgo ? c.AmountPiasters - c.DiscountPiasters - c.PaidPiasters : 0),
+                Older = g.Sum(c => c.Month < twoMonthsAgo ? c.AmountPiasters - c.DiscountPiasters - c.PaidPiasters : 0),
+            })
+            .Where(o => o.OldestMonth <= oldestAllowed);
 
         var total = await owing.CountAsync(cancellationToken);
         var items = await owing
@@ -109,10 +131,42 @@ public sealed class BillingReportService(EduCoreDbContext db, CentreClock clock)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(x => new OverdueItem(
-                x.s.Id, x.s.FullName, x.s.Phone, x.s.GuardianPhone, x.s.Grade!.Name, x.s.IsActive, x.o.Months, x.o.OldestMonth, x.o.Remaining))
+                x.s.Id, x.s.FullName, x.s.Phone, x.s.GuardianPhone, x.s.Grade!.Name, x.s.IsActive, x.o.Months, x.o.OldestMonth, x.o.Remaining,
+                x.o.ThisMonth, x.o.OneMonth, x.o.TwoMonths, x.o.Older))
             .ToListAsync(cancellationToken);
         return new PagedResult<OverdueItem>(items, total, page, pageSize);
     }
+
+    /// <summary>Totals of everything owed up to this month, by age (every age listed, empty ones as zero).</summary>
+    public async Task<AgingSummary> AgingAsync(CancellationToken cancellationToken = default)
+    {
+        var currentMonth = Months.Start(clock.Today);
+        var lastMonth = currentMonth.AddMonths(-1);
+        var twoMonthsAgo = currentMonth.AddMonths(-2);
+        var owing = Owing(currentMonth);
+
+        var rows = await owing
+            .GroupBy(c => c.Month == currentMonth ? 0 : c.Month == lastMonth ? 1 : c.Month == twoMonthsAgo ? 2 : OldestAge)
+            .Select(g => new
+            {
+                Age = g.Key,
+                Students = g.Select(c => c.StudentId).Distinct().Count(),
+                Amount = g.Sum(c => c.AmountPiasters - c.DiscountPiasters - c.PaidPiasters),
+            })
+            .ToListAsync(cancellationToken);
+        var students = await owing.Select(c => c.StudentId).Distinct().CountAsync(cancellationToken);
+        var buckets = Enumerable.Range(0, OldestAge + 1)
+            .Select(age => rows.FirstOrDefault(r => r.Age == age) is { } r
+                ? new AgingBucket(age, r.Students, r.Amount)
+                : new AgingBucket(age, 0, 0))
+            .ToList();
+        return new AgingSummary(currentMonth, students, buckets.Sum(b => b.AmountPiasters), buckets);
+    }
+
+    /// <summary>Charges of this month or earlier with something left to pay.</summary>
+    private IQueryable<Domain.Billing.MonthlyCharge> Owing(DateOnly currentMonth) =>
+        db.MonthlyCharges.AsNoTracking()
+            .Where(c => c.Month <= currentMonth && c.AmountPiasters - c.DiscountPiasters - c.PaidPiasters > 0);
 
     public async Task<Result<MonthlyReport>> MonthlyAsync(DateOnly month, CancellationToken cancellationToken = default)
     {

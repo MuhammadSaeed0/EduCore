@@ -152,9 +152,14 @@ import { attendanceNames, formatDate, formatMoney, formatMonth } from '../../sha
         <section class="card" aria-labelledby="account-title">
           <div class="page-header">
             <h2 id="account-title">الحساب</h2>
-            <a class="button" routerLink="/payments/new" [queryParams]="{ studentId: s.id }"
-              >تسجيل دفعة</a
-            >
+            <div class="actions">
+              <a class="button secondary" [routerLink]="['/students', s.id, 'statement']"
+                >كشف حساب للطباعة</a
+              >
+              <a class="button" routerLink="/payments/new" [queryParams]="{ studentId: s.id }"
+                >تسجيل دفعة</a
+              >
+            </div>
           </div>
           @if (balance(); as b) {
             <dl class="details">

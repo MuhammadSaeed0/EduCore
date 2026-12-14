@@ -15,7 +15,7 @@ public sealed class UsersController(StaffService staff) : EduCoreControllerBase
 
     [HttpPost]
     public async Task<ActionResult<StaffView>> Add(NewStaffInput request, CancellationToken cancellationToken) =>
-        FromResult(await staff.AddAsync(request, cancellationToken), created: true);
+        FromResult(await staff.AddAsync(request, CurrentActor().UserId, cancellationToken), created: true);
 
     [HttpPut("{id:int}/role")]
     public async Task<ActionResult<StaffView>> SetRole(int id, StaffRoleInput request, CancellationToken cancellationToken) =>

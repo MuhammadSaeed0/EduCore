@@ -162,8 +162,8 @@ stamp, so the person's open sessions end at the next stamp check (within 2 minut
 is in the audit trail (`settings.staff_*`; never the password). In the client: "الحسابات" (manager
 menu).
 
-Staff changes in a centre run one at a time (the centre's `staff` lock, below), and each first
-checks that the signed-in person is still an active manager (`409 not_manager` otherwise). So two
+Staff changes in a centre, adding an account included, run one at a time (the centre's `staff`
+lock, below), and each first checks that the signed-in person is still an active manager (`409 not_manager` otherwise). So two
 managers deactivating or demoting each other at the same moment cannot both succeed, even before
 the loser's session is checked again.
 
@@ -289,6 +289,21 @@ first, each with what they owe up to this month), whether more share the phone
 (`familyDuePiasters`). Phones are stored normalised, so the same number matches however it was
 typed. In the client the student page shows them under the account, each linking to its own page.
 
+`GET /api/students/{id}/family-statement` is the same family on paper: the student, then the
+listed siblings, each with their unpaid charges up to this month (oldest first, then by group),
+what each owes, and the family total. In the client, "كشف حساب للطباعة" on the student's account
+prints it on A4 with the centre's logo, contact details and receipt footer, and the total in
+Arabic words for EGP. When more siblings share the phone than are listed, the statement says so.
+
+## Overdue and debt aging
+
+`GET /api/reports/overdue?page&pageSize&minAge` lists students owing for this month or earlier,
+largest debt first, with what they owe by age: this month, one month late, two months late and
+older. `minAge` (0 to 3) keeps only students owing for a charge at least that many months old.
+`GET /api/reports/overdue/aging` sums the same debt by age for the whole centre: students and
+amount per age, and the totals. In the client: "المتأخرات" shows the summary above the list and a
+filter by age.
+
 ## Closing months
 
 A manager closes a month once it is over (`POST /api/books/{yyyy-MM}/close`, billing feature,
@@ -371,6 +386,11 @@ Rules and payouts are in the audit trail (`payroll`). In the client: "مرتبا
 rules table follows the month chosen on the page, and a change saved there applies from that
 month. When the current month is shown, a change can be set to start next month instead; the
 current month then keeps its rule and lists the coming change.
+
+A change set ahead can be cancelled before its month starts
+(`DELETE /api/payroll/rules/{groupId}/{yyyy-MM}`, the month of the change; `out_of_range` for this
+month or earlier, which are history). The rule before it then carries on, and the cancellation is
+in the audit trail. In the client: "إلغاء التغيير" next to the coming change.
 
 ## Exams
 

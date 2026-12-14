@@ -26,6 +26,7 @@ public static class AuditActions
     public const string ExpenseCreated = "expenses.created";
     public const string ExpenseVoided = "expenses.voided";
     public const string PayRuleSet = "payroll.rule_set";
+    public const string PayRuleChangeCancelled = "payroll.rule_change_cancelled";
     public const string PayoutCreated = "payroll.payout_created";
     public const string PayoutVoided = "payroll.payout_voided";
     public const string ExamCreated = "exams.created";

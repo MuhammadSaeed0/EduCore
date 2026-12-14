@@ -54,7 +54,7 @@ public sealed class StaffService(
         return [.. rows.Select(u => new StaffView(u.Id, u.FullName, u.Email, u.PhoneNumber, u.Role ?? "", u.IsActive))];
     }
 
-    public async Task<Result<StaffView>> AddAsync(NewStaffInput input, CancellationToken cancellationToken = default)
+    public async Task<Result<StaffView>> AddAsync(NewStaffInput input, int actorId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
         var errors = new ValidationErrors();
@@ -70,8 +70,22 @@ public sealed class StaffService(
             return Result<StaffView>.Invalid(errors);
         }
 
+        return await locks.RunAsync(CentreLocks.Staff, exclusive: true, "id", async ct =>
+        {
+            if (!await IsActiveManagerAsync(actorId, ct))
+            {
+                return Result<StaffView>.Conflict("id", ErrorCodes.NotManager);
+            }
+
+            return await CreateAsync(fullName, role!, input, errors, ct);
+        }, cancellationToken);
+    }
+
+    private async Task<Result<StaffView>> CreateAsync(
+        string fullName, string role, NewStaffInput input, ValidationErrors errors, CancellationToken cancellationToken)
+    {
         var result = await accounts.CreateCentreUserAsync(
-            tenant.CentreId, new NewUser(fullName, input.Email, input.Phone, input.Password!, role!), cancellationToken);
+            tenant.CentreId, new NewUser(fullName, input.Email, input.Phone, input.Password!, role), cancellationToken);
         if (!result.Succeeded)
         {
             foreach (var (field, code) in result.Errors.Select(AccountErrors.ToField).Distinct())
@@ -84,7 +98,7 @@ public sealed class StaffService(
 
         var user = result.User!;
         await audit.RecordNowAsync(AuditActions.StaffAdded, "user", user.Id, new { user.FullName, Role = role }, cancellationToken);
-        return Result<StaffView>.Ok(new StaffView(user.Id, user.FullName, user.Email, user.PhoneNumber, role!, user.IsActive));
+        return Result<StaffView>.Ok(new StaffView(user.Id, user.FullName, user.Email, user.PhoneNumber, role, user.IsActive));
     }
 
     public async Task<Result<StaffView>> SetRoleAsync(int id, StaffRoleInput input, int actorId, CancellationToken cancellationToken = default)
@@ -175,8 +189,7 @@ public sealed class StaffService(
         int id, int actorId, Func<ApplicationUser, string, Task<Result<StaffView>?>> change, CancellationToken cancellationToken)
     {
         var centreId = tenant.CentreId;
-        var actor = await users.Users.FirstOrDefaultAsync(u => u.Id == actorId && u.CentreId == centreId && u.IsActive, cancellationToken);
-        if (actor is null || !await users.IsInRoleAsync(actor, Roles.Manager))
+        if (!await IsActiveManagerAsync(actorId, cancellationToken))
         {
             return Result<StaffView>.Conflict("id", ErrorCodes.NotManager);
         }
@@ -201,6 +214,14 @@ public sealed class StaffService(
 
         var view = (await ListAsync(cancellationToken)).Single(s => s.Id == id);
         return Result<StaffView>.Ok(view);
+    }
+
+    /// <summary>Whether the signed-in person is still an active manager of this centre (checked under the staff lock).</summary>
+    private async Task<bool> IsActiveManagerAsync(int actorId, CancellationToken cancellationToken)
+    {
+        var centreId = tenant.CentreId;
+        var actor = await users.Users.FirstOrDefaultAsync(u => u.Id == actorId && u.CentreId == centreId && u.IsActive, cancellationToken);
+        return actor is not null && await users.IsInRoleAsync(actor, Roles.Manager);
     }
 
     private static string? CentreRole(string? value, ValidationErrors errors)

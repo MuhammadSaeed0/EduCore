@@ -35,6 +35,13 @@ public sealed class PayrollController(PayrollService payroll, CentreClock clock)
     public async Task<ActionResult<GroupPayRuleItem>> SetRule(int groupId, PayRuleInput request, CancellationToken cancellationToken) =>
         FromResult(await payroll.SetRuleAsync(groupId, request, cancellationToken));
 
+    /// <summary>Cancels the group's rule change set ahead for a later month (yyyy-MM).</summary>
+    [HttpDelete("rules/{groupId:int}/{month}")]
+    public async Task<ActionResult<GroupPayRuleItem>> CancelChange(int groupId, string month, CancellationToken cancellationToken) =>
+        TryParseMonth(month, out var value)
+            ? FromResult(await payroll.CancelChangeAsync(groupId, value, cancellationToken))
+            : Invalid("from", ErrorCodes.OutOfRange);
+
     [HttpGet]
     public async Task<ActionResult<PayrollStatement>> Statement([FromQuery] string? month, CancellationToken cancellationToken) =>
         TryParseMonth(month, out var value)

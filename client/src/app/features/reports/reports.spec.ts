@@ -13,14 +13,42 @@ import { Observable, firstValueFrom, isObservable } from 'rxjs';
 import { routes } from '../../app.routes';
 import { Feature } from '../../core/features';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { DailyCashReport, MonthlyReport } from '../../core/api/models';
+import { AgingSummary, DailyCashReport, MonthlyReport, OverdueItem } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
-import { signInAs } from '../../testing/test-helpers';
+import { choose, signInAs } from '../../testing/test-helpers';
 import { DailyCashPage } from './daily-cash.page';
 import { MonthlyReportPage } from './monthly-report.page';
 import { OverduePage } from './overdue.page';
 import { ProfitReportPage } from './profit-report.page';
 import { useCentre } from '../../testing/centre';
+
+const aging: AgingSummary = {
+  month: '2026-12-01',
+  students: 5,
+  remainingPiasters: 140000,
+  buckets: [
+    { age: 0, students: 4, amountPiasters: 80000 },
+    { age: 1, students: 2, amountPiasters: 45000 },
+    { age: 2, students: 0, amountPiasters: 0 },
+    { age: 3, students: 1, amountPiasters: 15000 },
+  ],
+};
+
+const overdueRow: OverdueItem = {
+  studentId: 7,
+  studentName: 'سارة محمود',
+  phone: null,
+  guardianPhone: null,
+  gradeName: 'الصف الأول الثانوي',
+  isActive: true,
+  months: 3,
+  oldestMonth: '2026-08-01',
+  remainingPiasters: 15000,
+  thisMonthPiasters: 0,
+  oneMonthLatePiasters: 0,
+  twoMonthsLatePiasters: 0,
+  olderPiasters: 15000,
+};
 
 const report: MonthlyReport = {
   month: '2026-12-01',
@@ -136,6 +164,7 @@ describe('report pages', () => {
   it('lists overdue students with how long and how much, and a link to collect', async () => {
     await signInAs('Employee');
     const harness = await RouterTestingHarness.create('/reports/overdue');
+    http.expectOne('/api/reports/overdue/aging').flush(aging);
     http.expectOne('/api/reports/overdue').flush({
       items: [
         {
@@ -148,6 +177,10 @@ describe('report pages', () => {
           months: 2,
           oldestMonth: '2026-11-01',
           remainingPiasters: 45000,
+          thisMonthPiasters: 20000,
+          oneMonthLatePiasters: 25000,
+          twoMonthsLatePiasters: 0,
+          olderPiasters: 0,
         },
       ],
       total: 51,
@@ -158,14 +191,32 @@ describe('report pages', () => {
     const el = harness.routeNativeElement!;
     expect(el.querySelector('tbody td a')!.textContent).toBe('سارة محمود');
     expect(el.querySelector('tbody td .badge')!.textContent).toBe('مؤرشف');
-    expect(rows(el)[0].slice(1, 7)).toEqual([
+    expect(rows(el.querySelector('table.overdue')!)[0].slice(1, 11)).toEqual([
       'الصف الأول الثانوي',
       '01011111111',
       '01022222222',
       '2',
       'نوفمبر 2026',
+      '200 ج.م',
+      '250 ج.م',
+      '0 ج.م',
+      '0 ج.م',
       '450 ج.م',
     ]);
+
+    // What everyone owes, by age.
+    const ages = Array.from(el.querySelectorAll('table.aging tr')).map((r) =>
+      Array.from(r.querySelectorAll('th, td')).map((c) => c.textContent!.trim()),
+    );
+    expect(ages).toEqual([
+      ['العمر', 'عدد الطلاب', 'المبلغ'],
+      ['هذا الشهر', '4', '800 ج.م'],
+      ['متأخر شهر', '2', '450 ج.م'],
+      ['متأخر شهرين', '0', '0 ج.م'],
+      ['متأخر 3 شهور فأكثر', '1', '150 ج.م'],
+      ['الإجمالي', '5', '1,400 ج.م'],
+    ]);
+    expect(el.querySelector('#aging-title')!.textContent).toContain('ديسمبر 2026');
     expect(el.querySelector('td.row-actions a')!.getAttribute('href')).toBe(
       '/payments/new?studentId=7',
     );
@@ -181,10 +232,47 @@ describe('report pages', () => {
       .flush({ items: [], total: 51, page: 2, pageSize: 50 });
   });
 
+  it('keeps only older debts when asked, and drops a late answer for another choice', async () => {
+    await signInAs('Employee');
+    const harness = await RouterTestingHarness.create('/reports/overdue');
+    http.expectOne('/api/reports/overdue/aging').flush(aging);
+    http.expectOne('/api/reports/overdue').flush({ items: [], total: 0, page: 1, pageSize: 50 });
+    await harness.fixture.whenStable();
+    const el = harness.routeNativeElement!;
+    const select = el.querySelector<HTMLSelectElement>('#min-age')!;
+    expect(Array.from(select.options).map((o) => o.textContent!.trim())).toEqual([
+      'كل المتأخرات',
+      'المتأخر شهرًا فأكثر',
+      'المتأخر شهرين فأكثر',
+      'المتأخر 3 شهور فأكثر',
+    ]);
+
+    choose(select, 'المتأخر شهرين فأكثر');
+    const two = http.expectOne('/api/reports/overdue?minAge=2');
+    choose(select, 'المتأخر 3 شهور فأكثر');
+    const three = http.expectOne('/api/reports/overdue?minAge=3');
+    two.flush({ items: [{ ...overdueRow, studentName: 'قديم' }], total: 1, page: 1, pageSize: 50 });
+    await harness.fixture.whenStable();
+    expect(el.querySelector('table.overdue tbody')!.textContent).not.toContain('قديم');
+    three.flush({ items: [overdueRow], total: 51, page: 1, pageSize: 50 });
+    await harness.fixture.whenStable();
+    expect(el.querySelector('table.overdue tbody a')!.textContent).toBe('سارة محمود');
+    expect(select.value).toBe('3');
+
+    // Paging keeps the choice.
+    Array.from(el.querySelectorAll('button'))
+      .find((b) => b.textContent!.trim() === 'التالي')!
+      .click();
+    http
+      .expectOne('/api/reports/overdue?page=2&minAge=3')
+      .flush({ items: [], total: 51, page: 2, pageSize: 50 });
+  });
+
   it('hides the monthly tab from managers when the monthly report is off', async () => {
     useCentre(['attendance', 'billing']);
     await signInAs('Manager');
     const harness = await RouterTestingHarness.create('/reports/overdue');
+    http.expectOne('/api/reports/overdue/aging').flush(aging);
     http.expectOne('/api/reports/overdue').flush({ items: [], total: 0, page: 1, pageSize: 50 });
     await harness.fixture.whenStable();
     const tabs = harness.routeNativeElement!.querySelector('.tabs')!;
@@ -273,6 +361,7 @@ describe('report pages', () => {
     useCentre(['attendance', 'billing', 'monthly_report']);
     await signInAs('Manager');
     const harness = await RouterTestingHarness.create('/reports/overdue');
+    http.expectOne('/api/reports/overdue/aging').flush(aging);
     http.expectOne('/api/reports/overdue').flush({ items: [], total: 0, page: 1, pageSize: 50 });
     await harness.fixture.whenStable();
     expect(harness.routeNativeElement!.querySelector('.tabs')!.textContent).not.toContain(

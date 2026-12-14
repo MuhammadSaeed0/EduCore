@@ -478,9 +478,15 @@ describe('student pages', () => {
         ['يناير 2027', 'رياضيات أولى', '300 ج.م', '300 ج.م'],
       ]);
       expect(section.querySelector('table.payments tbody td')!.textContent).toContain('ملغي');
-      expect(section.querySelector('a.button')!.getAttribute('href')).toBe(
-        '/payments/new?studentId=7',
-      );
+      expect(
+        Array.from(section.querySelectorAll('.page-header a')).map((a) => [
+          a.textContent!.trim(),
+          a.getAttribute('href'),
+        ]),
+      ).toEqual([
+        ['كشف حساب للطباعة', '/students/7/statement'],
+        ['تسجيل دفعة', '/payments/new?studentId=7'],
+      ]);
     });
 
     it('lists no siblings when none share the guardian phone', async () => {
@@ -601,9 +607,9 @@ describe('student pages', () => {
 
     it('lets employees edit but not archive', async () => {
       const { el } = await openDetail('Employee');
-      const actions = Array.from(el.querySelectorAll('.page-header .actions > *')).map((a) =>
-        a.textContent!.trim(),
-      );
+      const actions = Array.from(
+        el.querySelector('.page-header')!.querySelectorAll('.actions > *'),
+      ).map((a) => a.textContent!.trim());
       expect(actions).toEqual(['تعديل']);
     });
 

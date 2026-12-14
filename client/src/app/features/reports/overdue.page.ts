@@ -1,12 +1,12 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BillingApi } from '../../core/api/billing.api';
-import { OverdueItem, PagedResult } from '../../core/api/models';
+import { AgingSummary, OverdueItem, PagedResult } from '../../core/api/models';
 import { readApiFailure } from '../../shared/errors';
 import { formatMoney, formatMonth } from '../../shared/format';
 import { ReportTabsComponent } from './report-tabs';
 
-/** Students with unpaid charges up to this month, largest amount first. */
+/** Students with unpaid charges up to this month, largest amount first, with what is owed by age. */
 @Component({
   selector: 'app-overdue-page',
   imports: [RouterLink, ReportTabsComponent],
@@ -18,7 +18,47 @@ import { ReportTabsComponent } from './report-tabs';
       <p class="status error" role="alert">{{ message }}</p>
     }
 
-    <table class="data">
+    @if (aging(); as a) {
+      <section class="card" aria-labelledby="aging-title">
+        <h2 id="aging-title">أعمار الديون حتى {{ month(a.month) }}</h2>
+        <table class="data aging">
+          <thead>
+            <tr>
+              <th scope="col">العمر</th>
+              <th scope="col">عدد الطلاب</th>
+              <th scope="col">المبلغ</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (b of a.buckets; track b.age) {
+              <tr [attr.data-age]="b.age">
+                <th scope="row">{{ ageNames[b.age] }}</th>
+                <td>{{ b.students }}</td>
+                <td>{{ money(b.amountPiasters) }}</td>
+              </tr>
+            }
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">الإجمالي</th>
+              <td>{{ a.students }}</td>
+              <td>{{ money(a.remainingPiasters) }}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </section>
+    }
+
+    <div class="toolbar">
+      <label for="min-age">عرض</label>
+      <select id="min-age" (change)="setMinAge($any($event.target).value)">
+        @for (age of ages; track age) {
+          <option [value]="age" [selected]="age === minAge()">{{ filterNames[age] }}</option>
+        }
+      </select>
+    </div>
+
+    <table class="data overdue">
       <thead>
         <tr>
           <th scope="col">الطالب</th>
@@ -27,7 +67,11 @@ import { ReportTabsComponent } from './report-tabs';
           <th scope="col">موبايل ولي الأمر</th>
           <th scope="col">عدد الشهور</th>
           <th scope="col">منذ</th>
-          <th scope="col">المتأخر</th>
+          <th scope="col">هذا الشهر</th>
+          <th scope="col">متأخر شهر</th>
+          <th scope="col">متأخر شهرين</th>
+          <th scope="col">3 شهور فأكثر</th>
+          <th scope="col">الإجمالي</th>
           <th scope="col"><span class="visually-hidden">إجراءات</span></th>
         </tr>
       </thead>
@@ -45,6 +89,10 @@ import { ReportTabsComponent } from './report-tabs';
             <td dir="ltr">{{ o.guardianPhone }}</td>
             <td>{{ o.months }}</td>
             <td>{{ month(o.oldestMonth) }}</td>
+            <td>{{ money(o.thisMonthPiasters) }}</td>
+            <td>{{ money(o.oneMonthLatePiasters) }}</td>
+            <td>{{ money(o.twoMonthsLatePiasters) }}</td>
+            <td>{{ money(o.olderPiasters) }}</td>
             <td>{{ money(o.remainingPiasters) }}</td>
             <td class="row-actions">
               <a
@@ -57,7 +105,7 @@ import { ReportTabsComponent } from './report-tabs';
           </tr>
         } @empty {
           <tr>
-            <td colspan="8">{{ page() === null ? 'جاري التحميل…' : 'لا توجد متأخرات.' }}</td>
+            <td colspan="12">{{ page() === null ? 'جاري التحميل…' : 'لا توجد متأخرات.' }}</td>
           </tr>
         }
       </tbody>
@@ -84,6 +132,17 @@ import { ReportTabsComponent } from './report-tabs';
 export class OverduePage implements OnInit {
   private readonly api = inject(BillingApi);
 
+  protected readonly ages = [0, 1, 2, 3];
+  protected readonly ageNames = ['هذا الشهر', 'متأخر شهر', 'متأخر شهرين', 'متأخر 3 شهور فأكثر'];
+  protected readonly filterNames = [
+    'كل المتأخرات',
+    'المتأخر شهرًا فأكثر',
+    'المتأخر شهرين فأكثر',
+    'المتأخر 3 شهور فأكثر',
+  ];
+
+  protected readonly aging = signal<AgingSummary | null>(null);
+  protected readonly minAge = signal(0);
   protected readonly page = signal<PagedResult<OverdueItem> | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly pageCount = computed(() => {
@@ -92,13 +151,29 @@ export class OverduePage implements OnInit {
   });
 
   ngOnInit(): void {
+    this.api.aging().subscribe({
+      next: (aging) => this.aging.set(aging),
+      error: (error: unknown) => this.error.set(readApiFailure(error).general),
+    });
+    this.goTo(1);
+  }
+
+  protected setMinAge(value: string): void {
+    this.minAge.set(Number(value));
+    this.page.set(null);
     this.goTo(1);
   }
 
   protected goTo(page: number): void {
     this.error.set(null);
-    this.api.overdue(page).subscribe({
-      next: (result) => this.page.set(result),
+    const minAge = this.minAge();
+    this.api.overdue(page, undefined, minAge).subscribe({
+      // A slower answer for a filter no longer chosen is dropped.
+      next: (result) => {
+        if (minAge === this.minAge()) {
+          this.page.set(result);
+        }
+      },
       error: (error: unknown) => this.error.set(readApiFailure(error).general),
     });
   }

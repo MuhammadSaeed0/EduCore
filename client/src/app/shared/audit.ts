@@ -35,6 +35,7 @@ const actionNames: Record<string, string> = {
   'exams.deleted': 'حذف امتحان',
   'exams.results_saved': 'تسجيل درجات امتحان',
   'payroll.rule_set': 'تعديل طريقة حساب مدرس',
+  'payroll.rule_change_cancelled': 'إلغاء تغيير مقرر في طريقة حساب مدرس',
   'payroll.payout_created': 'صرف لمدرس',
   'payroll.payout_voided': 'إلغاء صرف لمدرس',
   'charges.discount_set': 'تعديل خصم',
@@ -120,6 +121,8 @@ export function describeAudit(item: AuditItem): string {
         `${text(d['group'])}: ${describeRule(ruleOf(d))}` +
         (d['from'] ? ` من ${formatMonth(text(d['from']))}` : '')
       );
+    case 'payroll.rule_change_cancelled':
+      return `${text(d['group'])}: إلغاء التغيير المقرر من ${formatMonth(text(d['from']))}`;
     case 'payroll.payout_created':
       return `صرف رقم ${ref} لـ${text(d['teacher'])} عن ${formatMonth(text(d['month']))} بمبلغ ${money(d['amountPiasters'])}`;
     case 'payroll.payout_voided':

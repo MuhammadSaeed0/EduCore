@@ -361,6 +361,24 @@ export interface OverdueItem {
   months: number;
   oldestMonth: string;
   remainingPiasters: number;
+  thisMonthPiasters: number;
+  oneMonthLatePiasters: number;
+  twoMonthsLatePiasters: number;
+  olderPiasters: number;
+}
+
+/** Owed for charges of one age: 0 this month, 1 last month, 2 two months ago, 3 older. */
+export interface AgingBucket {
+  age: number;
+  students: number;
+  amountPiasters: number;
+}
+
+export interface AgingSummary {
+  month: string;
+  students: number;
+  remainingPiasters: number;
+  buckets: AgingBucket[];
 }
 
 export interface MonthlyGroupLine {
@@ -555,4 +573,33 @@ export interface NewPlatformManager {
   email: string | null;
   phone: string | null;
   password: string;
+}
+
+/** A charge still owed (up to the current month) on a family statement. */
+export interface StatementLine {
+  chargeId: number;
+  groupName: string;
+  month: string;
+  netPiasters: number;
+  paidPiasters: number;
+  remainingPiasters: number;
+}
+
+export interface FamilyMember {
+  studentId: number;
+  fullName: string;
+  isActive: boolean;
+  lines: StatementLine[];
+  duePiasters: number;
+}
+
+/** What a family owes up to this month: the student first, then the siblings. */
+export interface FamilyStatement {
+  date: string;
+  month: string;
+  guardianName: string | null;
+  guardianPhone: string | null;
+  members: FamilyMember[];
+  moreSiblings: boolean;
+  duePiasters: number;
 }

@@ -72,6 +72,12 @@ export const routes: Routes = [
           import('./features/students/student-detail.page').then((m) => m.StudentDetailPage),
       },
       {
+        path: 'students/:id/statement',
+        canActivate: [featureGuard(Feature.billing)],
+        loadComponent: () =>
+          import('./features/billing/family-statement.page').then((m) => m.FamilyStatementPage),
+      },
+      {
         path: 'students/:id/edit',
         loadComponent: () =>
           import('./features/students/student-form.page').then((m) => m.StudentFormPage),

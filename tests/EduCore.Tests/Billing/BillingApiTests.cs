@@ -436,6 +436,70 @@ public sealed class BillingApiTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task A_family_statement_lists_what_each_child_owes_oldest_first()
+    {
+        using var manager = await ManagerAsync();
+        var group = await GroupAsync(manager, 20000);
+        var other = await GroupAsync(manager, 15000);
+        var digits = Random.Shared.Next(1_000_000, 9_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var phone = "0129" + digits;
+        var student = await StudentAsync(manager, phone);
+        var sibling = await StudentAsync(manager, "+20 129 " + digits);
+        var paidUp = await StudentAsync(manager, phone);
+        await EnrollAsync(manager, group.Id, student, "2022-05-01", "2022-06-30");
+        await EnrollAsync(manager, other.Id, student, "2022-06-01", "2022-06-30");
+        await EnrollAsync(manager, group.Id, sibling, "2022-05-01", "2022-05-31");
+        await EnrollAsync(manager, group.Id, paidUp, "2022-05-01", "2022-05-31");
+        await GenerateAsync(manager, "2022-05");
+        await GenerateAsync(manager, "2022-06");
+
+        var mayCharge = (await ChargesAsync(manager, $"studentId={student}&month=2022-05")).Single();
+        await ReadAsync<PaymentView>(await PayAsync(manager, student, (mayCharge.Id, 5000)), HttpStatusCode.Created);
+        var siblingCharge = (await ChargesAsync(manager, $"studentId={sibling}")).Single();
+        await ReadAsync<ChargeView>(
+            await manager.SendAsync(HttpMethod.Put, $"/api/charges/{siblingCharge.Id}/discount", new { discountPiasters = 4000, reason = "Sibling" }),
+            HttpStatusCode.OK);
+        var paidCharge = (await ChargesAsync(manager, $"studentId={paidUp}")).Single();
+        await ReadAsync<PaymentView>(await PayAsync(manager, paidUp, (paidCharge.Id, 20000)), HttpStatusCode.Created);
+
+        // A charge generated early for next month is not due yet.
+        var later = await GroupAsync(manager, 7000);
+        var nextMonth = CurrentMonth.AddMonths(1);
+        await EnrollAsync(manager, later.Id, sibling, nextMonth.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        await GenerateAsync(manager, nextMonth.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture));
+
+        using var employee = await EmployeeAsync();
+        var statement = await ReadAsync<FamilyStatement>(await employee.GetAsync($"/api/students/{student}/family-statement"), HttpStatusCode.OK);
+        Assert.Equal((Today, CurrentMonth, "01" + "29" + digits), (statement.Date, statement.Month, statement.GuardianPhone));
+        // The student first, then the siblings by name (paid up ones too, with nothing listed).
+        Assert.Equal(student, statement.Members[0].StudentId);
+        Assert.Equal(
+            statement.Members.Skip(1).OrderBy(m => m.FullName, StringComparer.Ordinal).Select(m => m.StudentId),
+            statement.Members.Skip(1).Select(m => m.StudentId));
+        Assert.Equal(
+            [
+                (new DateOnly(2022, 5, 1), group.Name, 20000, 5000, 15000),
+                // Same month: by group name.
+                .. new[] { (new DateOnly(2022, 6, 1), group.Name, 20000, 0, 20000), (new DateOnly(2022, 6, 1), other.Name, 15000, 0, 15000) }
+                    .OrderBy(l => l.Name, StringComparer.Ordinal),
+            ],
+            statement.Members[0].Lines.Select(l => (l.Month, l.GroupName, l.NetPiasters, l.PaidPiasters, l.RemainingPiasters)));
+        Assert.Equal(
+            [(student, 50000, 3), (sibling, 16000, 1), (paidUp, 0, 0)],
+            statement.Members.OrderBy(m => m.StudentId == student ? 0 : m.StudentId == sibling ? 1 : 2).Select(m => (m.StudentId, m.DuePiasters, m.Lines.Count)));
+        Assert.Equal((66000, false), (statement.DuePiasters, statement.MoreSiblings));
+
+        // Without a guardian phone, the statement is the student's own.
+        var alone = await StudentAsync(manager);
+        var own = await ReadAsync<FamilyStatement>(await employee.GetAsync($"/api/students/{alone}/family-statement"), HttpStatusCode.OK);
+        Assert.Equal([alone], own.Members.Select(m => m.StudentId));
+        using (var missing = await employee.GetAsync("/api/students/999999/family-statement"))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task A_balance_lists_the_siblings_sharing_the_guardian_phone_with_what_they_owe()
     {
         using var manager = await ManagerAsync();
@@ -516,6 +580,9 @@ public sealed class BillingApiTests(ApiFixture fixture)
         Assert.Equal(PaymentService.MaxSiblings, balance.Siblings.Count);
         Assert.True(balance.MoreSiblings);
         Assert.DoesNotContain(students[0], balance.Siblings.Select(s => s.StudentId));
+        var statement = await ReadAsync<FamilyStatement>(await manager.GetAsync($"/api/students/{students[0]}/family-statement"), HttpStatusCode.OK);
+        Assert.Equal([students[0], .. balance.Siblings.Select(s => s.StudentId)], statement.Members.Select(m => m.StudentId));
+        Assert.True(statement.MoreSiblings);
 
         // Exactly ten siblings: all listed, none left out.
         var last = students[^1];
@@ -534,6 +601,9 @@ public sealed class BillingApiTests(ApiFixture fixture)
         balance = await ReadAsync<StudentBalance>(await manager.GetAsync($"/api/students/{students[0]}/balance"), HttpStatusCode.OK);
         Assert.Equal(PaymentService.MaxSiblings, balance.Siblings.Count);
         Assert.False(balance.MoreSiblings);
+        statement = await ReadAsync<FamilyStatement>(await manager.GetAsync($"/api/students/{students[0]}/family-statement"), HttpStatusCode.OK);
+        Assert.Equal(PaymentService.MaxSiblings + 1, statement.Members.Count);
+        Assert.False(statement.MoreSiblings);
     }
 
     // ---- Permissions --------------------------------------------------------------------------------

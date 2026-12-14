@@ -78,6 +78,24 @@ public sealed record StudentBalance(
 /// <summary>A student sharing the guardian phone, and what they owe up to the current month.</summary>
 public sealed record SiblingBalance(int StudentId, string FullName, bool IsActive, int DuePiasters);
 
+/// <summary>A charge still owed (up to the current month) on a family statement.</summary>
+public sealed record StatementLine(int ChargeId, string GroupName, DateOnly Month, int NetPiasters, int PaidPiasters, int RemainingPiasters);
+
+public sealed record FamilyMember(int StudentId, string FullName, bool IsActive, IReadOnlyList<StatementLine> Lines, int DuePiasters);
+
+/// <summary>
+/// What a family owes up to the current month, to print for the guardian: the student first,
+/// then the siblings sharing the guardian phone (as on the balance), oldest charges first.
+/// </summary>
+public sealed record FamilyStatement(
+    DateOnly Date,
+    DateOnly Month,
+    string? GuardianName,
+    string? GuardianPhone,
+    IReadOnlyList<FamilyMember> Members,
+    bool MoreSiblings,
+    int DuePiasters);
+
 /// <summary>
 /// Payments and their allocation to charges. Each operation is one SaveChanges (atomic). Two
 /// payments racing for the same charge, or for the next receipt number, make the database refuse
@@ -369,11 +387,7 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
         List<SiblingBalance> siblings = [];
         if (student.GuardianPhone is { } guardianPhone)
         {
-            // Phones are stored normalised, so the same number always compares equal.
-            siblings = await db.Students.AsNoTracking()
-                .Where(s => s.GuardianPhone == guardianPhone && s.Id != studentId)
-                .OrderByDescending(s => s.IsActive).ThenBy(s => s.FullName).ThenBy(s => s.Id)
-                .Take(MaxSiblings + 1)
+            siblings = await Siblings(studentId, guardianPhone)
                 .Select(s => new SiblingBalance(
                     s.Id,
                     s.FullName,
@@ -404,6 +418,59 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
             more,
             due + siblings.Sum(s => s.DuePiasters)));
     }
+
+    public async Task<Result<FamilyStatement>> FamilyStatementAsync(int studentId, CancellationToken cancellationToken = default)
+    {
+        var student = await db.Students.AsNoTracking().Where(s => s.Id == studentId)
+            .Select(s => new { s.Id, s.FullName, s.IsActive, s.GuardianName, s.GuardianPhone })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (student is null)
+        {
+            return Result<FamilyStatement>.NotFound();
+        }
+
+        var members = new List<(int Id, string FullName, bool IsActive)> { (student.Id, student.FullName, student.IsActive) };
+        var more = false;
+        if (student.GuardianPhone is { } guardianPhone)
+        {
+            var siblings = await Siblings(studentId, guardianPhone)
+                .Select(s => new { s.Id, s.FullName, s.IsActive })
+                .ToListAsync(cancellationToken);
+            more = siblings.Count > MaxSiblings;
+            members.AddRange(siblings.Take(MaxSiblings).Select(s => (s.Id, s.FullName, s.IsActive)));
+        }
+
+        var currentMonth = Months.Start(clock.Today);
+        var ids = members.Select(m => m.Id).ToList();
+        var lines = (await db.MonthlyCharges.AsNoTracking()
+                .Where(c => ids.Contains(c.StudentId) && c.Month <= currentMonth && c.AmountPiasters - c.DiscountPiasters - c.PaidPiasters > 0)
+                .OrderBy(c => c.Month).ThenBy(c => c.Group!.Name).ThenBy(c => c.Id)
+                .Select(c => new
+                {
+                    c.StudentId,
+                    Line = new StatementLine(
+                        c.Id, c.Group!.Name, c.Month, c.AmountPiasters - c.DiscountPiasters, c.PaidPiasters, c.AmountPiasters - c.DiscountPiasters - c.PaidPiasters),
+                })
+                .ToListAsync(cancellationToken))
+            .ToLookup(x => x.StudentId, x => x.Line);
+
+        var family = members
+            .Select(m => new FamilyMember(m.Id, m.FullName, m.IsActive, [.. lines[m.Id]], lines[m.Id].Sum(l => l.RemainingPiasters)))
+            .ToList();
+        return Result<FamilyStatement>.Ok(new FamilyStatement(
+            clock.Today, currentMonth, student.GuardianName, student.GuardianPhone, family, more, family.Sum(m => m.DuePiasters)));
+    }
+
+    /// <summary>
+    /// The other students with the same guardian phone, active first then by name, one more than
+    /// <see cref="MaxSiblings"/> so callers can tell there are more. Phones are stored normalised,
+    /// so the same number always compares equal.
+    /// </summary>
+    private IQueryable<Domain.Students.Student> Siblings(int studentId, string guardianPhone) =>
+        db.Students.AsNoTracking()
+            .Where(s => s.GuardianPhone == guardianPhone && s.Id != studentId)
+            .OrderByDescending(s => s.IsActive).ThenBy(s => s.FullName).ThenBy(s => s.Id)
+            .Take(MaxSiblings + 1);
 
     private static string Truncate(string name) =>
         name.Length <= Payment.UserNameMaxLength ? name : name[..Payment.UserNameMaxLength];

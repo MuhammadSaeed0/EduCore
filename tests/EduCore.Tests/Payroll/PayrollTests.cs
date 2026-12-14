@@ -267,6 +267,56 @@ public sealed class PayrollTests(ApiFixture fixture)
         Assert.Equal(["out_of_range"], await ErrorsAsync(await manager.GetAsync("/api/payroll/rules?month=2026-9"), "month"));
     }
 
+    [Fact]
+    public async Task A_change_set_ahead_can_be_cancelled_and_the_rule_before_it_carries_on()
+    {
+        var centre = await CentreAsync();
+        using var manager = centre.Manager;
+        var data = await SeedAsync(centre);
+        var thisMonth = new DateOnly(DateTime.Today.Year, DateTime.Today.Month, 1);
+        var next = thisMonth.AddMonths(1);
+        string Month(DateOnly m) => m.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+        Task<HttpResponseMessage> CancelAsync(int groupId, string month) => manager.SendAsync(HttpMethod.Delete, $"/api/payroll/rules/{groupId}/{month}", null);
+
+        // Another group with a change the same month: cancelling group A's must leave it alone.
+        await ReadAsync<GroupPayRuleItem>(await SetRuleAsync(manager, data.GroupB, new { kind = 1, percentBasisPoints = 5000 }));
+        await ReadAsync<GroupPayRuleItem>(await SetRuleAsync(manager, data.GroupB, new { kind = 2, amountPiasters = 4000 }, Month(next) + "-01"));
+        await ReadAsync<GroupPayRuleItem>(await SetRuleAsync(manager, data.GroupA, new { kind = 1, percentBasisPoints = 7000 }));
+        await ReadAsync<GroupPayRuleItem>(await SetRuleAsync(manager, data.GroupA, new { kind = 3, amountPiasters = 300000 }, Month(thisMonth) + "-01"));
+        await ReadAsync<GroupPayRuleItem>(await SetRuleAsync(manager, data.GroupA, new { kind = 2, amountPiasters = 5000 }, Month(next) + "-01"));
+        Assert.Equal(next, (await RuleAtAsync(manager, data.GroupA, Month(thisMonth))).NextChange);
+
+        // This month and earlier are history: only a change ahead can be cancelled.
+        Assert.Equal(["out_of_range"], await ErrorsAsync(await CancelAsync(data.GroupA, Month(thisMonth)), "from"));
+        Assert.Equal(["out_of_range"], await ErrorsAsync(await CancelAsync(data.GroupA, "2026-01"), "from"));
+        Assert.Equal(["out_of_range"], await ErrorsAsync(await CancelAsync(data.GroupA, "2026-13"), "from"));
+
+        var item = await ReadAsync<GroupPayRuleItem>(await CancelAsync(data.GroupA, Month(next)));
+        Assert.Equal((new PayRuleView(PayKind.FixedMonthly, null, 300000), (DateOnly?)thisMonth, (DateOnly?)null), (item.Rule, item.From, item.NextChange));
+        Assert.Equal(PayKind.FixedMonthly, (await RuleAtAsync(manager, data.GroupA, Month(next))).Rule!.Kind);
+        Assert.Equal(next, (await RuleAtAsync(manager, data.GroupB, Month(thisMonth))).NextChange);
+        Assert.Equal(PayKind.PerSession, (await RuleAtAsync(manager, data.GroupB, Month(next))).Rule!.Kind);
+        await using (var db = fixture.CreateDbContext())
+        {
+            Assert.Equal(2, await db.GroupPayRules.IgnoreQueryFilters().CountAsync(r => r.GroupId == data.GroupA));
+        }
+
+        // Nothing left to cancel; unknown groups are not found.
+        using (var again = await CancelAsync(data.GroupA, Month(next)))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
+        }
+
+        using (var missing = await CancelAsync(999_999, Month(next)))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        }
+
+        var trail = await ReadAsync<PagedResult<AuditItem>>(await manager.GetAsync("/api/audit?area=payroll"));
+        Assert.Equal(AuditActions.PayRuleChangeCancelled, trail.Items[0].Action);
+        Assert.Contains("\"from\":\"" + Month(next), trail.Items[0].Details, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("2026-09-15", "out_of_range")]
     [InlineData("2019-12-01", "out_of_range")]

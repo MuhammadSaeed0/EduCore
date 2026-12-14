@@ -282,6 +282,10 @@ public sealed class StaffTests(ApiFixture fixture)
                 await other.SendAsync(HttpMethod.Put, $"/api/users/{centre.ManagerId}/active", new { active = false }), "id", HttpStatusCode.Conflict));
             Assert.Equal([ErrorCodes.NotManager], await ErrorsAsync(
                 await other.SendAsync(HttpMethod.Put, $"/api/users/{centre.ManagerId}/role", new { role = Roles.Employee }), "id", HttpStatusCode.Conflict));
+
+            // Nor can they add themselves a new manager account to keep access.
+            Assert.Equal([ErrorCodes.NotManager], await ErrorsAsync(
+                await AddAsync(other, fullName: "Back Door", phone: "01000000006", role: Roles.Manager), "id", HttpStatusCode.Conflict));
         }
 
         // Same when the second one is demoted instead.
@@ -295,8 +299,9 @@ public sealed class StaffTests(ApiFixture fixture)
                 await other.SendAsync(HttpMethod.Put, $"/api/users/{centre.ManagerId}/password", new { password = "Other-pass-456" }), "id", HttpStatusCode.Conflict));
         }
 
-        // The first manager is untouched.
+        // The first manager is untouched, and no account was added.
         var list = await ReadAsync<List<StaffView>>(await first.GetAsync("/api/users"));
+        Assert.Equal(2, list.Count);
         Assert.Contains(list, u => u.Id == centre.ManagerId && u.IsActive && u.Role == Roles.Manager);
         Assert.Equal(HttpStatusCode.OK, await SignInStatusAsync(centre.Host, $"manager@{centre.Host}", TestUsers.Password));
     }
@@ -321,10 +326,13 @@ public sealed class StaffTests(ApiFixture fixture)
             {
                 Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(
                     await manager.SendAsync(HttpMethod.Put, $"/api/users/{added.Id}/active", new { active = false }), "id", HttpStatusCode.Conflict));
+                Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(
+                    await AddAsync(manager, fullName: "Second Desk", phone: "01000000007"), "id", HttpStatusCode.Conflict));
             }
         }
 
         var list = await ReadAsync<List<StaffView>>(await manager.GetAsync("/api/users"));
+        Assert.Equal(2, list.Count);
         Assert.True(list.Single(u => u.Id == added.Id).IsActive);
         var off = await ReadAsync<StaffView>(await manager.SendAsync(HttpMethod.Put, $"/api/users/{added.Id}/active", new { active = false }));
         Assert.False(off.IsActive);

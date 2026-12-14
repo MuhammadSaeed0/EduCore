@@ -400,6 +400,51 @@ describe('PayrollPage', () => {
     );
   });
 
+  it('cancels a change set for a month still to come', async () => {
+    const { harness, el } = await open();
+    const rulesTable = el.querySelector('table.rules')!;
+    // Group 5 has no change ahead; group 7 changes in January.
+    expect(
+      button(rulesTable.querySelector('tr[data-group="5"]')!, 'إلغاء التغيير'),
+    ).toBeUndefined();
+    button(rulesTable.querySelector('tr[data-group="7"]')!, 'إلغاء التغيير').click();
+    http
+      .expectOne((r) => r.method === 'DELETE' && r.url === '/api/payroll/rules/7/2027-01')
+      .flush({ errors: { from: ['out_of_range'] } }, { status: 400, statusText: 'Bad Request' });
+    await harness.fixture.whenStable();
+    expect(el.textContent).toContain('القيمة خارج النطاق المسموح.');
+
+    button(rulesTable.querySelector('tr[data-group="7"]')!, 'إلغاء التغيير').click();
+    http.expectOne('/api/payroll/rules/7/2027-01').flush({ ...rules[1], nextChange: null });
+    http
+      .expectOne('/api/payroll/rules?month=2026-12')
+      .flush([rules[0], { ...rules[1], nextChange: null }]);
+    flushMonth();
+    await harness.fixture.whenStable();
+    expect(cells(rulesTable.querySelector('tr[data-group="7"]')!)[2]).toBe('بدون قاعدة');
+    expect(
+      button(rulesTable.querySelector('tr[data-group="7"]')!, 'إلغاء التغيير'),
+    ).toBeUndefined();
+  });
+
+  it('offers no cancel for a change that is already past', async () => {
+    const { harness, el } = await open();
+    const input = el.querySelector<HTMLInputElement>('input[type=month]')!;
+    input.value = '2026-10';
+    input.dispatchEvent(new Event('change'));
+    http.expectOne('/api/payroll?month=2026-10').flush({ ...statement, month: '2026-10-01' });
+    http
+      .expectOne('/api/payroll/payouts?month=2026-10&pageSize=200')
+      .flush({ items: [], total: 0, page: 1, pageSize: 200 });
+    http
+      .expectOne('/api/payroll/rules?month=2026-10')
+      .flush([{ ...rules[0], nextChange: '2026-12-01' }]);
+    await harness.fixture.whenStable();
+    const row = el.querySelector('table.rules tr[data-group="5"]')!;
+    expect(cells(row)[2]).toContain('تتغير من ديسمبر 2026');
+    expect(button(row, 'إلغاء التغيير')).toBeUndefined();
+  });
+
   it('starts a change in the month shown when an earlier month is shown', async () => {
     const { harness, el } = await open();
     const input = el.querySelector<HTMLInputElement>('input[type=month]')!;
@@ -546,6 +591,11 @@ describe('payroll audit descriptions', () => {
         entry('payroll.rule_set', '5', { group: 'رياضيات', kind: null, from: '2027-01' }),
       ),
     ).toBe('رياضيات: بدون قاعدة من يناير 2027');
+    expect(
+      describeAudit(
+        entry('payroll.rule_change_cancelled', '5', { group: 'رياضيات', from: '2027-01' }),
+      ),
+    ).toBe('رياضيات: إلغاء التغيير المقرر من يناير 2027');
     expect(
       describeAudit(
         entry('payroll.payout_created', '4', {

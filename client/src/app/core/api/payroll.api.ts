@@ -137,6 +137,11 @@ export class PayrollApi {
     return this.http.put<GroupPayRuleItem>(`/api/payroll/rules/${groupId}`, input);
   }
 
+  /** Cancels the group's rule change set ahead for a later month ('yyyy-MM'). */
+  cancelChange(groupId: number, month: string): Observable<GroupPayRuleItem> {
+    return this.http.delete<GroupPayRuleItem>(`/api/payroll/rules/${groupId}/${month}`);
+  }
+
   statement(month: string): Observable<PayrollStatement> {
     return this.http.get<PayrollStatement>('/api/payroll', { params: { month } });
   }

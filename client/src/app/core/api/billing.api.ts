@@ -8,6 +8,8 @@ import {
   DailyCashReport,
   GenerateResult,
   MonthlyReport,
+  AgingSummary,
+  FamilyStatement,
   OverdueItem,
   PagedResult,
   Payment,
@@ -75,10 +77,23 @@ export class BillingApi {
     return this.http.get<StudentBalance>(`/api/students/${studentId}/balance`);
   }
 
-  overdue(page = 1, pageSize?: number): Observable<PagedResult<OverdueItem>> {
+  familyStatement(studentId: number): Observable<FamilyStatement> {
+    return this.http.get<FamilyStatement>(`/api/students/${studentId}/family-statement`);
+  }
+
+  /** Students owing up to this month; `minAge` keeps those owing for a charge at least that many months old. */
+  overdue(page = 1, pageSize?: number, minAge = 0): Observable<PagedResult<OverdueItem>> {
     return this.http.get<PagedResult<OverdueItem>>('/api/reports/overdue', {
-      params: params({ page: page > 1 ? page : null, pageSize }),
+      params: params({
+        page: page > 1 ? page : null,
+        pageSize,
+        minAge: minAge > 0 ? minAge : null,
+      }),
     });
+  }
+
+  aging(): Observable<AgingSummary> {
+    return this.http.get<AgingSummary>('/api/reports/overdue/aging');
   }
 
   /** One day's cash; `date` is "yyyy-MM-dd" (default today). */
