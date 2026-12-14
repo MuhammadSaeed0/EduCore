@@ -65,6 +65,7 @@ export interface ProfitReport {
   month: string;
   cashReceivedPiasters: number;
   expensesPiasters: number;
+  teacherPayoutsPiasters: number;
   netPiasters: number;
   categories: { category: ExpenseCategory; count: number; amountPiasters: number }[];
 }

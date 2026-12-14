@@ -144,6 +144,11 @@ export const routes: Routes = [
           import('./features/reports/profit-report.page').then((m) => m.ProfitReportPage),
       },
       {
+        path: 'payroll',
+        canActivate: [managerGuard, featureGuard(Feature.teacherPayroll)],
+        loadComponent: () => import('./features/payroll/payroll.page').then((m) => m.PayrollPage),
+      },
+      {
         path: 'expenses',
         canActivate: [managerGuard, featureGuard(Feature.expenses)],
         loadComponent: () =>

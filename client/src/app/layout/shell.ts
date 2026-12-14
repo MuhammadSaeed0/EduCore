@@ -47,6 +47,13 @@ const navItems: NavItem[] = [
     feature: Feature.billing,
   },
   {
+    path: '/payroll',
+    label: 'مرتبات المدرسين',
+    managerOnly: true,
+    exact: false,
+    feature: Feature.teacherPayroll,
+  },
+  {
     path: '/expenses',
     label: 'المصروفات',
     managerOnly: true,

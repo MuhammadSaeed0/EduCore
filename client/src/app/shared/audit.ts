@@ -1,12 +1,14 @@
 import { AuditArea, AuditItem } from '../core/api/models';
 import { featureNames } from '../core/features';
 import { expenseCategoryName } from '../core/api/expenses.api';
+import { PayKind, PayRule, describeRule } from '../core/api/payroll.api';
 import { centreStatusNames, formatDate, formatMoney, formatMonth, planName } from './format';
 
 export const auditAreaNames: Record<AuditArea, string> = {
   payments: 'المدفوعات',
   charges: 'الاشتراكات',
   expenses: 'المصروفات',
+  payroll: 'مرتبات المدرسين',
   students: 'الطلاب والمجموعات',
   settings: 'الإعدادات',
   platform: 'إدارة المنصة',
@@ -18,6 +20,9 @@ const actionNames: Record<string, string> = {
   'charges.generated': 'إنشاء اشتراكات الشهر',
   'expenses.created': 'تسجيل مصروف',
   'expenses.voided': 'إلغاء مصروف',
+  'payroll.rule_set': 'تعديل طريقة حساب مدرس',
+  'payroll.payout_created': 'صرف لمدرس',
+  'payroll.payout_voided': 'إلغاء صرف لمدرس',
   'charges.discount_set': 'تعديل خصم',
   'students.student_archived': 'أرشفة طالب',
   'students.student_restored': 'استعادة طالب',
@@ -65,6 +70,16 @@ const money = (value: unknown): string => (typeof value === 'number' ? formatMon
 const withReason = (line: string, reason: unknown): string =>
   text(reason) ? `${line}، السبب: ${text(reason)}` : line;
 
+const ruleOf = (d: Details): PayRule | null =>
+  typeof d['kind'] === 'number'
+    ? {
+        kind: d['kind'] as PayKind,
+        percentBasisPoints:
+          typeof d['percentBasisPoints'] === 'number' ? d['percentBasisPoints'] : null,
+        amountPiasters: typeof d['amountPiasters'] === 'number' ? d['amountPiasters'] : null,
+      }
+    : null;
+
 /** One line in Arabic describing what the entry changed. */
 export function describeAudit(item: AuditItem): string {
   const d = parse(item.details);
@@ -78,6 +93,15 @@ export function describeAudit(item: AuditItem): string {
       return `مصروف رقم ${ref}، ${expenseCategoryName(d['category'])}، بمبلغ ${money(d['amountPiasters'])}: ${text(d['description'])}`;
     case 'expenses.voided':
       return withReason(`مصروف رقم ${ref} بمبلغ ${money(d['amountPiasters'])}`, d['reason']);
+    case 'payroll.rule_set':
+      return `${text(d['group'])}: ${describeRule(ruleOf(d))}`;
+    case 'payroll.payout_created':
+      return `صرف رقم ${ref} لـ${text(d['teacher'])} عن ${formatMonth(text(d['month']))} بمبلغ ${money(d['amountPiasters'])}`;
+    case 'payroll.payout_voided':
+      return withReason(
+        `صرف رقم ${ref} لـ${text(d['teacher'])} بمبلغ ${money(d['amountPiasters'])}`,
+        d['reason'],
+      );
     case 'charges.generated':
       return `شهر ${formatMonth(ref)}: ${text(d['created'])} اشتراك جديد`;
     case 'charges.discount_set':

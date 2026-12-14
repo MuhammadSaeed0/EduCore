@@ -1,0 +1,436 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import {
+  ActivatedRouteSnapshot,
+  CanActivateFn,
+  Route,
+  RouterStateSnapshot,
+  UrlTree,
+  provideRouter,
+} from '@angular/router';
+import { Observable, firstValueFrom, isObservable } from 'rxjs';
+import { routes } from '../../app.routes';
+import { Feature } from '../../core/features';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { GroupPayRuleItem, PayrollStatement, Payout } from '../../core/api/payroll.api';
+import { describeAudit } from '../../shared/audit';
+import { Clock } from '../../shared/clock';
+import { useCentre } from '../../testing/centre';
+import { choose, signInAs, type } from '../../testing/test-helpers';
+import { PayrollPage } from './payroll.page';
+
+const statement: PayrollStatement = {
+  month: '2026-12-01',
+  teachers: [
+    {
+      teacherId: 20,
+      teacherName: 'أحمد علي',
+      lines: [
+        {
+          groupId: 5,
+          groupName: 'رياضيات أولى',
+          rule: { kind: 1, percentBasisPoints: 7000, amountPiasters: null },
+          charges: 10,
+          collectedPiasters: 200000,
+          sessions: 8,
+          duePiasters: 140000,
+        },
+        {
+          groupId: 6,
+          groupName: 'رياضيات ثانية',
+          rule: { kind: 2, percentBasisPoints: null, amountPiasters: 15000 },
+          charges: 0,
+          collectedPiasters: 0,
+          sessions: 4,
+          duePiasters: 60000,
+        },
+      ],
+      duePiasters: 200000,
+      paidPiasters: 50000,
+      remainingPiasters: 150050,
+    },
+    {
+      teacherId: 21,
+      teacherName: 'منى حسن',
+      lines: [],
+      duePiasters: 0,
+      paidPiasters: 1000,
+      remainingPiasters: -1000,
+    },
+  ],
+  groupsWithoutRule: [{ groupId: 7, groupName: 'فيزياء', teacherId: 21, teacherName: 'منى حسن' }],
+  duePiasters: 200000,
+  paidPiasters: 51000,
+  remainingPiasters: 149000,
+};
+
+const payout: Payout = {
+  id: 30,
+  number: 4,
+  teacherId: 20,
+  teacherName: 'أحمد علي',
+  month: '2026-12-01',
+  amountPiasters: 50000,
+  paidOn: '2026-12-10',
+  notes: 'سلفة',
+  recordedByName: 'المدير',
+  createdAtUtc: '2026-12-10T08:00:00Z',
+  isVoided: false,
+  voidedAtUtc: null,
+  voidedByName: null,
+  voidReason: null,
+};
+
+const rules: GroupPayRuleItem[] = [
+  {
+    groupId: 5,
+    groupName: 'رياضيات أولى',
+    teacherId: 20,
+    teacherName: 'أحمد علي',
+    isActive: true,
+    rule: { kind: 1, percentBasisPoints: 7000, amountPiasters: null },
+  },
+  {
+    groupId: 7,
+    groupName: 'فيزياء',
+    teacherId: 21,
+    teacherName: 'منى حسن',
+    isActive: true,
+    rule: null,
+  },
+];
+
+const payoutsUrl = '/api/payroll/payouts?month=2026-12&pageSize=200';
+
+describe('PayrollPage', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'payroll', component: PayrollPage }]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: Clock, useValue: { today: () => '2026-12-13' } },
+      ],
+    });
+    useCentre();
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  function flushMonth(value: PayrollStatement = statement, payouts: Payout[] = [payout]): void {
+    http.expectOne('/api/payroll?month=2026-12').flush(value);
+    http
+      .expectOne(payoutsUrl)
+      .flush({ items: payouts, total: payouts.length, page: 1, pageSize: 200 });
+  }
+
+  async function open() {
+    await signInAs('Manager');
+    const harness = await RouterTestingHarness.create('/payroll');
+    flushMonth();
+    http.expectOne('/api/payroll/rules').flush(rules);
+    await harness.fixture.whenStable();
+    return { harness, el: harness.routeNativeElement! };
+  }
+
+  const button = (el: Element, text: string) =>
+    Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.trim() === text)!;
+  const cells = (row: Element) =>
+    Array.from(row.querySelectorAll('td, th')).map((c) => c.textContent!.trim());
+
+  it('shows each teacher’s due, paid and remaining, with how each group was counted', async () => {
+    const { el } = await open();
+    const table = el.querySelector('table.statement')!;
+    expect(cells(table.querySelector('tr[data-teacher="20"]')!).slice(0, 5)).toEqual([
+      'أحمد علي',
+      '',
+      '2,000 ج.م',
+      '500 ج.م',
+      '1,500.5 ج.م',
+    ]);
+    expect(cells(table.querySelector('tr.line[data-group="5"]')!).slice(0, 3)).toEqual([
+      'رياضيات أولى',
+      '70% من 2,000 ج.م',
+      '1,400 ج.م',
+    ]);
+    expect(cells(table.querySelector('tr.line[data-group="6"]')!)[1]).toBe('4 حصة × 150 ج.م');
+    const overpaid = table.querySelector('tr[data-teacher="21"]')!.querySelectorAll('td')[3];
+    expect(overpaid.classList).toContain('loss');
+    expect(cells(table.querySelector('tfoot tr')!).slice(2, 5)).toEqual([
+      '2,000 ج.م',
+      '510 ج.م',
+      '1,490 ج.م',
+    ]);
+    expect(el.querySelector('.unruled')!.textContent).toContain('فيزياء (منى حسن)');
+  });
+
+  it('pays a teacher the remaining amount by default and reloads the month', async () => {
+    const { harness, el } = await open();
+    button(el.querySelector('tr[data-teacher="20"]')!, 'صرف').click();
+    await harness.fixture.whenStable();
+    expect(el.querySelector('#pay-title')!.textContent).toContain('أحمد علي');
+    expect(el.querySelector('#pay-title')!.textContent).toContain('ديسمبر 2026');
+    expect(el.querySelector<HTMLInputElement>('#pay-amount')!.value).toBe('1500.5');
+    expect(el.querySelector<HTMLInputElement>('#pay-date')!.value).toBe('2026-12-13');
+
+    type(el.querySelector<HTMLInputElement>('#pay-notes')!, '  باقي الشهر ');
+    await harness.fixture.whenStable();
+    button(el, 'تسجيل الصرف').click();
+    const post = http.expectOne((r) => r.method === 'POST' && r.url === '/api/payroll/payouts');
+    expect(post.request.body).toEqual({
+      teacherId: 20,
+      month: '2026-12-01',
+      amountPiasters: 150050,
+      paidOn: '2026-12-13',
+      notes: 'باقي الشهر',
+    });
+    post.flush({ ...payout, id: 31, number: 5 }, { status: 201, statusText: 'Created' });
+    flushMonth();
+    await harness.fixture.whenStable();
+    expect(el.querySelector('#pay-title')).toBeNull();
+  });
+
+  it('leaves the amount empty for an overpaid teacher and checks it before sending', async () => {
+    const { harness, el } = await open();
+    button(el.querySelector('tr[data-teacher="21"]')!, 'صرف').click();
+    await harness.fixture.whenStable();
+    expect(el.querySelector<HTMLInputElement>('#pay-amount')!.value).toBe('');
+    button(el, 'تسجيل الصرف').click();
+    await harness.fixture.whenStable();
+    expect(el.querySelector('#pay-amount ~ app-field-errors')!.textContent).toContain(
+      'اكتب المبلغ بالجنيه',
+    );
+
+    type(el.querySelector<HTMLInputElement>('#pay-amount')!, '10');
+    await harness.fixture.whenStable();
+    button(el, 'تسجيل الصرف').click();
+    http
+      .expectOne((r) => r.method === 'POST' && r.url === '/api/payroll/payouts')
+      .flush({ errors: { paidOn: ['in_future'] } }, { status: 400, statusText: 'Bad Request' });
+    await harness.fixture.whenStable();
+    expect(el.querySelector('#pay-date ~ app-field-errors')!.textContent).toContain(
+      'لا يمكن اختيار تاريخ لم يأت بعد.',
+    );
+  });
+
+  it('lists the month’s payouts and voids one only with a reason', async () => {
+    const { harness, el } = await open();
+    const row = el.querySelector('table.payouts tr[data-number="4"]')!;
+    expect(cells(row).slice(0, 5)).toEqual([
+      '4',
+      'أحمد علي سلفة',
+      '10/12/2026',
+      '500 ج.م',
+      'المدير',
+    ]);
+
+    button(row, 'إلغاء').click();
+    await harness.fixture.whenStable();
+    button(el, 'تأكيد الإلغاء').click();
+    await harness.fixture.whenStable();
+    expect(el.querySelector('.void-payout [role=alert]')!.textContent).toBe('اكتب سبب الإلغاء.');
+
+    type(el.querySelector<HTMLInputElement>('#void-reason')!, 'مكرر');
+    button(el, 'تأكيد الإلغاء').click();
+    const request = http.expectOne('/api/payroll/payouts/30/void');
+    expect(request.request.body).toEqual({ reason: 'مكرر' });
+    request.flush({ ...payout, isVoided: true, voidReason: 'مكرر', voidedByName: 'المدير' });
+    flushMonth(statement, [
+      { ...payout, isVoided: true, voidReason: 'مكرر', voidedByName: 'المدير' },
+    ]);
+    await harness.fixture.whenStable();
+    const voided = el.querySelector('table.payouts tr[data-number="4"]')!;
+    expect(voided.textContent).toContain('ملغي');
+    expect(voided.querySelector('button')).toBeNull();
+  });
+
+  it('loads another month', async () => {
+    const { harness, el } = await open();
+    const input = el.querySelector<HTMLInputElement>('input[type=month]')!;
+    expect(input.max).toBe('2026-12');
+    input.value = '2026-11';
+    input.dispatchEvent(new Event('change'));
+    http
+      .expectOne('/api/payroll?month=2026-11')
+      .flush({ ...statement, month: '2026-11-01', teachers: [], groupsWithoutRule: [] });
+    http
+      .expectOne('/api/payroll/payouts?month=2026-11&pageSize=200')
+      .flush({ items: [], total: 0, page: 1, pageSize: 200 });
+    await harness.fixture.whenStable();
+    expect(el.querySelector('table.statement')!.textContent).toContain('لا يوجد مستحقات');
+    expect(el.querySelector('.unruled')).toBeNull();
+  });
+
+  it('sets a group’s rule, typed in percent or pounds, and removes it', async () => {
+    const { harness, el } = await open();
+    const rulesTable = el.querySelector('table.rules')!;
+    expect(cells(rulesTable.querySelector('tr[data-group="5"]')!)[2]).toBe('70% من المحصل');
+    expect(cells(rulesTable.querySelector('tr[data-group="7"]')!)[2]).toBe('بدون قاعدة');
+
+    button(rulesTable.querySelector('tr[data-group="7"]')!, 'تعديل').click();
+    await harness.fixture.whenStable();
+    choose(el.querySelector<HTMLSelectElement>('#rule-kind')!, 'نسبة من المحصل');
+    await harness.fixture.whenStable();
+    type(el.querySelector<HTMLInputElement>('#rule-value')!, '٣٣٫٣٣');
+    await harness.fixture.whenStable();
+    button(rulesTable, 'حفظ').click();
+    const put = http.expectOne('/api/payroll/rules/7');
+    expect(put.request.body).toEqual({ kind: 1, percentBasisPoints: 3333, amountPiasters: null });
+    put.flush({ ...rules[1], rule: { kind: 1, percentBasisPoints: 3333, amountPiasters: null } });
+    flushMonth();
+    await harness.fixture.whenStable();
+    expect(cells(rulesTable.querySelector('tr[data-group="7"]')!)[2]).toBe('33.33% من المحصل');
+
+    button(rulesTable.querySelector('tr[data-group="5"]')!, 'تعديل').click();
+    await harness.fixture.whenStable();
+    expect(el.querySelector<HTMLInputElement>('#rule-value')!.value).toBe('70');
+    choose(el.querySelector<HTMLSelectElement>('#rule-kind')!, 'مبلغ عن كل حصة');
+    await harness.fixture.whenStable();
+    type(el.querySelector<HTMLInputElement>('#rule-value')!, '150');
+    await harness.fixture.whenStable();
+    button(rulesTable, 'حفظ').click();
+    expect(http.expectOne('/api/payroll/rules/5').request.body).toEqual({
+      kind: 2,
+      percentBasisPoints: null,
+      amountPiasters: 15000,
+    });
+  });
+
+  it('removes a rule and shows the server’s reasons', async () => {
+    const { harness, el } = await open();
+    const rulesTable = el.querySelector('table.rules')!;
+    button(rulesTable.querySelector('tr[data-group="5"]')!, 'تعديل').click();
+    await harness.fixture.whenStable();
+    type(el.querySelector<HTMLInputElement>('#rule-value')!, '200');
+    await harness.fixture.whenStable();
+    button(rulesTable, 'حفظ').click();
+    http
+      .expectOne('/api/payroll/rules/5')
+      .flush(
+        { errors: { percentBasisPoints: ['out_of_range'] } },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    await harness.fixture.whenStable();
+    expect(rulesTable.textContent).toContain('القيمة خارج النطاق المسموح.');
+
+    choose(el.querySelector<HTMLSelectElement>('#rule-kind')!, 'بدون قاعدة');
+    await harness.fixture.whenStable();
+    expect(el.querySelector('#rule-value')).toBeNull();
+    button(rulesTable, 'حفظ').click();
+    const put = http.expectOne('/api/payroll/rules/5');
+    expect(put.request.body).toEqual({
+      kind: null,
+      percentBasisPoints: null,
+      amountPiasters: null,
+    });
+    put.flush({ ...rules[0], rule: null });
+    flushMonth();
+    await harness.fixture.whenStable();
+    expect(cells(rulesTable.querySelector('tr[data-group="5"]')!)[2]).toBe('بدون قاعدة');
+  });
+});
+
+describe('payroll route', () => {
+  function find(list: Route[], path: string): Route | undefined {
+    for (const route of list) {
+      if (route.path === path) {
+        return route;
+      }
+      const child = route.children && find(route.children, path);
+      if (child) {
+        return child;
+      }
+    }
+    return undefined;
+  }
+
+  async function allowed(): Promise<boolean> {
+    for (const guard of find(routes, 'payroll')!.canActivate as CanActivateFn[]) {
+      const value = TestBed.runInInjectionContext(() =>
+        guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
+      );
+      const result = isObservable(value)
+        ? await firstValueFrom(value as Observable<boolean | UrlTree>)
+        : await value;
+      if (result !== true) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+  });
+
+  it('opens for a manager when the centre has teacher payroll on', async () => {
+    await signInAs('Manager');
+    useCentre([Feature.teacherPayroll]);
+    expect(await allowed()).toBe(true);
+  });
+
+  it('stays closed when the centre has teacher payroll off', async () => {
+    await signInAs('Manager');
+    useCentre([Feature.expenses]);
+    expect(await allowed()).toBe(false);
+  });
+
+  it('stays closed for an employee', async () => {
+    await signInAs('Employee');
+    useCentre([Feature.teacherPayroll]);
+    expect(await allowed()).toBe(false);
+  });
+});
+
+describe('payroll audit descriptions', () => {
+  const entry = (action: string, entityRef: string, details: object) => ({
+    id: 1,
+    createdAtUtc: '2026-12-13T10:00:00Z',
+    actorName: 'المدير',
+    byPlatform: false,
+    action,
+    entityType: 'x',
+    entityRef,
+    details: JSON.stringify(details),
+  });
+
+  it('describes rules and payouts', () => {
+    expect(
+      describeAudit(
+        entry('payroll.rule_set', '5', {
+          group: 'رياضيات',
+          kind: 2,
+          percentBasisPoints: null,
+          amountPiasters: 15000,
+        }),
+      ),
+    ).toBe('رياضيات: 150 ج.م عن كل حصة');
+    expect(describeAudit(entry('payroll.rule_set', '5', { group: 'رياضيات', kind: null }))).toBe(
+      'رياضيات: بدون قاعدة',
+    );
+    expect(
+      describeAudit(
+        entry('payroll.payout_created', '4', {
+          teacher: 'أحمد',
+          month: '2026-12',
+          amountPiasters: 50000,
+        }),
+      ),
+    ).toBe('صرف رقم 4 لـأحمد عن ديسمبر 2026 بمبلغ 500 ج.م');
+    expect(
+      describeAudit(
+        entry('payroll.payout_voided', '4', {
+          teacher: 'أحمد',
+          amountPiasters: 50000,
+          reason: 'مكرر',
+        }),
+      ),
+    ).toBe('صرف رقم 4 لـأحمد بمبلغ 500 ج.م، السبب: مكرر');
+  });
+});

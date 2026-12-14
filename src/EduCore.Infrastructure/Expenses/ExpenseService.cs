@@ -43,13 +43,14 @@ public sealed record ExpenseCategoryLine(ExpenseCategory Category, int Count, in
 
 /// <summary>
 /// Money in and out in one month, by date: payments (not voided) dated in the month, minus
-/// expenses (not voided) dated in the month. Not the same as the monthly report's "collected",
-/// which is about the month's charges whenever paid.
+/// expenses and teacher payouts (not voided) dated in the month. Not the same as the monthly
+/// report's "collected", which is about the month's charges whenever paid.
 /// </summary>
 public sealed record ProfitReport(
     DateOnly Month,
     int CashReceivedPiasters,
     int ExpensesPiasters,
+    int TeacherPayoutsPiasters,
     int NetPiasters,
     IReadOnlyList<ExpenseCategoryLine> Categories);
 
@@ -221,8 +222,12 @@ public sealed class ExpenseService(EduCoreDbContext db, CentreClock clock, Audit
             .ToListAsync(cancellationToken);
         categories = [.. categories.OrderByDescending(c => c.AmountPiasters).ThenBy(c => c.Category)];
 
+        var payouts = await db.TeacherPayouts.AsNoTracking()
+            .Where(p => p.PaidOn >= month && p.PaidOn < next && p.VoidedAtUtc == null)
+            .SumAsync(p => (int?)p.AmountPiasters, cancellationToken) ?? 0;
+
         var spent = categories.Sum(c => c.AmountPiasters);
-        return Result<ProfitReport>.Ok(new ProfitReport(month, cash, spent, cash - spent, categories));
+        return Result<ProfitReport>.Ok(new ProfitReport(month, cash, spent, payouts, cash - spent - payouts, categories));
     }
 
     private static readonly System.Linq.Expressions.Expression<Func<Expense, ExpenseView>> View = e => new ExpenseView(

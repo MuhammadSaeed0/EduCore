@@ -169,7 +169,8 @@ describe('report pages', () => {
     http.expectOne('/api/reports/profit?month=2026-12').flush({
       month: '2026-12-01',
       cashReceivedPiasters: 650000,
-      expensesPiasters: 520000,
+      expensesPiasters: 500000,
+      teacherPayoutsPiasters: 20000,
       netPiasters: 130000,
       categories: [
         { category: 1, count: 1, amountPiasters: 500000 },
@@ -180,7 +181,8 @@ describe('report pages', () => {
     const el = harness.routeNativeElement!;
     expect(el.querySelector('#profit-title')!.textContent).toBe('ديسمبر 2026');
     expect(el.querySelector('dd.cash')!.textContent).toBe('6,500 ج.م');
-    expect(el.querySelector('dd.spent')!.textContent).toBe('5,200 ج.م');
+    expect(el.querySelector('dd.spent')!.textContent).toBe('5,000 ج.م');
+    expect(el.querySelector('dd.payouts')!.textContent).toBe('200 ج.م');
     expect(el.querySelector('dd.net')!.textContent).toBe('1,300 ج.م');
     expect(el.querySelector('dd.net')!.classList).not.toContain('loss');
     expect(rows(el.querySelector('table.categories')!)).toEqual([
@@ -197,6 +199,7 @@ describe('report pages', () => {
       month: '2026-11-01',
       cashReceivedPiasters: 0,
       expensesPiasters: 30000,
+      teacherPayoutsPiasters: 0,
       netPiasters: -30000,
       categories: [],
     });

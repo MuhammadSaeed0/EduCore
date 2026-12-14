@@ -235,7 +235,7 @@ public sealed class ExpenseTests(ApiFixture fixture)
             report.Categories);
 
         var quiet = await ReadAsync<ProfitReport>(await manager.GetAsync("/api/reports/profit?month=2026-08"));
-        Assert.Equal(new ProfitReport(new DateOnly(2026, 8, 1), 0, 0, 0, []), quiet with { Categories = [] });
+        Assert.Equal(new ProfitReport(new DateOnly(2026, 8, 1), 0, 0, 0, 0, []), quiet with { Categories = [] });
         Assert.Empty(quiet.Categories);
 
         Assert.Equal(["out_of_range"], await ErrorsAsync(await manager.GetAsync("/api/reports/profit?month=2026-13"), "month"));

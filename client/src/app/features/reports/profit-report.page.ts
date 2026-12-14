@@ -34,12 +34,14 @@ import { ReportTabsComponent } from './report-tabs';
           <dd class="cash">{{ money(r.cashReceivedPiasters) }}</dd>
           <dt>المصروفات</dt>
           <dd class="spent">{{ money(r.expensesPiasters) }}</dd>
+          <dt>المصروف للمدرسين</dt>
+          <dd class="payouts">{{ money(r.teacherPayoutsPiasters) }}</dd>
           <dt>الصافي</dt>
           <dd class="net" [class.loss]="r.netPiasters < 0">{{ money(r.netPiasters) }}</dd>
         </dl>
         <p class="muted">
-          النقدية المستلمة هي الإيصالات المدفوعة خلال الشهر، والمصروفات هي المسجلة بتاريخ في الشهر.
-          الإيصالات والمصروفات الملغاة لا تدخل في الحساب.
+          النقدية المستلمة هي الإيصالات المدفوعة خلال الشهر، والمصروفات والمبالغ المصروفة للمدرسين
+          هي المسجلة بتاريخ في الشهر. الملغى منها لا يدخل في الحساب.
         </p>
       </section>
 

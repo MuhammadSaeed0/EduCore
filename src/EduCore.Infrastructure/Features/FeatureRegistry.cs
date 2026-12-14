@@ -39,7 +39,7 @@ public static class FeatureKeys
         new(MonthlyReport, FeatureTier.Basic, OnByDefault: true, IsAvailable: true),
         new(Exams, FeatureTier.Full, OnByDefault: false, IsAvailable: false),
         new(Expenses, FeatureTier.Full, OnByDefault: false, IsAvailable: true),
-        new(TeacherPayroll, FeatureTier.Full, OnByDefault: false, IsAvailable: false),
+        new(TeacherPayroll, FeatureTier.Full, OnByDefault: false, IsAvailable: true),
         new(AdvancedBranding, FeatureTier.Full, OnByDefault: false, IsAvailable: true),
     ];
 

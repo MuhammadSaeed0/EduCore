@@ -249,7 +249,26 @@ of the counting ones over the whole filter.
 `GET /api/reports/profit?month=yyyy-MM` is money in and out by date: payments (not voided) dated
 in the month, minus expenses (not voided) dated in the month, with expenses per category. This
 differs from the monthly report's "collected", which is about the month's charges whenever paid.
+Teacher payouts (below) dated in the month are subtracted too, on their own line.
 In the client: "المصروفات" (menu) and the "صافي الربح" tab under reports.
+
+## Teacher payroll
+
+Full-plan feature `teacher_payroll`, off until the centre switches it on; managers only.
+
+- **Rules** (`GET /api/payroll/rules`, `PUT /api/payroll/rules/{groupId}`): one per group, of
+  kind percentage of collected `1` (`percentBasisPoints`, 7000 = 70%), amount per session `2` or
+  fixed monthly amount `3` (`amountPiasters`). `kind: null` removes the rule.
+- **Statement** (`GET /api/payroll?month=yyyy-MM`): for each group active in the month (a
+  session or a charge), what its teacher is due under the rule. "Collected" means the same as in
+  the monthly report: paid towards the month's charges, whenever paid. Pay goes to the group's
+  current teacher. Active groups without a rule are listed separately and count nothing.
+- **Payouts** (`POST /api/payroll/payouts`, `GET /api/payroll/payouts?month&teacherId`): what was
+  actually paid to a teacher for a month, which can differ from what is due (an advance, a
+  remainder). Sequentially numbered, never edited or deleted; `POST .../{id}/void` cancels one
+  with a reason. The statement shows due, paid and remaining per teacher.
+
+Rules and payouts are in the audit trail (`payroll`). In the client: "مرتبات المدرسين" (menu).
 
 ## Tests
 
