@@ -1,7 +1,11 @@
 using EduCore.Api.Auth;
 using EduCore.Api.Development;
+using EduCore.Api.Platform;
+using EduCore.Api.Security;
 using EduCore.Api.Tenancy;
 using EduCore.Infrastructure;
+using EduCore.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -12,16 +16,27 @@ builder.Services.AddEduCoreAuth(builder.Configuration, builder.Environment);
 
 var app = builder.Build();
 
+app.UseMiddleware<SecurityHeadersMiddleware>();
+
 if (app.Environment.IsDevelopment())
 {
     await DevelopmentSeeder.SeedAsync(app.Services, app.Logger);
 }
 else
 {
+    // Opt-in for hosts without a shell (see README, Deployment): applies pending migrations.
+    if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<EduCoreDbContext>().Database.MigrateAsync();
+    }
+
     app.UseExceptionHandler();
     app.UseHsts();
     app.UseHttpsRedirection();
 }
+
+await PlatformAdminBootstrap.RunAsync(app.Services, app.Configuration, app.Logger);
 
 // Runs before static files, so an unknown host gets nothing: no shell, no API.
 app.UseMiddleware<TenantResolutionMiddleware>();

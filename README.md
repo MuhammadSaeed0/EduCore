@@ -413,6 +413,54 @@ and enter marks; only managers delete an exam.
 The list shows how many sat it, how many were absent and the average of those who sat it. Exam
 changes and saved sheets are in the audit trail (`exams`). In the client: "الامتحانات" (menu).
 
+## Deployment
+
+Nothing in this repository uploads or deploys; a release is built locally and copied to the host
+by hand.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/publish.ps1
+```
+
+This builds the client, publishes the API in Release (`hostingModel="inprocess"` in the generated
+`web.config`) and writes to `artifacts/` (ignored by git):
+
+| Output | Use |
+| --- | --- |
+| `artifacts/publish/` | the site files, without `appsettings.Development.json` |
+| `artifacts/educore-<commit>.zip` | the same, zipped for upload |
+| `artifacts/educore-schema.sql` | idempotent schema script: safe to run on a new or an existing database |
+
+Settings on the host (environment variables; never in a committed file):
+
+| Variable | Value |
+| --- | --- |
+| `ASPNETCORE_ENVIRONMENT` | `Production` |
+| `ConnectionStrings__EduCore` | the host's SQL Server connection string |
+| `Platform__Hosts__0` | host name of the platform admin site |
+| `Database__MigrateOnStartup` | `true` to apply migrations at start-up when the host has no shell; otherwise run `educore-schema.sql` |
+| `Bootstrap__PlatformAdmin__Email`, `__Password`, `__FullName` | first platform admin only (below) |
+
+First start of a new installation:
+
+1. Create the database and apply the schema (the script, or `Database__MigrateOnStartup=true`).
+2. Set the three `Bootstrap__PlatformAdmin__*` variables and start the site. If no platform admin
+   exists yet, one is created and the log says so; the password is never logged. Once an admin
+   exists the settings do nothing, so a value left behind cannot create a second one. If
+   migrations are still pending, the bootstrap waits for the next start.
+3. Remove the bootstrap variables, sign in on the platform host, change the password (`/password`),
+   then create the first centre with its domain and manager.
+
+Every response carries hardening headers (`Security/SecurityHeadersMiddleware.cs`): a Content
+Security Policy that allows scripts only from the site itself and no framing, `nosniff`,
+`X-Frame-Options: DENY`, `Referrer-Policy` and `Permissions-Policy`; outside Development also HSTS
+and HTTPS redirection. The client build has no inline script (`inlineCritical` is off) so the
+policy holds. Uploaded images are checked by their content (PNG, JPEG or WebP only), and the
+database keeps everything, the data-protection keys included, so the site folder holds no state.
+
+Backups: the database is the only state. On a host without automatic backups, export it
+regularly from the host's control panel and before every upgrade.
+
 ## Tests
 
 ```bash
