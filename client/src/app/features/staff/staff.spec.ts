@@ -1,0 +1,300 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import {
+  ActivatedRouteSnapshot,
+  CanActivateFn,
+  RouterStateSnapshot,
+  UrlTree,
+  provideRouter,
+} from '@angular/router';
+import { Observable, firstValueFrom, isObservable } from 'rxjs';
+import { routes } from '../../app.routes';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { AuditItem, StaffUser } from '../../core/api/models';
+import { auditActionName, describeAudit } from '../../shared/audit';
+import { ConfirmService } from '../../shared/confirm';
+import { useCentre } from '../../testing/centre';
+import { choose, signInAs, type } from '../../testing/test-helpers';
+import { StaffPage } from './staff.page';
+
+const staff: StaffUser[] = [
+  // Id 1 is the signed-in manager (see signInAs).
+  {
+    id: 1,
+    fullName: 'Test Manager',
+    email: 'manager@alnoor.test',
+    phone: null,
+    role: 'Manager',
+    isActive: true,
+  },
+  {
+    id: 2,
+    fullName: 'منى السيد',
+    email: null,
+    phone: '01000000002',
+    role: 'Employee',
+    isActive: true,
+  },
+  {
+    id: 3,
+    fullName: 'كريم عادل',
+    email: null,
+    phone: '01000000003',
+    role: 'Employee',
+    isActive: false,
+  },
+];
+
+describe('staff page', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'staff', component: StaffPage }]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    useCentre();
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  async function open() {
+    await signInAs('Manager');
+    const harness = await RouterTestingHarness.create('/staff');
+    http.expectOne('/api/users').flush(staff);
+    await harness.fixture.whenStable();
+    return { harness, el: harness.routeNativeElement! };
+  }
+
+  const row = (el: Element, id: number) => el.querySelector(`tr[data-user="${id}"]`)!;
+  const cells = (el: Element, id: number) =>
+    Array.from(row(el, id).querySelectorAll('td'))
+      .slice(0, 4)
+      .map((c) => c.textContent!.trim().replace(/\s+/g, ' '));
+  const button = (el: Element, id: number, cls: string) =>
+    row(el, id).querySelector<HTMLButtonElement>(`button.${cls}`);
+  const text = (el: Element, selector: string) => el.querySelector(selector)?.textContent?.trim();
+
+  it('lists the accounts, with no actions on your own', async () => {
+    const { el } = await open();
+    expect(cells(el, 1)).toEqual(['Test Manager أنت', 'manager@alnoor.test', 'مدير', 'نشط']);
+    expect(cells(el, 2)).toEqual(['منى السيد', '01000000002', 'موظف', 'نشط']);
+    expect(cells(el, 3)[3]).toBe('موقوف');
+    expect(row(el, 3).classList).toContain('inactive');
+    expect(row(el, 1).querySelector('button')).toBeNull();
+    expect(button(el, 2, 'role')!.textContent!.trim()).toBe('اجعله مديرًا');
+    expect(button(el, 2, 'active')!.textContent!.trim()).toBe('إيقاف');
+    expect(button(el, 3, 'active')!.textContent!.trim()).toBe('تفعيل');
+  });
+
+  it('adds an account with a temporary password', async () => {
+    const { harness, el } = await open();
+    const submit = () =>
+      el
+        .querySelector<HTMLButtonElement>('section[aria-labelledby=add-title] button[type=submit]')!
+        .click();
+
+    // Checked before sending: a name, a way to sign in and a password.
+    submit();
+    await harness.fixture.whenStable();
+    http.expectNone('/api/users');
+    expect(text(el, '#staff-name + app-field-errors')).toBe('هذا الحقل مطلوب.');
+    expect(text(el, '#staff-email + app-field-errors')).toBe('هذا الحقل مطلوب.');
+    expect(text(el, '#staff-password + app-field-errors')).toBe('هذا الحقل مطلوب.');
+
+    type(el.querySelector<HTMLInputElement>('#staff-name')!, '  سارة محمد  ');
+    type(el.querySelector<HTMLInputElement>('#staff-phone')!, ' 01000000004 ');
+    choose(el.querySelector<HTMLSelectElement>('#staff-role')!, 'مدير');
+    type(el.querySelector<HTMLInputElement>('#staff-password')!, 'Temp-pass-1');
+    submit();
+    const post = http.expectOne((r) => r.method === 'POST' && r.url === '/api/users');
+    expect(post.request.body).toEqual({
+      fullName: 'سارة محمد',
+      email: null,
+      phone: '01000000004',
+      role: 'Manager',
+      password: 'Temp-pass-1',
+    });
+
+    // The server's own checks show under their fields.
+    post.flush(
+      { errors: { phone: ['duplicate'], password: ['weak_password'] } },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await harness.fixture.whenStable();
+    expect(text(el, '#staff-phone + app-field-errors')).toBe('هذه القيمة مستخدمة بالفعل.');
+    expect(text(el, '#staff-password + app-field-errors')).toContain('كلمة المرور ضعيفة');
+
+    submit();
+    http
+      .expectOne((r) => r.method === 'POST' && r.url === '/api/users')
+      .flush({
+        id: 4,
+        fullName: 'سارة محمد',
+        email: null,
+        phone: '01000000004',
+        role: 'Manager',
+        isActive: true,
+      });
+    http.expectOne('/api/users').flush(staff);
+    await harness.fixture.whenStable();
+    expect(text(el, '[role=status]')).toBe('تمت إضافة سارة محمد.');
+    expect(el.querySelector<HTMLInputElement>('#staff-name')!.value).toBe('');
+    expect(el.querySelector<HTMLSelectElement>('#staff-role')!.value).toBe('Employee');
+  });
+
+  it('changes a role, and shows why the server refused', async () => {
+    const { harness, el } = await open();
+    button(el, 2, 'role')!.click();
+    const put = http.expectOne('/api/users/2/role');
+    expect([put.request.method, put.request.body]).toEqual(['PUT', { role: 'Manager' }]);
+    put.flush({ ...staff[1], role: 'Manager' });
+    http.expectOne('/api/users').flush(staff);
+    await harness.fixture.whenStable();
+    expect(text(el, '[role=status]')).toBe('أصبح منى السيد مدير.');
+
+    button(el, 2, 'role')!.click();
+    http
+      .expectOne('/api/users/2/role')
+      .flush({ errors: { id: ['self'] } }, { status: 409, statusText: 'Conflict' });
+    await harness.fixture.whenStable();
+    expect(text(el, '[role=alert]')).toBe(
+      'لا يمكنك تغيير حسابك من هنا. لتغيير كلمة مرورك استخدم صفحة كلمة المرور.',
+    );
+  });
+
+  it('deactivates only after confirming, and reactivates directly', async () => {
+    const { harness, el } = await open();
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false);
+    button(el, 2, 'active')!.click();
+    await harness.fixture.whenStable();
+    expect(ask.mock.calls[0][0]).toContain('منى السيد');
+    http.expectNone('/api/users/2/active');
+
+    ask.mockResolvedValueOnce(true);
+    button(el, 2, 'active')!.click();
+    await harness.fixture.whenStable();
+    const off = http.expectOne('/api/users/2/active');
+    expect([off.request.method, off.request.body]).toEqual(['PUT', { active: false }]);
+    off.flush({ ...staff[1], isActive: false });
+    http.expectOne('/api/users').flush(staff);
+    await harness.fixture.whenStable();
+    expect(text(el, '[role=status]')).toBe('تم إيقاف حساب منى السيد.');
+
+    ask.mockClear();
+    button(el, 3, 'active')!.click();
+    await harness.fixture.whenStable();
+    expect(ask).not.toHaveBeenCalled();
+    http.expectOne('/api/users/3/active').flush({ ...staff[2], isActive: true });
+    http.expectOne('/api/users').flush(staff);
+    await harness.fixture.whenStable();
+    expect(text(el, '[role=status]')).toBe('تم تفعيل حساب كريم عادل.');
+  });
+
+  it('gives an account a new temporary password', async () => {
+    const { harness, el } = await open();
+    button(el, 2, 'password')!.click();
+    await harness.fixture.whenStable();
+    expect(text(el, 'form.reset h3')).toBe('كلمة مرور مؤقتة جديدة لـ منى السيد');
+
+    el.querySelector<HTMLFormElement>('form.reset')!.dispatchEvent(new Event('submit'));
+    await harness.fixture.whenStable();
+    http.expectNone('/api/users/2/password');
+    expect(text(el, '#reset-password + app-field-errors')).toBe('هذا الحقل مطلوب.');
+
+    type(el.querySelector<HTMLInputElement>('#reset-password')!, 'short');
+    el.querySelector<HTMLFormElement>('form.reset')!.dispatchEvent(new Event('submit'));
+    const weak = http.expectOne('/api/users/2/password');
+    expect([weak.request.method, weak.request.body]).toEqual(['PUT', { password: 'short' }]);
+    weak.flush(
+      { errors: { password: ['weak_password'] } },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await harness.fixture.whenStable();
+    expect(text(el, '#reset-password + app-field-errors')).toContain('كلمة المرور ضعيفة');
+
+    type(el.querySelector<HTMLInputElement>('#reset-password')!, 'Temp-pass-2');
+    el.querySelector<HTMLFormElement>('form.reset')!.dispatchEvent(new Event('submit'));
+    http.expectOne('/api/users/2/password').flush(staff[1]);
+    http.expectOne('/api/users').flush(staff);
+    await harness.fixture.whenStable();
+    expect(el.querySelector('form.reset')).toBeNull();
+    expect(text(el, '[role=status]')).toBe('تم حفظ كلمة المرور المؤقتة لـ منى السيد.');
+  });
+});
+
+describe('staff audit entries', () => {
+  const entry = (action: string, details: object): AuditItem => ({
+    id: 1,
+    createdAtUtc: '2026-12-13T10:00:00Z',
+    actorName: 'Test Manager',
+    byPlatform: false,
+    action,
+    entityType: 'user',
+    entityRef: '2',
+    details: JSON.stringify(details),
+  });
+
+  it('describes changes to staff accounts', () => {
+    expect(auditActionName('settings.staff_added')).toBe('إضافة حساب');
+    expect(
+      describeAudit(entry('settings.staff_added', { fullName: 'منى', role: 'Employee' })),
+    ).toBe('منى، موظف');
+    expect(
+      describeAudit(
+        entry('settings.staff_role_set', { fullName: 'منى', from: 'Employee', to: 'Manager' }),
+      ),
+    ).toBe('منى: من موظف إلى مدير');
+    expect(auditActionName('settings.staff_deactivated')).toBe('إيقاف حساب');
+    expect(auditActionName('settings.staff_reactivated')).toBe('تفعيل حساب');
+    expect(auditActionName('settings.staff_password_set')).toBe('كلمة مرور مؤقتة لحساب');
+    for (const action of [
+      'settings.staff_deactivated',
+      'settings.staff_reactivated',
+      'settings.staff_password_set',
+    ]) {
+      expect(describeAudit(entry(action, { fullName: 'منى' }))).toBe('منى');
+    }
+  });
+});
+
+describe('staff route', () => {
+  async function allowed(): Promise<boolean> {
+    const shell = routes.find((r) => r.children?.some((c) => c.path === 'staff'))!;
+    const route = shell.children!.find((c) => c.path === 'staff')!;
+    for (const guard of route.canActivate as CanActivateFn[]) {
+      const value = TestBed.runInInjectionContext(() =>
+        guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
+      );
+      const result = isObservable(value)
+        ? await firstValueFrom(value as Observable<boolean | UrlTree>)
+        : await value;
+      if (result !== true) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    useCentre();
+  });
+
+  it('opens for managers', async () => {
+    await signInAs('Manager');
+    expect(await allowed()).toBe(true);
+  });
+
+  it('stays closed to employees', async () => {
+    await signInAs('Employee');
+    expect(await allowed()).toBe(false);
+  });
+});

@@ -1,41 +1,31 @@
 using EduCore.Infrastructure.Identity;
-using EduCore.Infrastructure.Persistence;
-using EduCore.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace EduCore.Api.Controllers;
 
-public sealed record UserListItem(int Id, string FullName, string? Email, string? Phone, IReadOnlyList<string> Roles, bool IsActive);
-
-/// <summary>Staff accounts of the current centre. Managers only.</summary>
+/// <summary>Staff accounts of the current centre. Managers only; never their own account.</summary>
 [ApiController]
 [Route("api/users")]
 [Authorize(Roles = Roles.Manager)]
-public sealed class UsersController(EduCoreDbContext db, ITenantContext tenant) : ControllerBase
+public sealed class UsersController(StaffService staff) : EduCoreControllerBase
 {
     [HttpGet]
-    public async Task<IReadOnlyList<UserListItem>> List(CancellationToken cancellationToken)
-    {
-        var centreId = tenant.CentreId;
+    public Task<IReadOnlyList<StaffView>> List(CancellationToken cancellationToken) => staff.ListAsync(cancellationToken);
 
-        var users = await db.Users.AsNoTracking()
-            .Where(u => u.CentreId == centreId)
-            .OrderBy(u => u.FullName)
-            .Select(u => new
-            {
-                u.Id,
-                u.FullName,
-                u.Email,
-                u.PhoneNumber,
-                u.IsActive,
-                Roles = db.UserRoles.Where(ur => ur.UserId == u.Id)
-                    .Join(db.Roles, ur => ur.RoleId, r => r.Id, (_, r) => r.Name!)
-                    .ToList(),
-            })
-            .ToListAsync(cancellationToken);
+    [HttpPost]
+    public async Task<ActionResult<StaffView>> Add(NewStaffInput request, CancellationToken cancellationToken) =>
+        FromResult(await staff.AddAsync(request, cancellationToken), created: true);
 
-        return users.Select(u => new UserListItem(u.Id, u.FullName, u.Email, u.PhoneNumber, u.Roles, u.IsActive)).ToList();
-    }
+    [HttpPut("{id:int}/role")]
+    public async Task<ActionResult<StaffView>> SetRole(int id, StaffRoleInput request, CancellationToken cancellationToken) =>
+        FromResult(await staff.SetRoleAsync(id, request, CurrentActor().UserId, cancellationToken));
+
+    [HttpPut("{id:int}/active")]
+    public async Task<ActionResult<StaffView>> SetActive(int id, StaffActiveInput request, CancellationToken cancellationToken) =>
+        FromResult(await staff.SetActiveAsync(id, request, CurrentActor().UserId, cancellationToken));
+
+    [HttpPut("{id:int}/password")]
+    public async Task<ActionResult<StaffView>> SetPassword(int id, StaffPasswordInput request, CancellationToken cancellationToken) =>
+        FromResult(await staff.SetPasswordAsync(id, request, CurrentActor().UserId, cancellationToken));
 }

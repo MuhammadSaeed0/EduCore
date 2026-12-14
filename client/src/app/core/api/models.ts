@@ -79,13 +79,22 @@ export interface Enrollment {
   leftOn: string | null;
 }
 
+/** A staff account of the centre; `role` is 'Manager' or 'Employee'. */
 export interface StaffUser {
   id: number;
   fullName: string;
   email: string | null;
   phone: string | null;
-  roles: string[];
+  role: string;
   isActive: boolean;
+}
+
+export interface NewStaffInput {
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  role: string;
+  password: string;
 }
 
 export interface StudentListItem {

@@ -1,0 +1,307 @@
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { Observable } from 'rxjs';
+import { StaffUser } from '../../core/api/models';
+import { UsersApi } from '../../core/api/users.api';
+import { AuthService } from '../../core/auth.service';
+import { ConfirmService } from '../../shared/confirm';
+import { FieldErrors, failureText, readApiFailure } from '../../shared/errors';
+import { FieldErrorsComponent } from '../../shared/field-errors';
+import { roleName } from '../../shared/format';
+
+/**
+ * The centre's staff accounts: add a manager or an employee with a temporary password, change
+ * a role, deactivate or reactivate, and give a new temporary password. Your own account is
+ * changed from the password page, not here.
+ */
+@Component({
+  selector: 'app-staff-page',
+  imports: [ReactiveFormsModule, FieldErrorsComponent],
+  template: `
+    <h1>الحسابات</h1>
+
+    @if (error(); as message) {
+      <p class="status error" role="alert">{{ message }}</p>
+    }
+    @if (done(); as message) {
+      <p class="status success" role="status">{{ message }}</p>
+    }
+
+    <section class="card" aria-labelledby="staff-title">
+      <h2 id="staff-title">مستخدمو السنتر</h2>
+      <table class="data staff">
+        <thead>
+          <tr>
+            <th scope="col">الاسم</th>
+            <th scope="col">الدخول</th>
+            <th scope="col">الصلاحية</th>
+            <th scope="col">الحالة</th>
+            <th scope="col"><span class="visually-hidden">إجراءات</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (u of users(); track u.id) {
+            <tr [attr.data-user]="u.id" [class.inactive]="!u.isActive">
+              <td>
+                {{ u.fullName }}
+                @if (isMe(u)) {
+                  <span class="badge">أنت</span>
+                }
+              </td>
+              <td dir="ltr">{{ u.email ?? u.phone }}</td>
+              <td class="role">{{ role(u.role) }}</td>
+              <td class="state">{{ u.isActive ? 'نشط' : 'موقوف' }}</td>
+              <td class="row-actions">
+                @if (!isMe(u)) {
+                  <button type="button" class="role" (click)="toggleRole(u)" [disabled]="busy()">
+                    {{ u.role === 'Manager' ? 'اجعله موظفًا' : 'اجعله مديرًا' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="active"
+                    (click)="toggleActive(u)"
+                    [disabled]="busy()"
+                  >
+                    {{ u.isActive ? 'إيقاف' : 'تفعيل' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="password"
+                    (click)="startPassword(u)"
+                    [disabled]="busy()"
+                  >
+                    كلمة مرور جديدة
+                  </button>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5">{{ loaded() ? 'لا توجد حسابات.' : 'جاري التحميل…' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+
+      @if (resetting(); as u) {
+        <form class="reset" (submit)="$event.preventDefault(); savePassword(u)" novalidate>
+          <h3>كلمة مرور مؤقتة جديدة لـ {{ u.fullName }}</h3>
+          <div class="field">
+            <label for="reset-password">كلمة المرور المؤقتة</label>
+            <input
+              id="reset-password"
+              type="password"
+              dir="ltr"
+              autocomplete="new-password"
+              [value]="newPassword()"
+              (input)="newPassword.set($any($event.target).value)"
+            />
+            <app-field-errors [errors]="resetErrors()" field="password" />
+          </div>
+          <p class="muted">
+            جلسات هذا الحساب المفتوحة تنتهي خلال دقيقتين، ويدخل بعدها بكلمة المرور الجديدة.
+          </p>
+          <div class="actions">
+            <button type="submit" [disabled]="busy()">حفظ كلمة المرور</button>
+            <button type="button" class="secondary" (click)="resetting.set(null)">إلغاء</button>
+          </div>
+        </form>
+      }
+    </section>
+
+    <section class="card" aria-labelledby="add-title">
+      <h2 id="add-title">إضافة حساب</h2>
+      <form [formGroup]="form" (ngSubmit)="add()" novalidate>
+        <div class="form-grid">
+          <div class="field">
+            <label for="staff-name">الاسم</label>
+            <input id="staff-name" formControlName="fullName" maxlength="150" />
+            <app-field-errors [errors]="addErrors()" field="fullName" />
+          </div>
+          <div class="field">
+            <label for="staff-email">البريد الإلكتروني</label>
+            <input id="staff-email" formControlName="email" dir="ltr" autocomplete="off" />
+            <app-field-errors [errors]="addErrors()" field="email" />
+          </div>
+          <div class="field">
+            <label for="staff-phone">الموبايل</label>
+            <input id="staff-phone" formControlName="phone" dir="ltr" inputmode="tel" />
+            <app-field-errors [errors]="addErrors()" field="phone" />
+          </div>
+          <div class="field">
+            <label for="staff-role">الصلاحية</label>
+            <select id="staff-role" formControlName="role">
+              <option value="Employee">موظف</option>
+              <option value="Manager">مدير</option>
+            </select>
+            <app-field-errors [errors]="addErrors()" field="role" />
+          </div>
+          <div class="field">
+            <label for="staff-password">كلمة مرور مؤقتة</label>
+            <input
+              id="staff-password"
+              type="password"
+              formControlName="password"
+              dir="ltr"
+              autocomplete="new-password"
+            />
+            <app-field-errors [errors]="addErrors()" field="password" />
+          </div>
+        </div>
+        <p class="muted">
+          الدخول بالبريد أو بالموبايل. أرسل كلمة المرور المؤقتة لصاحب الحساب بطريقة آمنة، واطلب منه
+          تغييرها بعد أول دخول.
+        </p>
+        <div class="actions">
+          <button type="submit" [disabled]="busy()">إضافة الحساب</button>
+        </div>
+      </form>
+    </section>
+  `,
+})
+export class StaffPage implements OnInit {
+  private readonly api = inject(UsersApi);
+  private readonly auth = inject(AuthService);
+  private readonly confirm = inject(ConfirmService);
+  private readonly fb = inject(NonNullableFormBuilder);
+
+  protected readonly users = signal<StaffUser[]>([]);
+  protected readonly loaded = signal(false);
+  protected readonly busy = signal(false);
+  protected readonly error = signal<string | null>(null);
+  protected readonly done = signal<string | null>(null);
+  protected readonly addErrors = signal<FieldErrors>({});
+  protected readonly resetting = signal<StaffUser | null>(null);
+  protected readonly newPassword = signal('');
+  protected readonly resetErrors = signal<FieldErrors>({});
+
+  protected readonly form = this.fb.group({
+    fullName: '',
+    email: '',
+    phone: '',
+    role: 'Employee',
+    password: '',
+  });
+
+  ngOnInit(): void {
+    this.load();
+  }
+
+  protected isMe(user: StaffUser): boolean {
+    return user.id === this.auth.user()?.id;
+  }
+
+  protected role(role: string): string {
+    return roleName(role);
+  }
+
+  protected add(): void {
+    const value = this.form.getRawValue();
+    const local: FieldErrors = {};
+    if (!value.fullName.trim()) {
+      local['fullName'] = ['required'];
+    }
+    if (!value.email.trim() && !value.phone.trim()) {
+      local['email'] = ['required'];
+    }
+    if (!value.password) {
+      local['password'] = ['required'];
+    }
+    this.addErrors.set(local);
+    if (Object.keys(local).length > 0) {
+      return;
+    }
+
+    this.run(
+      this.api.add({
+        fullName: value.fullName.trim(),
+        email: value.email.trim() || null,
+        phone: value.phone.trim() || null,
+        role: value.role,
+        password: value.password,
+      }),
+      `تمت إضافة ${value.fullName.trim()}.`,
+      this.addErrors,
+      () => this.form.reset(),
+    );
+  }
+
+  protected toggleRole(user: StaffUser): void {
+    const role = user.role === 'Manager' ? 'Employee' : 'Manager';
+    this.run(this.api.setRole(user.id, role), `أصبح ${user.fullName} ${roleName(role)}.`);
+  }
+
+  protected async toggleActive(user: StaffUser): Promise<void> {
+    if (
+      user.isActive &&
+      !(await this.confirm.ask(
+        `إيقاف حساب ${user.fullName}؟ لن يستطيع الدخول، وتنتهي جلساته المفتوحة خلال دقيقتين.`,
+        'إيقاف',
+      ))
+    ) {
+      return;
+    }
+    this.run(
+      this.api.setActive(user.id, !user.isActive),
+      user.isActive ? `تم إيقاف حساب ${user.fullName}.` : `تم تفعيل حساب ${user.fullName}.`,
+    );
+  }
+
+  protected startPassword(user: StaffUser): void {
+    this.newPassword.set('');
+    this.resetErrors.set({});
+    this.resetting.set(user);
+  }
+
+  protected savePassword(user: StaffUser): void {
+    if (!this.newPassword()) {
+      this.resetErrors.set({ password: ['required'] });
+      return;
+    }
+    this.run(
+      this.api.setPassword(user.id, this.newPassword()),
+      `تم حفظ كلمة المرور المؤقتة لـ ${user.fullName}.`,
+      this.resetErrors,
+      () => this.resetting.set(null),
+    );
+  }
+
+  /** Runs a change, then reloads the list; field errors go to the given form, others to the page. */
+  private run(
+    request: Observable<StaffUser>,
+    message: string,
+    fieldErrors?: { set(value: FieldErrors): void },
+    after?: () => void,
+  ): void {
+    this.busy.set(true);
+    this.error.set(null);
+    this.done.set(null);
+    request.subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.done.set(message);
+        after?.();
+        this.load();
+      },
+      error: (error: unknown) => {
+        this.busy.set(false);
+        const failure = readApiFailure(error);
+        if (fieldErrors && Object.keys(failure.fields).length > 0) {
+          fieldErrors.set(failure.fields);
+        } else {
+          this.error.set(failureText(error));
+        }
+      },
+    });
+  }
+
+  private load(): void {
+    this.api.list().subscribe({
+      next: (users) => {
+        this.users.set(users);
+        this.loaded.set(true);
+      },
+      error: (error: unknown) => this.error.set(failureText(error)),
+    });
+  }
+}

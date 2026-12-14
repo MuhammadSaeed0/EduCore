@@ -40,6 +40,7 @@ const messages: Record<string, string> = {
   missing_image: 'ارفع صورة صفحة الدخول أولًا.',
   invalid_image: 'الصورة لازم تكون PNG أو JPEG أو WebP.',
   too_large: 'حجم الملف أكبر من المسموح.',
+  self: 'لا يمكنك تغيير حسابك من هنا. لتغيير كلمة مرورك استخدم صفحة كلمة المرور.',
 };
 
 export function errorMessage(code: string): string {

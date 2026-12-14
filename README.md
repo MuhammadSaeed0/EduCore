@@ -142,6 +142,28 @@ The security stamp changes, so the user's other sessions end at their next stamp
 `/password`, linked from the top bar. Platform admins give a new manager a temporary password;
 the manager changes it there.
 
+## Staff accounts
+
+Managers manage their centre's accounts (`UsersController`, `StaffService`, managers only):
+
+| Endpoint | Does |
+| --- | --- |
+| `GET /api/users` | the centre's accounts, active first, with `role` (`Manager` or `Employee`) |
+| `POST /api/users` | a manager or an employee: name, e-mail and/or phone, role, temporary password |
+| `PUT /api/users/{id}/role` | `{ role }` |
+| `PUT /api/users/{id}/active` | `{ active }`: a deactivated account cannot sign in |
+| `PUT /api/users/{id}/password` | `{ password }`: a new temporary password |
+
+A manager never changes their own account here (`409 self`; they use their own password page),
+so a centre always keeps the active manager making the change. Accounts of other centres and
+platform accounts answer 404. A role change, deactivation or new password changes the security
+stamp, so the person's open sessions end at the next stamp check (within 2 minutes). Every change
+is in the audit trail (`settings.staff_*`; never the password). In the client: "الحسابات" (manager
+menu).
+
+Known limit: two managers deactivating or demoting each other at the same moment could both
+succeed; the platform administration can always add a manager.
+
 ## Platform administration
 
 `/api/platform/*` (`PlatformController`) serves platform admins on platform hosts only. On any
@@ -182,7 +204,7 @@ throws on any update or delete of one.
 | `payments` | `created`, `voided` (receipt number, amount, reason) |
 | `charges` | `generated` (month, how many), `discount_set` (charge, amount, reason) |
 | `students` | student and group archived / restored (only when the state changes), enrollment ended |
-| `settings` | `feature_set`, `password_changed` |
+| `settings` | `feature_set`, `password_changed`, branding, staff accounts (`staff_added`, `staff_role_set`, `staff_deactivated`, `staff_reactivated`, `staff_password_set`) |
 | `platform` | centre created / updated, status, plan, domains, manager added |
 
 Each entry keeps the centre, the user's id and name at the time, whether it came from the

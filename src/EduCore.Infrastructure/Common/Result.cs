@@ -105,6 +105,9 @@ public static class ErrorCodes
     public const string IsPrimary = "is_primary";
     public const string InvalidEmail = "invalid_email";
     public const string WeakPassword = "weak_password";
+
+    /// <summary>The change would apply to the signed-in user's own account.</summary>
+    public const string Self = "self";
     public const string InvalidColor = "invalid_color";
     public const string LowContrast = "low_contrast";
     public const string MissingImage = "missing_image";

@@ -3,7 +3,14 @@ import { featureNames } from '../core/features';
 import { formatScore } from '../core/api/exams.api';
 import { expenseCategoryName } from '../core/api/expenses.api';
 import { PayKind, PayRule, describeRule } from '../core/api/payroll.api';
-import { centreStatusNames, formatDate, formatMoney, formatMonth, planName } from './format';
+import {
+  centreStatusNames,
+  formatDate,
+  formatMoney,
+  formatMonth,
+  planName,
+  roleName,
+} from './format';
 
 export const auditAreaNames: Record<AuditArea, string> = {
   payments: 'المدفوعات',
@@ -42,6 +49,11 @@ const actionNames: Record<string, string> = {
   'settings.logo_removed': 'حذف الشعار',
   'settings.login_image_set': 'رفع صورة صفحة الدخول',
   'settings.login_image_removed': 'حذف صورة صفحة الدخول',
+  'settings.staff_added': 'إضافة حساب',
+  'settings.staff_role_set': 'تغيير صلاحية حساب',
+  'settings.staff_deactivated': 'إيقاف حساب',
+  'settings.staff_reactivated': 'تفعيل حساب',
+  'settings.staff_password_set': 'كلمة مرور مؤقتة لحساب',
   'platform.centre_created': 'إنشاء السنتر',
   'platform.centre_updated': 'تعديل بيانات السنتر',
   'platform.status_set': 'تغيير حالة السنتر',
@@ -134,6 +146,14 @@ export function describeAudit(item: AuditItem): string {
       return `${featureNames[ref] ?? ref}: ${d['enabled'] ? 'تشغيل' : 'إيقاف'}`;
     case 'settings.branding_set':
       return text(d['primaryColor']) || 'اللون الافتراضي';
+    case 'settings.staff_added':
+      return `${text(d['fullName'])}، ${roleName(text(d['role']))}`;
+    case 'settings.staff_role_set':
+      return `${text(d['fullName'])}: من ${roleName(text(d['from']))} إلى ${roleName(text(d['to']))}`;
+    case 'settings.staff_deactivated':
+    case 'settings.staff_reactivated':
+    case 'settings.staff_password_set':
+      return text(d['fullName']);
     case 'platform.centre_created':
       return `${text(d['name'])}، ${text(d['hostName'])}`;
     case 'platform.centre_updated':

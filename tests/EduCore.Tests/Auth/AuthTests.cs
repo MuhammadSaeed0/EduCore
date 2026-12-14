@@ -278,7 +278,7 @@ public sealed class AuthTests(ApiFixture fixture)
         using var response = await browser.GetAsync("/api/users");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var users = await response.Content.ReadFromJsonAsync<List<UserListItem>>();
+        var users = await response.Content.ReadFromJsonAsync<List<StaffView>>();
         Assert.NotNull(users);
 
         var ids = users.Select(u => u.Id).ToHashSet();

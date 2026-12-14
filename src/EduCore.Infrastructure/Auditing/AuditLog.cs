@@ -46,6 +46,11 @@ public static class AuditActions
     public const string LogoRemoved = "settings.logo_removed";
     public const string LoginImageSet = "settings.login_image_set";
     public const string LoginImageRemoved = "settings.login_image_removed";
+    public const string StaffAdded = "settings.staff_added";
+    public const string StaffRoleSet = "settings.staff_role_set";
+    public const string StaffDeactivated = "settings.staff_deactivated";
+    public const string StaffReactivated = "settings.staff_reactivated";
+    public const string StaffPasswordSet = "settings.staff_password_set";
     public const string CentreCreated = "platform.centre_created";
     public const string CentreUpdated = "platform.centre_updated";
     public const string CentreStatusSet = "platform.status_set";

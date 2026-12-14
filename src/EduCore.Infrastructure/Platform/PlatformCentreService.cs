@@ -366,7 +366,7 @@ public sealed partial class PlatformCentreService(
         if (!result.Succeeded)
         {
             // Several password rules can fail at once; report each field and code once.
-            foreach (var (field, code) in result.Errors.Select(AccountError).Distinct())
+            foreach (var (field, code) in result.Errors.Select(AccountErrors.ToField).Distinct())
             {
                 errors.Add(field, code);
             }
@@ -487,18 +487,6 @@ public sealed partial class PlatformCentreService(
 
         return host;
     }
-
-    private static (string Field, string Code) AccountError(string code) => code switch
-    {
-        "invalid_full_name" => ("fullName", ErrorCodes.Required),
-        "email_or_phone_required" => ("email", ErrorCodes.Required),
-        "invalid_email" => ("email", ErrorCodes.InvalidEmail),
-        "duplicate_email" => ("email", ErrorCodes.Duplicate),
-        "invalid_phone" => ("phone", ErrorCodes.InvalidPhone),
-        "duplicate_phone" => ("phone", ErrorCodes.Duplicate),
-        _ when code.StartsWith("Password", StringComparison.Ordinal) => ("password", ErrorCodes.WeakPassword),
-        _ => ("form", code),
-    };
 
     /// <summary>Lower-case letters, digits and inner hyphens.</summary>
     [GeneratedRegex("^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$", RegexOptions.CultureInvariant)]

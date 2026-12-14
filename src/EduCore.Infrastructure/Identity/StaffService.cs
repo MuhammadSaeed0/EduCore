@@ -1,0 +1,215 @@
+using EduCore.Infrastructure.Auditing;
+using EduCore.Infrastructure.Common;
+using EduCore.Infrastructure.Persistence;
+using EduCore.Infrastructure.Tenancy;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace EduCore.Infrastructure.Identity;
+
+public sealed record StaffView(int Id, string FullName, string? Email, string? Phone, string Role, bool IsActive);
+
+public sealed record NewStaffInput(string? FullName, string? Email, string? Phone, string? Role, string? Password);
+
+public sealed record StaffRoleInput(string? Role);
+
+public sealed record StaffActiveInput(bool? Active);
+
+public sealed record StaffPasswordInput(string? Password);
+
+/// <summary>
+/// The staff accounts of the request's centre, managed by its managers: add a manager or an
+/// employee with a temporary password, change the role, deactivate or reactivate, and set a new
+/// temporary password. A manager never changes their own account here (they use their own
+/// password page), so a centre always keeps the active manager making the change. Changes that should
+/// end a person's sessions (role, deactivation, new password) change the security stamp, so
+/// open sessions end at their next stamp check.
+/// </summary>
+public sealed class StaffService(
+    UserManager<ApplicationUser> users,
+    UserAccountService accounts,
+    EduCoreDbContext db,
+    ITenantContext tenant,
+    AuditLog audit)
+{
+    public async Task<IReadOnlyList<StaffView>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        var centreId = tenant.CentreId;
+        var rows = await db.Users.AsNoTracking()
+            .Where(u => u.CentreId == centreId)
+            .OrderByDescending(u => u.IsActive).ThenBy(u => u.FullName).ThenBy(u => u.Id)
+            .Select(u => new
+            {
+                u.Id,
+                u.FullName,
+                u.Email,
+                u.PhoneNumber,
+                u.IsActive,
+                Role = db.UserRoles.Where(ur => ur.UserId == u.Id)
+                    .Join(db.Roles, ur => ur.RoleId, r => r.Id, (_, r) => r.Name!)
+                    .FirstOrDefault(),
+            })
+            .ToListAsync(cancellationToken);
+        return [.. rows.Select(u => new StaffView(u.Id, u.FullName, u.Email, u.PhoneNumber, u.Role ?? "", u.IsActive))];
+    }
+
+    public async Task<Result<StaffView>> AddAsync(NewStaffInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var errors = new ValidationErrors();
+        var fullName = Input.RequiredText(input.FullName, ApplicationUser.FullNameMaxLength, "fullName", errors);
+        var role = CentreRole(input.Role, errors);
+        if (string.IsNullOrEmpty(input.Password))
+        {
+            errors.Add("password", ErrorCodes.Required);
+        }
+
+        if (errors.Any)
+        {
+            return Result<StaffView>.Invalid(errors);
+        }
+
+        var result = await accounts.CreateCentreUserAsync(
+            tenant.CentreId, new NewUser(fullName, input.Email, input.Phone, input.Password!, role!), cancellationToken);
+        if (!result.Succeeded)
+        {
+            foreach (var (field, code) in result.Errors.Select(AccountErrors.ToField).Distinct())
+            {
+                errors.Add(field, code);
+            }
+
+            return Result<StaffView>.Invalid(errors);
+        }
+
+        var user = result.User!;
+        await audit.RecordNowAsync(AuditActions.StaffAdded, "user", user.Id, new { user.FullName, Role = role }, cancellationToken);
+        return Result<StaffView>.Ok(new StaffView(user.Id, user.FullName, user.Email, user.PhoneNumber, role!, user.IsActive));
+    }
+
+    public async Task<Result<StaffView>> SetRoleAsync(int id, StaffRoleInput input, int actorId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        var errors = new ValidationErrors();
+        var role = CentreRole(input.Role, errors);
+        if (errors.Any)
+        {
+            return Result<StaffView>.Invalid(errors);
+        }
+
+        return await ChangeAsync(id, actorId, async (user, current) =>
+        {
+            if (current == role)
+            {
+                return null;
+            }
+
+            Check(await users.RemoveFromRoleAsync(user, current));
+            Check(await users.AddToRoleAsync(user, role!));
+            Check(await users.UpdateSecurityStampAsync(user));
+            await audit.RecordNowAsync(AuditActions.StaffRoleSet, "user", user.Id, new { user.FullName, From = current, To = role }, cancellationToken);
+            return null;
+        }, cancellationToken);
+    }
+
+    public async Task<Result<StaffView>> SetActiveAsync(int id, StaffActiveInput input, int actorId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (input.Active is not { } active)
+        {
+            return Result<StaffView>.Invalid("active", ErrorCodes.Required);
+        }
+
+        return await ChangeAsync(id, actorId, async (user, current) =>
+        {
+            if (user.IsActive == active)
+            {
+                return null;
+            }
+
+            user.IsActive = active;
+            Check(await users.UpdateAsync(user));
+            Check(await users.UpdateSecurityStampAsync(user));
+            await audit.RecordNowAsync(
+                active ? AuditActions.StaffReactivated : AuditActions.StaffDeactivated, "user", user.Id, new { user.FullName }, cancellationToken);
+            return null;
+        }, cancellationToken);
+    }
+
+    public async Task<Result<StaffView>> SetPasswordAsync(int id, StaffPasswordInput input, int actorId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (string.IsNullOrEmpty(input.Password))
+        {
+            return Result<StaffView>.Invalid("password", ErrorCodes.Required);
+        }
+
+        return await ChangeAsync(id, actorId, async (user, _) =>
+        {
+            foreach (var validator in users.PasswordValidators)
+            {
+                if (!(await validator.ValidateAsync(users, user, input.Password)).Succeeded)
+                {
+                    return Result<StaffView>.Invalid("password", ErrorCodes.WeakPassword);
+                }
+            }
+
+            Check(await users.RemovePasswordAsync(user));
+            Check(await users.AddPasswordAsync(user, input.Password));
+            // AddPasswordAsync changes the security stamp, so the person's open sessions end.
+            await audit.RecordNowAsync(AuditActions.StaffPasswordSet, "user", user.Id, new { user.FullName }, cancellationToken);
+            return null;
+        }, cancellationToken);
+    }
+
+    /// <summary>Loads a staff member of this centre (not the actor) and applies a change; null from the change means done.</summary>
+    private async Task<Result<StaffView>> ChangeAsync(
+        int id, int actorId, Func<ApplicationUser, string, Task<Result<StaffView>?>> change, CancellationToken cancellationToken)
+    {
+        var centreId = tenant.CentreId;
+        var user = await users.Users.FirstOrDefaultAsync(u => u.Id == id && u.CentreId == centreId, cancellationToken);
+        if (user is null)
+        {
+            return Result<StaffView>.NotFound();
+        }
+
+        if (user.Id == actorId)
+        {
+            return Result<StaffView>.Conflict("id", ErrorCodes.Self);
+        }
+
+        var current = (await users.GetRolesAsync(user)).FirstOrDefault(Roles.CentreRoles.Contains) ?? "";
+        var failure = await change(user, current);
+        if (failure is not null)
+        {
+            return failure;
+        }
+
+        var view = (await ListAsync(cancellationToken)).Single(s => s.Id == id);
+        return Result<StaffView>.Ok(view);
+    }
+
+    private static string? CentreRole(string? value, ValidationErrors errors)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            errors.Add("role", ErrorCodes.Required);
+            return null;
+        }
+
+        var role = Roles.CentreRoles.FirstOrDefault(r => string.Equals(r, value.Trim(), StringComparison.Ordinal));
+        if (role is null)
+        {
+            errors.Add("role", ErrorCodes.OutOfRange);
+        }
+
+        return role;
+    }
+
+    private static void Check(IdentityResult result)
+    {
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException("Identity refused a staff change: " + string.Join(", ", result.Errors.Select(e => e.Code)));
+        }
+    }
+}
