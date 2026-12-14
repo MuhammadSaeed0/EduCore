@@ -136,3 +136,9 @@ export function formatMonth(value: string): string {
   const [year, month] = value.split('-');
   return `${monthNames[Number(month) - 1]} ${year}`;
 }
+
+/** "2026-12" → "2027-01": the month after a 'yyyy-MM' month, in the same form. */
+export function nextMonth(month: string): string {
+  const [year, m] = month.split('-').map(Number);
+  return m === 12 ? `${year + 1}-01` : `${year}-${String(m + 1).padStart(2, '0')}`;
+}

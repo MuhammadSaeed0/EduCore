@@ -108,6 +108,26 @@ public sealed class ExpenseService(EduCoreDbContext db, CentreClock clock, Audit
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(actor);
 
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await books.WriteAsync("id", ct => CreateLockedAsync(input, actor, ct), cancellationToken);
+            }
+            catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
+            {
+                // Another expense took the number at the same moment; take the next one.
+                db.ChangeTracker.Clear();
+                if (attempt == Attempts)
+                {
+                    return Result<ExpenseView>.Conflict("id", ErrorCodes.Busy);
+                }
+            }
+        }
+    }
+
+    private async Task<Result<ExpenseView>> CreateLockedAsync(ExpenseInput input, Actor actor, CancellationToken cancellationToken)
+    {
         var errors = new ValidationErrors();
         if (!Enum.IsDefined(input.Category))
         {
@@ -139,38 +159,23 @@ public sealed class ExpenseService(EduCoreDbContext db, CentreClock clock, Audit
             return Result<ExpenseView>.Invalid(errors);
         }
 
-        for (var attempt = 1; ; attempt++)
+        var last = await db.Expenses.MaxAsync(e => (int?)e.Number, cancellationToken) ?? 0;
+        var expense = new Expense
         {
-            var last = await db.Expenses.MaxAsync(e => (int?)e.Number, cancellationToken) ?? 0;
-            var expense = new Expense
-            {
-                Number = last + 1,
-                Category = input.Category,
-                AmountPiasters = input.AmountPiasters,
-                SpentOn = spentOn,
-                Description = description,
-                RecordedByUserId = actor.UserId,
-                RecordedByName = Truncate(actor.Name),
-            };
-            db.Expenses.Add(expense);
-            audit.Record(AuditActions.ExpenseCreated, "expense", expense.Number,
-                new { Category = (int)expense.Category, expense.AmountPiasters, expense.SpentOn, expense.Description });
-            try
-            {
-                await db.SaveChangesAsync(cancellationToken);
-                db.ChangeTracker.Clear();
-                return await GetAsync(expense.Id, cancellationToken);
-            }
-            catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
-            {
-                // Another expense took the number at the same moment; take the next one.
-                db.ChangeTracker.Clear();
-                if (attempt == Attempts)
-                {
-                    return Result<ExpenseView>.Conflict("id", ErrorCodes.Busy);
-                }
-            }
-        }
+            Number = last + 1,
+            Category = input.Category,
+            AmountPiasters = input.AmountPiasters,
+            SpentOn = spentOn,
+            Description = description,
+            RecordedByUserId = actor.UserId,
+            RecordedByName = Truncate(actor.Name),
+        };
+        db.Expenses.Add(expense);
+        audit.Record(AuditActions.ExpenseCreated, "expense", expense.Number,
+            new { Category = (int)expense.Category, expense.AmountPiasters, expense.SpentOn, expense.Description });
+        await db.SaveChangesAsync(cancellationToken);
+        db.ChangeTracker.Clear();
+        return await GetAsync(expense.Id, cancellationToken);
     }
 
     /// <summary>Cancels an expense. It stays in the history and stops counting.</summary>
@@ -179,6 +184,11 @@ public sealed class ExpenseService(EduCoreDbContext db, CentreClock clock, Audit
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(actor);
 
+        return await books.WriteAsync("id", ct => VoidLockedAsync(id, input, actor, ct), cancellationToken);
+    }
+
+    private async Task<Result<ExpenseView>> VoidLockedAsync(int id, VoidInput input, Actor actor, CancellationToken cancellationToken)
+    {
         var expense = await db.Expenses.FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
         if (expense is null)
         {

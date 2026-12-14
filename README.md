@@ -162,8 +162,10 @@ stamp, so the person's open sessions end at the next stamp check (within 2 minut
 is in the audit trail (`settings.staff_*`; never the password). In the client: "الحسابات" (manager
 menu).
 
-Known limit: two managers deactivating or demoting each other at the same moment could both
-succeed; the platform administration can always add a manager.
+Staff changes in a centre run one at a time (the centre's `staff` lock, below), and each first
+checks that the signed-in person is still an active manager (`409 not_manager` otherwise). So two
+managers deactivating or demoting each other at the same moment cannot both succeed, even before
+the loser's session is checked again.
 
 ## Platform administration
 
@@ -310,8 +312,19 @@ client: the "إقفال الشهور" tab under reports (managers).
 A group's pay rule cannot start in a closed month (below), so closed months keep their payroll
 statement's rules.
 
-Known limits: a payment saved at the very moment its month is being closed can still get in (the
-check and the save are not one transaction).
+Every money write above checks the closed months and saves in one transaction that holds the
+centre's `books` lock shared; closing and reopening hold it exclusive. So a month cannot close
+between a write's check and its save: a write in flight finishes first, and a write that starts
+during a close waits for it and then sees the month closed. Writes do not wait for each other.
+
+### Centre locks
+
+`CentreLocks` runs a piece of work in a database transaction that holds a named lock of the
+request's centre (a SQL Server application lock, `educore/{name}/{centreId}`, released with the
+transaction). The centre always comes from the tenant context, so centres never wait on each other.
+Locks in use: `books` (shared for money writes, exclusive to close or reopen a month) and `staff`
+(exclusive for staff changes). A lock not granted within `Locks:TimeoutMilliseconds` (10 seconds
+by default) answers `409 busy` without doing anything.
 
 ## Expenses and profit
 
@@ -356,7 +369,8 @@ Full-plan feature `teacher_payroll`, off until the centre switches it on; manage
 
 Rules and payouts are in the audit trail (`payroll`). In the client: "مرتبات المدرسين" (menu); the
 rules table follows the month chosen on the page, and a change saved there applies from that
-month.
+month. When the current month is shown, a change can be set to start next month instead; the
+current month then keeps its rule and lists the coming change.
 
 ## Exams
 

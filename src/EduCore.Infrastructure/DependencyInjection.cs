@@ -50,6 +50,8 @@ public static class DependencyInjection
 
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<CentreClock>();
+        services.AddSingleton(new CentreLockOptions(configuration.GetValue("Locks:TimeoutMilliseconds", 10_000)));
+        services.AddScoped<CentreLocks>();
         services.AddScoped<CatalogService>();
         services.AddScoped<TeacherService>();
         services.AddScoped<GroupService>();

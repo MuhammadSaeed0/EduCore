@@ -14,7 +14,14 @@ import {
 import { Clock } from '../../shared/clock';
 import { FieldErrors, errorMessage, readApiFailure } from '../../shared/errors';
 import { FieldErrorsComponent } from '../../shared/field-errors';
-import { formatDate, formatMoney, formatMonth, moneyInput, parseMoney } from '../../shared/format';
+import {
+  formatDate,
+  formatMoney,
+  formatMonth,
+  moneyInput,
+  nextMonth,
+  parseMoney,
+} from '../../shared/format';
 
 export const payoutNotesMaxLength = 500;
 export const payoutVoidReasonMaxLength = 200;
@@ -223,7 +230,8 @@ export const payoutVoidReasonMaxLength = 200;
     <section class="card" aria-labelledby="rules-title">
       <h2 id="rules-title">طريقة حساب كل مجموعة في {{ monthLabel() }}</h2>
       <p class="muted">
-        التعديل يسري من الشهر المختار وما بعده، والشهور السابقة تحتفظ بطريقة حسابها.
+        التعديل يسري من الشهر المختار وما بعده، والشهور السابقة تحتفظ بطريقة حسابها. في الشهر الحالي
+        يمكن أن يبدأ التعديل من الشهر القادم.
       </p>
       <table class="data rules">
         <thead>
@@ -244,12 +252,14 @@ export const payoutVoidReasonMaxLength = 200;
                   <select
                     id="rule-kind"
                     aria-label="طريقة الحساب"
-                    [value]="ruleKind()"
                     (change)="ruleKind.set($any($event.target).value)"
                   >
-                    <option value="">بدون قاعدة</option>
+                    <!-- [selected] per option: a [value] on the select is set before its options exist. -->
+                    <option value="" [selected]="!ruleKind()">بدون قاعدة</option>
                     @for (k of kinds; track k) {
-                      <option [value]="k">{{ kindNames[k] }}</option>
+                      <option [value]="k" [selected]="ruleKind() === '' + k">
+                        {{ kindNames[k] }}
+                      </option>
                     }
                   </select>
                   @if (ruleKind()) {
@@ -266,6 +276,18 @@ export const payoutVoidReasonMaxLength = 200;
                   <app-field-errors [errors]="ruleErrors()" field="kind" />
                   <app-field-errors [errors]="ruleErrors()" field="percentBasisPoints" />
                   <app-field-errors [errors]="ruleErrors()" field="amountPiasters" />
+                  @if (fromChoices().length > 1) {
+                    <label class="rule-from">
+                      يبدأ من
+                      <select id="rule-from" (change)="ruleFrom.set($any($event.target).value)">
+                        @for (m of fromChoices(); track m) {
+                          <option [value]="m" [selected]="m === ruleFrom()">
+                            {{ monthName(m + '-01') }}
+                          </option>
+                        }
+                      </select>
+                    </label>
+                  }
                   <app-field-errors [errors]="ruleErrors()" field="from" />
                   @if (ruleError(); as message) {
                     <p class="field-error" role="alert">{{ message }}</p>
@@ -286,7 +308,9 @@ export const payoutVoidReasonMaxLength = 200;
                     <span class="muted since">من {{ monthName(r.from) }}</span>
                   }
                   @if (r.nextChange) {
-                    <span class="muted next-change">تتغير من {{ monthName(r.nextChange) }}</span>
+                    &ngsp;<span class="muted next-change"
+                      >تتغير من {{ monthName(r.nextChange) }}</span
+                    >
                   }
                 </td>
                 <td class="row-actions">
@@ -335,6 +359,7 @@ export class PayrollPage implements OnInit {
   protected readonly editing = signal<number | null>(null);
   protected readonly ruleKind = signal('');
   protected readonly ruleValue = signal('');
+  protected readonly ruleFrom = signal('');
   protected readonly ruleErrors = signal<FieldErrors>({});
   protected readonly ruleError = signal<string | null>(null);
 
@@ -353,6 +378,12 @@ export class PayrollPage implements OnInit {
       this.loadMonth();
       this.loadRules();
     }
+  }
+
+  /** Months a rule edit can start from: the month shown, and next month when this month is shown. */
+  protected fromChoices(): string[] {
+    const month = this.month();
+    return month === this.maxMonth ? [month, nextMonth(month)] : [month];
   }
 
   protected monthLabel(): string {
@@ -438,6 +469,7 @@ export class PayrollPage implements OnInit {
 
   protected edit(item: GroupPayRuleItem): void {
     this.editing.set(item.groupId);
+    this.ruleFrom.set(this.month());
     this.ruleErrors.set({});
     this.ruleError.set(null);
     const rule = item.rule;
@@ -467,18 +499,26 @@ export class PayrollPage implements OnInit {
     this.ruleErrors.set({});
     this.ruleError.set(null);
     this.busy.set(true);
+    const from = this.ruleFrom() || this.month();
     this.api
       .setRule(item.groupId, {
         kind,
         percentBasisPoints: kind === 1 ? value : null,
         amountPiasters: kind && kind !== 1 ? value : null,
-        from: `${this.month()}-01`,
+        from: `${from}-01`,
       })
       .subscribe({
         next: (saved) => {
           this.busy.set(false);
           this.editing.set(null);
-          this.rules.update((rules) => rules.map((r) => (r.groupId === saved.groupId ? saved : r)));
+          if (from === this.month()) {
+            this.rules.update((rules) =>
+              rules.map((r) => (r.groupId === saved.groupId ? saved : r)),
+            );
+          } else {
+            // A change set ahead: the month shown keeps its rule and now lists the coming change.
+            this.loadRules();
+          }
           this.loadMonth();
         },
         error: (error: unknown) => {

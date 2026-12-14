@@ -112,6 +112,28 @@ public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, Audit
     public async Task<Result<GroupPayRuleItem>> SetRuleAsync(int groupId, PayRuleInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await books.WriteAsync("from", ct => SetRuleLockedAsync(groupId, input, ct), cancellationToken);
+            }
+            catch (DbUpdateException exception) when (attempt < Attempts && DbErrors.IsRace(exception))
+            {
+                // Two managers set the group's rule for the same month at once: update the other one's row.
+                db.ChangeTracker.Clear();
+            }
+            catch (DbUpdateException exception) when (DbErrors.IsRace(exception))
+            {
+                db.ChangeTracker.Clear();
+                return Result<GroupPayRuleItem>.Conflict("from", ErrorCodes.Busy);
+            }
+        }
+    }
+
+    private async Task<Result<GroupPayRuleItem>> SetRuleLockedAsync(int groupId, PayRuleInput input, CancellationToken cancellationToken)
+    {
         var group = await db.Groups.Where(g => g.Id == groupId)
             .Select(g => new { g.Id, g.Name, g.TeacherId, TeacherName = g.Teacher!.FullName, g.IsActive })
             .FirstOrDefaultAsync(cancellationToken);
@@ -170,52 +192,34 @@ public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, Audit
             return Result<GroupPayRuleItem>.Invalid(errors);
         }
 
-        for (var attempt = 1; ; attempt++)
+        var rows = await db.GroupPayRules.Where(r => r.GroupId == groupId).ToListAsync(cancellationToken);
+        var row = rows.FirstOrDefault(r => r.EffectiveFrom == from);
+        var before = rows.Where(r => r.EffectiveFrom < from).MaxBy(r => r.EffectiveFrom);
+        if (input.Kind is null && before?.Kind is null)
         {
-            var rows = await db.GroupPayRules.Where(r => r.GroupId == groupId).ToListAsync(cancellationToken);
-            var row = rows.FirstOrDefault(r => r.EffectiveFrom == from);
-            var before = rows.Where(r => r.EffectiveFrom < from).MaxBy(r => r.EffectiveFrom);
-            if (input.Kind is null && before?.Kind is null)
+            // No rule before either: nothing to store, only an earlier change at this month to drop.
+            if (row is not null)
             {
-                // No rule before either: nothing to store, only an earlier change at this month to drop.
-                if (row is not null)
-                {
-                    db.GroupPayRules.Remove(row);
-                }
-            }
-            else
-            {
-                if (row is null)
-                {
-                    row = new GroupPayRule { GroupId = groupId, EffectiveFrom = from };
-                    db.GroupPayRules.Add(row);
-                }
-
-                row.Kind = input.Kind;
-                row.PercentBasisPoints = percent;
-                row.AmountPiasters = amount;
-            }
-
-            audit.Record(AuditActions.PayRuleSet, "group", groupId,
-                new { Group = group.Name, Kind = (int?)input.Kind, PercentBasisPoints = percent, AmountPiasters = amount, From = Months.Format(from) });
-            try
-            {
-                await db.SaveChangesAsync(cancellationToken);
-                db.ChangeTracker.Clear();
-                break;
-            }
-            catch (DbUpdateException exception) when (attempt < Attempts && DbErrors.IsRace(exception))
-            {
-                // Two managers set the group's rule for the same month at once: update the other one's row.
-                db.ChangeTracker.Clear();
-            }
-            catch (DbUpdateException exception) when (DbErrors.IsRace(exception))
-            {
-                db.ChangeTracker.Clear();
-                return Result<GroupPayRuleItem>.Conflict("from", ErrorCodes.Busy);
+                db.GroupPayRules.Remove(row);
             }
         }
+        else
+        {
+            if (row is null)
+            {
+                row = new GroupPayRule { GroupId = groupId, EffectiveFrom = from };
+                db.GroupPayRules.Add(row);
+            }
 
+            row.Kind = input.Kind;
+            row.PercentBasisPoints = percent;
+            row.AmountPiasters = amount;
+        }
+
+        audit.Record(AuditActions.PayRuleSet, "group", groupId,
+            new { Group = group.Name, Kind = (int?)input.Kind, PercentBasisPoints = percent, AmountPiasters = amount, From = Months.Format(from) });
+        await db.SaveChangesAsync(cancellationToken);
+        db.ChangeTracker.Clear();
         var saved = await RuleRowsAsync(groupId, cancellationToken);
         return Result<GroupPayRuleItem>.Ok(Item(group.Id, group.Name, group.TeacherId, group.TeacherName, group.IsActive, saved[groupId], from));
     }
@@ -382,6 +386,26 @@ public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, Audit
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(actor);
 
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await books.WriteAsync("id", ct => PayLockedAsync(input, actor, ct), cancellationToken);
+            }
+            catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
+            {
+                // Another payout took the number at the same moment; take the next one.
+                db.ChangeTracker.Clear();
+                if (attempt == Attempts)
+                {
+                    return Result<PayoutView>.Conflict("id", ErrorCodes.Busy);
+                }
+            }
+        }
+    }
+
+    private async Task<Result<PayoutView>> PayLockedAsync(PayoutInput input, Actor actor, CancellationToken cancellationToken)
+    {
         var errors = new ValidationErrors();
         var teacher = await db.Teachers.Where(t => t.Id == input.TeacherId).Select(t => new { t.Id, t.FullName }).FirstOrDefaultAsync(cancellationToken);
         if (teacher is null)
@@ -420,45 +444,35 @@ public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, Audit
             return Result<PayoutView>.Invalid(errors);
         }
 
-        for (var attempt = 1; ; attempt++)
+        var last = await db.TeacherPayouts.MaxAsync(p => (int?)p.Number, cancellationToken) ?? 0;
+        var payout = new TeacherPayout
         {
-            var last = await db.TeacherPayouts.MaxAsync(p => (int?)p.Number, cancellationToken) ?? 0;
-            var payout = new TeacherPayout
-            {
-                Number = last + 1,
-                TeacherId = teacher!.Id,
-                Month = input.Month,
-                AmountPiasters = input.AmountPiasters,
-                PaidOn = paidOn,
-                Notes = notes,
-                RecordedByUserId = actor.UserId,
-                RecordedByName = Truncate(actor.Name),
-            };
-            db.TeacherPayouts.Add(payout);
-            audit.Record(AuditActions.PayoutCreated, "payout", payout.Number,
-                new { payout.TeacherId, Teacher = teacher.FullName, Month = Months.Format(payout.Month), payout.AmountPiasters, payout.PaidOn });
-            try
-            {
-                await db.SaveChangesAsync(cancellationToken);
-                db.ChangeTracker.Clear();
-                return await PayoutAsync(payout.Id, cancellationToken);
-            }
-            catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
-            {
-                db.ChangeTracker.Clear();
-                if (attempt == Attempts)
-                {
-                    return Result<PayoutView>.Conflict("id", ErrorCodes.Busy);
-                }
-            }
-        }
+            Number = last + 1,
+            TeacherId = teacher!.Id,
+            Month = input.Month,
+            AmountPiasters = input.AmountPiasters,
+            PaidOn = paidOn,
+            Notes = notes,
+            RecordedByUserId = actor.UserId,
+            RecordedByName = Truncate(actor.Name),
+        };
+        db.TeacherPayouts.Add(payout);
+        audit.Record(AuditActions.PayoutCreated, "payout", payout.Number,
+            new { payout.TeacherId, Teacher = teacher.FullName, Month = Months.Format(payout.Month), payout.AmountPiasters, payout.PaidOn });
+        await db.SaveChangesAsync(cancellationToken);
+        db.ChangeTracker.Clear();
+        return await PayoutAsync(payout.Id, cancellationToken);
     }
 
     public async Task<Result<PayoutView>> VoidPayoutAsync(int id, VoidInput input, Actor actor, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(actor);
+        return await books.WriteAsync("id", ct => VoidPayoutLockedAsync(id, input, actor, ct), cancellationToken);
+    }
 
+    private async Task<Result<PayoutView>> VoidPayoutLockedAsync(int id, VoidInput input, Actor actor, CancellationToken cancellationToken)
+    {
         var payout = await db.TeacherPayouts.Include(p => p.Teacher).FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
         if (payout is null)
         {

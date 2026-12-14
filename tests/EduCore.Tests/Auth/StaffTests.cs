@@ -9,6 +9,8 @@ using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Platform;
 using EduCore.Infrastructure.Students;
 using EduCore.Tests.Infrastructure;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace EduCore.Tests.Auth;
 
@@ -261,5 +263,70 @@ public sealed class StaffTests(ApiFixture fixture)
                 Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             }
         }
+    }
+
+    [Fact]
+    public async Task Two_managers_cannot_remove_each_other()
+    {
+        var centre = await CentreAsync();
+        using var first = centre.Manager;
+        var second = await ReadAsync<StaffView>(await AddAsync(first, role: Roles.Manager), HttpStatusCode.Created);
+
+        // Both are signed in as managers; the first deactivates the second.
+        using (var other = await SignInAsync(centre.Host, "01000000005", Temporary))
+        {
+            await ReadAsync<StaffView>(await first.SendAsync(HttpMethod.Put, $"/api/users/{second.Id}/active", new { active = false }));
+
+            // The second one's session has not been checked again yet, but their change is refused.
+            Assert.Equal([ErrorCodes.NotManager], await ErrorsAsync(
+                await other.SendAsync(HttpMethod.Put, $"/api/users/{centre.ManagerId}/active", new { active = false }), "id", HttpStatusCode.Conflict));
+            Assert.Equal([ErrorCodes.NotManager], await ErrorsAsync(
+                await other.SendAsync(HttpMethod.Put, $"/api/users/{centre.ManagerId}/role", new { role = Roles.Employee }), "id", HttpStatusCode.Conflict));
+        }
+
+        // Same when the second one is demoted instead.
+        await ReadAsync<StaffView>(await first.SendAsync(HttpMethod.Put, $"/api/users/{second.Id}/active", new { active = true }));
+        using (var other = await SignInAsync(centre.Host, "01000000005", Temporary))
+        {
+            await ReadAsync<StaffView>(await first.SendAsync(HttpMethod.Put, $"/api/users/{second.Id}/role", new { role = Roles.Employee }));
+            Assert.Equal([ErrorCodes.NotManager], await ErrorsAsync(
+                await other.SendAsync(HttpMethod.Put, $"/api/users/{centre.ManagerId}/active", new { active = false }), "id", HttpStatusCode.Conflict));
+            Assert.Equal([ErrorCodes.NotManager], await ErrorsAsync(
+                await other.SendAsync(HttpMethod.Put, $"/api/users/{centre.ManagerId}/password", new { password = "Other-pass-456" }), "id", HttpStatusCode.Conflict));
+        }
+
+        // The first manager is untouched.
+        var list = await ReadAsync<List<StaffView>>(await first.GetAsync("/api/users"));
+        Assert.Contains(list, u => u.Id == centre.ManagerId && u.IsActive && u.Role == Roles.Manager);
+        Assert.Equal(HttpStatusCode.OK, await SignInStatusAsync(centre.Host, $"manager@{centre.Host}", TestUsers.Password));
+    }
+
+    [Fact]
+    public async Task Staff_changes_in_a_centre_wait_for_each_other()
+    {
+        var centre = await CentreAsync();
+        centre.Manager.Dispose();
+        await using var app = fixture.Factory.WithWebHostBuilder(web => web.UseSetting("Locks:TimeoutMilliseconds", "200"));
+        using var manager = new BrowserSession(app, centre.Host);
+        using (var login = await manager.LoginAsync($"manager@{centre.Host}", TestUsers.Password))
+        {
+            Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        }
+
+        var added = await ReadAsync<StaffView>(await AddAsync(manager), HttpStatusCode.Created);
+        // Another change in flight: this one waits, then gives up as busy.
+        foreach (var exclusive in new[] { true, false })
+        {
+            await using (await HeldLock.TakeAsync(fixture, centre.Id, CentreLocks.Staff, exclusive))
+            {
+                Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(
+                    await manager.SendAsync(HttpMethod.Put, $"/api/users/{added.Id}/active", new { active = false }), "id", HttpStatusCode.Conflict));
+            }
+        }
+
+        var list = await ReadAsync<List<StaffView>>(await manager.GetAsync("/api/users"));
+        Assert.True(list.Single(u => u.Id == added.Id).IsActive);
+        var off = await ReadAsync<StaffView>(await manager.SendAsync(HttpMethod.Put, $"/api/users/{added.Id}/active", new { active = false }));
+        Assert.False(off.IsActive);
     }
 }

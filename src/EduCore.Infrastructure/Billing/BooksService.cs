@@ -22,10 +22,18 @@ public sealed record ReopenInput(string? Reason);
 /// <see cref="ClosedMonth"/>. The lock follows the date the money moved (paid on, spent on), so
 /// collecting an old month's charge or paying a teacher for an old month today is still allowed.
 /// </summary>
-public sealed class BooksService(EduCoreDbContext db, CentreClock clock, AuditLog audit)
+public sealed class BooksService(EduCoreDbContext db, CentreClock clock, AuditLog audit, CentreLocks locks)
 {
     public const int ReasonMaxLength = 200;
     public const int MaxListed = 24;
+
+    /// <summary>
+    /// Runs a money write that checks <see cref="IsClosedAsync"/>: the check and the save hold the
+    /// centre's books lock (shared), so a month cannot close between them. Writes do not wait on
+    /// each other; closing or reopening a month waits for them, and they wait for it.
+    /// </summary>
+    public Task<Result<T>> WriteAsync<T>(string busyField, Func<CancellationToken, Task<Result<T>>> work, CancellationToken cancellationToken = default) =>
+        locks.RunAsync(CentreLocks.Books, exclusive: false, busyField, work, cancellationToken);
 
     /// <summary>Whether the day falls in a closed month (the latest closed month or before it).</summary>
     public Task<bool> IsClosedAsync(DateOnly day, CancellationToken cancellationToken = default)
@@ -56,6 +64,20 @@ public sealed class BooksService(EduCoreDbContext db, CentreClock clock, AuditLo
             return Result<BooksView>.Invalid("month", ErrorCodes.OutOfRange);
         }
 
+        try
+        {
+            return await locks.RunAsync(CentreLocks.Books, exclusive: true, "month", ct => CloseLockedAsync(month, actor, ct), cancellationToken);
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
+        {
+            // Another manager closed the same month at the same moment.
+            db.ChangeTracker.Clear();
+            return Result<BooksView>.Conflict("month", ErrorCodes.AlreadyClosed);
+        }
+    }
+
+    private async Task<Result<BooksView>> CloseLockedAsync(DateOnly month, Actor actor, CancellationToken cancellationToken)
+    {
         var last = await db.ClosedMonths.MaxAsync(m => (DateOnly?)m.Month, cancellationToken);
         if (last is { } through)
         {
@@ -77,17 +99,7 @@ public sealed class BooksService(EduCoreDbContext db, CentreClock clock, AuditLo
             ClosedByName = actor.Name.Length <= ClosedMonth.UserNameMaxLength ? actor.Name : actor.Name[..ClosedMonth.UserNameMaxLength],
         });
         audit.Record(AuditActions.MonthClosed, "month", Months.Format(month));
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
-        {
-            // Another manager closed the same month at the same moment.
-            db.ChangeTracker.Clear();
-            return Result<BooksView>.Conflict("month", ErrorCodes.AlreadyClosed);
-        }
-
+        await db.SaveChangesAsync(cancellationToken);
         db.ChangeTracker.Clear();
         return Result<BooksView>.Ok(await GetAsync(cancellationToken));
     }
@@ -97,6 +109,20 @@ public sealed class BooksService(EduCoreDbContext db, CentreClock clock, AuditLo
     {
         ArgumentNullException.ThrowIfNull(input);
 
+        try
+        {
+            return await locks.RunAsync(CentreLocks.Books, exclusive: true, "month", ct => ReopenLockedAsync(month, input, ct), cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another manager reopened it first.
+            db.ChangeTracker.Clear();
+            return Result<BooksView>.NotFound();
+        }
+    }
+
+    private async Task<Result<BooksView>> ReopenLockedAsync(DateOnly month, ReopenInput input, CancellationToken cancellationToken)
+    {
         var row = await db.ClosedMonths.FirstOrDefaultAsync(m => m.Month == month, cancellationToken);
         if (row is null)
         {
@@ -117,17 +143,7 @@ public sealed class BooksService(EduCoreDbContext db, CentreClock clock, AuditLo
 
         db.ClosedMonths.Remove(row);
         audit.Record(AuditActions.MonthReopened, "month", Months.Format(month), new { Reason = reason });
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            // Another manager reopened it first.
-            db.ChangeTracker.Clear();
-            return Result<BooksView>.NotFound();
-        }
-
+        await db.SaveChangesAsync(cancellationToken);
         db.ChangeTracker.Clear();
         return Result<BooksView>.Ok(await GetAsync(cancellationToken));
     }

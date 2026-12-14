@@ -348,6 +348,77 @@ describe('PayrollPage', () => {
     });
   });
 
+  it('sets a change to start next month while this month keeps its rule', async () => {
+    const { harness, el } = await open();
+    const rulesTable = el.querySelector('table.rules')!;
+    button(rulesTable.querySelector('tr[data-group="5"]')!, 'تعديل').click();
+    await harness.fixture.whenStable();
+    const from = el.querySelector<HTMLSelectElement>('#rule-from')!;
+    expect(Array.from(from.options).map((o) => o.textContent!.trim())).toEqual([
+      'ديسمبر 2026',
+      'يناير 2027',
+    ]);
+    expect(from.value).toBe('2026-12');
+
+    // Each edit starts from the month shown.
+    choose(from, 'يناير 2027');
+    button(rulesTable, 'رجوع').click();
+    await harness.fixture.whenStable();
+    button(rulesTable.querySelector('tr[data-group="5"]')!, 'تعديل').click();
+    await harness.fixture.whenStable();
+    expect(el.querySelector<HTMLSelectElement>('#rule-from')!.value).toBe('2026-12');
+    expect(el.querySelector<HTMLSelectElement>('#rule-kind')!.value).toBe('1');
+    button(rulesTable, 'حفظ').click();
+    http
+      .expectOne((r) => r.url === '/api/payroll/rules/5' && r.body.from === '2026-12-01')
+      .flush({ errors: { from: ['month_closed'] } }, { status: 400, statusText: 'Bad Request' });
+    await harness.fixture.whenStable();
+    choose(el.querySelector<HTMLSelectElement>('#rule-from')!, 'يناير 2027');
+    type(el.querySelector<HTMLInputElement>('#rule-value')!, '80');
+    await harness.fixture.whenStable();
+    button(rulesTable, 'حفظ').click();
+    const put = http.expectOne('/api/payroll/rules/5');
+    expect(put.request.body).toEqual({
+      kind: 1,
+      percentBasisPoints: 8000,
+      amountPiasters: null,
+      from: '2027-01-01',
+    });
+    put.flush({
+      ...rules[0],
+      rule: { kind: 1, percentBasisPoints: 8000, amountPiasters: null },
+      from: '2027-01-01',
+    });
+    // December's list is asked again rather than showing January's rule as December's.
+    http
+      .expectOne('/api/payroll/rules?month=2026-12')
+      .flush([{ ...rules[0], nextChange: '2027-01-01' }, rules[1]]);
+    flushMonth();
+    await harness.fixture.whenStable();
+    expect(cells(rulesTable.querySelector('tr[data-group="5"]')!)[2]).toBe(
+      '70% من المحصل من سبتمبر 2026 تتغير من يناير 2027',
+    );
+  });
+
+  it('starts a change in the month shown when an earlier month is shown', async () => {
+    const { harness, el } = await open();
+    const input = el.querySelector<HTMLInputElement>('input[type=month]')!;
+    input.value = '2026-11';
+    input.dispatchEvent(new Event('change'));
+    http.expectOne('/api/payroll?month=2026-11').flush({ ...statement, month: '2026-11-01' });
+    http
+      .expectOne('/api/payroll/payouts?month=2026-11&pageSize=200')
+      .flush({ items: [], total: 0, page: 1, pageSize: 200 });
+    http.expectOne('/api/payroll/rules?month=2026-11').flush(rules);
+    await harness.fixture.whenStable();
+    const rulesTable = el.querySelector('table.rules')!;
+    button(rulesTable.querySelector('tr[data-group="5"]')!, 'تعديل').click();
+    await harness.fixture.whenStable();
+    expect(el.querySelector('#rule-from')).toBeNull();
+    button(rulesTable, 'حفظ').click();
+    expect(http.expectOne('/api/payroll/rules/5').request.body.from).toBe('2026-11-01');
+  });
+
   it('removes a rule and shows the server’s reasons', async () => {
     const { harness, el } = await open();
     const rulesTable = el.querySelector('table.rules')!;

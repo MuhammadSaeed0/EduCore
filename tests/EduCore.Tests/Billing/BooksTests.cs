@@ -14,6 +14,8 @@ using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Payroll;
 using EduCore.Infrastructure.Platform;
 using EduCore.Tests.Infrastructure;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -29,7 +31,7 @@ public sealed class BooksTests(ApiFixture fixture)
     private static readonly DateOnly August = new(2026, 8, 1);
     private static readonly DateOnly September = new(2026, 9, 1);
 
-    private sealed record Centre(int Id, BrowserSession Manager, BrowserSession Employee, CentreData Data, int ExpenseId, int PayoutId);
+    private sealed record Centre(int Id, string Host, BrowserSession Manager, BrowserSession Employee, CentreData Data, int ExpenseId, int PayoutId);
 
     private async Task<Centre> CentreAsync()
     {
@@ -101,12 +103,12 @@ public sealed class BooksTests(ApiFixture fixture)
             await ReadAsync<FeatureState>(await managerSession.SendAsync(HttpMethod.Put, $"/api/features/{feature}", new { enabled = true }));
         }
 
-        return new Centre(centreId, managerSession, await SignInAsync(host, "01000000008"), data, expense.Id, payout.Id);
+        return new Centre(centreId, host, managerSession, await SignInAsync(host, "01000000008"), data, expense.Id, payout.Id);
     }
 
-    private async Task<BrowserSession> SignInAsync(string host, string login)
+    private async Task<BrowserSession> SignInAsync(string host, string login, WebApplicationFactory<Program>? factory = null)
     {
-        var browser = new BrowserSession(fixture.Factory, host);
+        var browser = new BrowserSession(factory ?? fixture.Factory, host);
         using var response = await browser.LoginAsync(login, TestUsers.Password);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return browser;
@@ -317,5 +319,102 @@ public sealed class BooksTests(ApiFixture fixture)
         var books = await ReadAsync<BooksView>(await a.GetAsync("/api/books"));
         Assert.Null(books.ClosedThrough);
         await ReadAsync<PaymentView>(await PayAsync(a, mine.Data, new DateOnly(2026, 9, 20)), HttpStatusCode.Created);
+    }
+
+    /// <summary>The app with a short wait for locks, so a held lock answers busy quickly.</summary>
+    private WebApplicationFactory<Program> QuickLocks() =>
+        fixture.Factory.WithWebHostBuilder(web => web.UseSetting("Locks:TimeoutMilliseconds", "200"));
+
+    [Fact]
+    public async Task Money_writes_wait_while_a_month_is_being_closed()
+    {
+        var centre = await CentreAsync();
+        var other = await CentreAsync();
+        centre.Manager.Dispose();
+        centre.Employee.Dispose();
+        other.Manager.Dispose();
+        other.Employee.Dispose();
+        await using var app = QuickLocks();
+        using var manager = await SignInAsync(centre.Host, $"manager@{centre.Host}", app);
+        using var otherManager = await SignInAsync(other.Host, $"manager@{other.Host}", app);
+
+        await using (await HeldLock.TakeAsync(fixture, centre.Id, CentreLocks.Books, exclusive: true))
+        {
+            // Every money write in this centre waits for the close, then gives up as busy.
+            var reason = new { reason = "Mistake" };
+            Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(await PayAsync(manager, centre.Data, Today), "allocations", HttpStatusCode.Conflict));
+            Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(await SpendAsync(manager, Today), "id", HttpStatusCode.Conflict));
+            Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(await PayTeacherAsync(manager, centre.Data, September, Today), "id", HttpStatusCode.Conflict));
+            Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(await manager.PostAsync($"/api/payments/{centre.Data.PaymentId}/void", reason), "id", HttpStatusCode.Conflict));
+            Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(await manager.PostAsync($"/api/expenses/{centre.ExpenseId}/void", reason), "id", HttpStatusCode.Conflict));
+            Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(await manager.PostAsync($"/api/payroll/payouts/{centre.PayoutId}/void", reason), "id", HttpStatusCode.Conflict));
+            Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(await manager.PostAsync("/api/charges/generate?month=2026-10", new { }), "month", HttpStatusCode.Conflict));
+            Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(
+                await manager.SendAsync(HttpMethod.Put, $"/api/charges/{centre.Data.ChargeId}/discount", new { discountPiasters = 1000, reason = "Sibling" }),
+                "discountPiasters", HttpStatusCode.Conflict));
+            Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(
+                await manager.SendAsync(HttpMethod.Put, $"/api/payroll/rules/{centre.Data.GroupId}", new { kind = 3, amountPiasters = 100000 }),
+                "from", HttpStatusCode.Conflict));
+
+            // Another centre does not wait.
+            await ReadAsync<PaymentView>(await PayAsync(otherManager, other.Data, Today), HttpStatusCode.Created);
+        }
+
+        await using (var db = fixture.CreateDbContext())
+        {
+            Assert.Equal(1, await db.Payments.IgnoreQueryFilters().CountAsync(p => p.CentreId == centre.Id && p.VoidedAtUtc == null));
+            Assert.Equal(1, await db.Expenses.IgnoreQueryFilters().CountAsync(e => e.CentreId == centre.Id && e.VoidedAtUtc == null));
+            Assert.Equal(1, await db.TeacherPayouts.IgnoreQueryFilters().CountAsync(p => p.CentreId == centre.Id && p.VoidedAtUtc == null));
+            Assert.Equal(0, await db.MonthlyCharges.IgnoreQueryFilters().CountAsync(c => c.CentreId == centre.Id && c.DiscountPiasters > 0));
+            Assert.False(await db.GroupPayRules.IgnoreQueryFilters().AnyAsync(r => r.CentreId == centre.Id));
+        }
+
+        // Once the close is done, writes go through again.
+        await ReadAsync<PaymentView>(await PayAsync(manager, centre.Data, Today), HttpStatusCode.Created);
+    }
+
+    [Fact]
+    public async Task A_month_does_not_close_or_reopen_while_money_is_being_recorded()
+    {
+        var centre = await CentreAsync();
+        centre.Manager.Dispose();
+        centre.Employee.Dispose();
+        await using var app = QuickLocks();
+        using var manager = await SignInAsync(centre.Host, $"manager@{centre.Host}", app);
+        await ReadAsync<BooksView>(await CloseAsync(manager, Format(August)));
+
+        await using (await HeldLock.TakeAsync(fixture, centre.Id, CentreLocks.Books, exclusive: false))
+        {
+            Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(await CloseAsync(manager, Format(September)), "month", HttpStatusCode.Conflict));
+            Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(await ReopenAsync(manager, Format(August), "Typo"), "month", HttpStatusCode.Conflict));
+
+            // Money writes do not wait for each other.
+            await ReadAsync<PaymentView>(await PayAsync(manager, centre.Data, Today), HttpStatusCode.Created);
+        }
+
+        var books = await ReadAsync<BooksView>(await CloseAsync(manager, Format(September)));
+        Assert.Equal(September, books.ClosedThrough);
+    }
+
+    [Fact]
+    public async Task A_payment_started_during_a_close_waits_and_then_finds_the_month_closed()
+    {
+        var centre = await CentreAsync();
+        using var manager = centre.Manager;
+        centre.Employee.Dispose();
+        var managerId = await fixture.CreateDbContext().Users.Where(u => u.Email == $"manager@{centre.Host}").Select(u => u.Id).SingleAsync();
+
+        await using var close = await HeldLock.TakeAsync(fixture, centre.Id, CentreLocks.Books, exclusive: true);
+        await close.Db.Database.ExecuteSqlAsync(
+            $"INSERT INTO ClosedMonths (CentreId, Month, ClosedByUserId, ClosedByName, CreatedAtUtc) VALUES ({centre.Id}, {September}, {managerId}, {"Books Manager"}, {DateTime.UtcNow})");
+
+        var payment = PayAsync(manager, centre.Data, new DateOnly(2026, 9, 20));
+        await Task.Delay(500);
+        Assert.False(payment.IsCompleted, "The payment should wait for the close.");
+
+        await close.CommitAsync();
+        Assert.Equal([ErrorCodes.MonthClosed], await ErrorsAsync(await payment, "paidOn", HttpStatusCode.BadRequest));
+        await using var db = fixture.CreateDbContext();
+        Assert.Equal(1, await db.Payments.IgnoreQueryFilters().CountAsync(p => p.CentreId == centre.Id));
     }
 }

@@ -78,6 +78,9 @@ public sealed class ValidationErrors
 public static class ErrorCodes
 {
     public const string Required = "required";
+
+    /// <summary>The signed-in person is no longer an active manager of the centre (changed meanwhile).</summary>
+    public const string NotManager = "not_manager";
     public const string TooLong = "too_long";
     public const string OutOfRange = "out_of_range";
     public const string InvalidPhone = "invalid_phone";

@@ -3,6 +3,7 @@ import {
   formatMoney,
   formatTime,
   moneyInput,
+  nextMonth,
   parseMoney,
   toApiTime,
   toInputTime,
@@ -61,5 +62,11 @@ describe('format', () => {
   it('formats API dates as day/month/year', () => {
     expect(formatDate('2026-12-03')).toBe('03/12/2026');
     expect(formatDate(null)).toBe('');
+  });
+
+  it('gives the next month, across the year end', () => {
+    expect(nextMonth('2026-03')).toBe('2026-04');
+    expect(nextMonth('2026-09')).toBe('2026-10');
+    expect(nextMonth('2026-12')).toBe('2027-01');
   });
 });

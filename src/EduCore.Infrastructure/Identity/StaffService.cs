@@ -30,7 +30,8 @@ public sealed class StaffService(
     UserAccountService accounts,
     EduCoreDbContext db,
     ITenantContext tenant,
-    AuditLog audit)
+    AuditLog audit,
+    CentreLocks locks)
 {
     public async Task<IReadOnlyList<StaffView>> ListAsync(CancellationToken cancellationToken = default)
     {
@@ -161,11 +162,25 @@ public sealed class StaffService(
         }, cancellationToken);
     }
 
-    /// <summary>Loads a staff member of this centre (not the actor) and applies a change; null from the change means done.</summary>
-    private async Task<Result<StaffView>> ChangeAsync(
+    /// <summary>
+    /// Loads a staff member of this centre (not the actor) and applies a change; null from the change means done.
+    /// Changes run one at a time per centre, and each first checks that the actor is still an active
+    /// manager: two managers deactivating or demoting each other at once cannot both succeed.
+    /// </summary>
+    private Task<Result<StaffView>> ChangeAsync(
+        int id, int actorId, Func<ApplicationUser, string, Task<Result<StaffView>?>> change, CancellationToken cancellationToken) =>
+        locks.RunAsync(CentreLocks.Staff, exclusive: true, "id", ct => ChangeLockedAsync(id, actorId, change, ct), cancellationToken);
+
+    private async Task<Result<StaffView>> ChangeLockedAsync(
         int id, int actorId, Func<ApplicationUser, string, Task<Result<StaffView>?>> change, CancellationToken cancellationToken)
     {
         var centreId = tenant.CentreId;
+        var actor = await users.Users.FirstOrDefaultAsync(u => u.Id == actorId && u.CentreId == centreId && u.IsActive, cancellationToken);
+        if (actor is null || !await users.IsInRoleAsync(actor, Roles.Manager))
+        {
+            return Result<StaffView>.Conflict("id", ErrorCodes.NotManager);
+        }
+
         var user = await users.Users.FirstOrDefaultAsync(u => u.Id == id && u.CentreId == centreId, cancellationToken);
         if (user is null)
         {

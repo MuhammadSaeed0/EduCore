@@ -97,17 +97,20 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
 
         for (var attempt = 1; ; attempt++)
         {
-            var (result, payment) = await TryCreateAsync(input, actor, cancellationToken);
-            if (result is not null)
-            {
-                return result;
-            }
-
             try
             {
-                await db.SaveChangesAsync(cancellationToken);
-                db.ChangeTracker.Clear();
-                return await GetAsync(payment!.Id, cancellationToken);
+                return await books.WriteAsync("allocations", async ct =>
+                {
+                    var (result, payment) = await TryCreateAsync(input, actor, ct);
+                    if (result is not null)
+                    {
+                        return result;
+                    }
+
+                    await db.SaveChangesAsync(ct);
+                    db.ChangeTracker.Clear();
+                    return await GetAsync(payment!.Id, ct);
+                }, cancellationToken);
             }
             catch (Exception exception) when (DbErrors.IsRace(exception))
             {
@@ -220,47 +223,9 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
 
         for (var attempt = 1; ; attempt++)
         {
-            var payment = await db.Payments.Include(p => p.Allocations).ThenInclude(a => a.Charge)
-                .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
-            if (payment is null)
-            {
-                return Result<PaymentView>.NotFound();
-            }
-
-            var errors = new ValidationErrors();
-            var reason = Input.RequiredText(input.Reason, Payment.VoidReasonMaxLength, "reason", errors);
-            if (errors.Any)
-            {
-                return Result<PaymentView>.Invalid(errors);
-            }
-
-            if (payment.IsVoided)
-            {
-                return Result<PaymentView>.Conflict("id", ErrorCodes.AlreadyVoided);
-            }
-
-            if (await books.IsClosedAsync(payment.PaidOn, cancellationToken))
-            {
-                return Result<PaymentView>.Conflict("id", ErrorCodes.MonthClosed);
-            }
-
-            payment.VoidedAtUtc = DateTime.UtcNow;
-            payment.VoidedByUserId = actor.UserId;
-            payment.VoidedByName = Truncate(actor.Name);
-            payment.VoidReason = reason;
-            foreach (var allocation in payment.Allocations)
-            {
-                allocation.Charge!.PaidPiasters -= allocation.AmountPiasters;
-            }
-
-            audit.Record(AuditActions.PaymentVoided, "payment", payment.ReceiptNumber,
-                new { payment.StudentId, payment.AmountPiasters, Reason = reason });
-
             try
             {
-                await db.SaveChangesAsync(cancellationToken);
-                db.ChangeTracker.Clear();
-                return await GetAsync(id, cancellationToken);
+                return await books.WriteAsync("id", ct => VoidLockedAsync(id, input, actor, ct), cancellationToken);
             }
             catch (DbUpdateConcurrencyException) when (attempt < Attempts)
             {
@@ -268,9 +233,53 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
             }
             catch (DbUpdateConcurrencyException)
             {
+                db.ChangeTracker.Clear();
                 return Result<PaymentView>.Conflict("id", ErrorCodes.Busy);
             }
         }
+    }
+
+    private async Task<Result<PaymentView>> VoidLockedAsync(int id, VoidInput input, Actor actor, CancellationToken cancellationToken)
+    {
+        var payment = await db.Payments.Include(p => p.Allocations).ThenInclude(a => a.Charge)
+            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+        if (payment is null)
+        {
+            return Result<PaymentView>.NotFound();
+        }
+
+        var errors = new ValidationErrors();
+        var reason = Input.RequiredText(input.Reason, Payment.VoidReasonMaxLength, "reason", errors);
+        if (errors.Any)
+        {
+            return Result<PaymentView>.Invalid(errors);
+        }
+
+        if (payment.IsVoided)
+        {
+            return Result<PaymentView>.Conflict("id", ErrorCodes.AlreadyVoided);
+        }
+
+        if (await books.IsClosedAsync(payment.PaidOn, cancellationToken))
+        {
+            return Result<PaymentView>.Conflict("id", ErrorCodes.MonthClosed);
+        }
+
+        payment.VoidedAtUtc = DateTime.UtcNow;
+        payment.VoidedByUserId = actor.UserId;
+        payment.VoidedByName = Truncate(actor.Name);
+        payment.VoidReason = reason;
+        foreach (var allocation in payment.Allocations)
+        {
+            allocation.Charge!.PaidPiasters -= allocation.AmountPiasters;
+        }
+
+        audit.Record(AuditActions.PaymentVoided, "payment", payment.ReceiptNumber,
+            new { payment.StudentId, payment.AmountPiasters, Reason = reason });
+
+        await db.SaveChangesAsync(cancellationToken);
+        db.ChangeTracker.Clear();
+        return await GetAsync(id, cancellationToken);
     }
 
     public async Task<Result<PaymentView>> GetAsync(int id, CancellationToken cancellationToken = default)
