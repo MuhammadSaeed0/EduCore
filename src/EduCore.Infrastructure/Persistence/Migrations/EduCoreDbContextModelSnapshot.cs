@@ -729,6 +729,93 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EduCore.Domain.Exams.Exam", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("HeldOn")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("MaxScore")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("decimal(6,2)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_Exams_CentreId_Id");
+
+                    b.HasIndex("CentreId", "HeldOn");
+
+                    b.HasIndex("CentreId", "GroupId", "HeldOn");
+
+                    b.ToTable("Exams", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Exams_MaxScore", "[MaxScore] > 0 AND [MaxScore] <= 1000");
+                        });
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Exams.ExamResult", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ExamId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsAbsent")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal?>("Score")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("decimal(6,2)");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_ExamResults_CentreId_Id");
+
+                    b.HasIndex("CentreId", "StudentId");
+
+                    b.HasIndex("CentreId", "ExamId", "StudentId")
+                        .IsUnique();
+
+                    b.ToTable("ExamResults", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ExamResults_Score", "([IsAbsent] = 1 AND [Score] IS NULL) OR ([IsAbsent] = 0 AND [Score] IS NOT NULL AND [Score] >= 0)");
+                        });
+                });
+
             modelBuilder.Entity("EduCore.Domain.Expenses.Expense", b =>
                 {
                     b.Property<int>("Id")
@@ -1726,6 +1813,51 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.Navigation("Centre");
                 });
 
+            modelBuilder.Entity("EduCore.Domain.Exams.Exam", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Domain.Academics.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("CentreId", "GroupId")
+                        .HasPrincipalKey("CentreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Exams.ExamResult", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Domain.Exams.Exam", "Exam")
+                        .WithMany("Results")
+                        .HasForeignKey("CentreId", "ExamId")
+                        .HasPrincipalKey("CentreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Domain.Students.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("CentreId", "StudentId")
+                        .HasPrincipalKey("CentreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Exam");
+
+                    b.Navigation("Student");
+                });
+
             modelBuilder.Entity("EduCore.Domain.Expenses.Expense", b =>
                 {
                     b.HasOne("EduCore.Domain.Centres.Centre", null)
@@ -1942,6 +2074,11 @@ namespace EduCore.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("EduCore.Domain.Centres.Centre", b =>
                 {
                     b.Navigation("Domains");
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Exams.Exam", b =>
+                {
+                    b.Navigation("Results");
                 });
 
             modelBuilder.Entity("EduCore.Domain.Plans.Plan", b =>

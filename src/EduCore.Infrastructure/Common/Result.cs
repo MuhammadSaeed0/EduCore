@@ -96,6 +96,7 @@ public static class ErrorCodes
     public const string ExceedsRemaining = "exceeds_remaining";
     public const string BelowPaid = "below_paid";
     public const string AlreadyVoided = "already_voided";
+    public const string BelowScores = "below_scores";
     public const string Busy = "busy";
     public const string NotInPlan = "not_in_plan";
     public const string InvalidSlug = "invalid_slug";

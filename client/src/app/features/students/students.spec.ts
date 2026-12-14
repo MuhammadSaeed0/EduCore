@@ -19,6 +19,7 @@ import { choose, signInAs, type } from '../../testing/test-helpers';
 import { StudentDetailPage } from './student-detail.page';
 import { StudentFormPage } from './student-form.page';
 import { StudentsPage } from './students.page';
+import { StudentExamItem } from '../../core/api/exams.api';
 import { useCentre } from '../../testing/centre';
 
 const grades = [
@@ -300,16 +301,53 @@ describe('student pages', () => {
   });
 
   describe('detail', () => {
+    const examResults: StudentExamItem[] = [
+      {
+        examId: 41,
+        groupId: 5,
+        groupName: 'رياضيات أولى',
+        title: 'الباب الثاني',
+        heldOn: '2026-12-10',
+        maxScore: 20,
+        score: null,
+        isAbsent: true,
+      },
+      {
+        examId: 40,
+        groupId: 5,
+        groupName: 'رياضيات أولى',
+        title: 'الباب الأول',
+        heldOn: '2026-12-01',
+        maxScore: 20,
+        score: 18.5,
+        isAbsent: false,
+      },
+    ];
+
     async function openDetail(role: 'Manager' | 'Employee', value: Student = student) {
       await signInAs(role);
       const harness = await RouterTestingHarness.create('/students/7');
       http.expectOne('/api/students/7').flush(value);
       http.expectOne('/api/groups').flush(groups);
       http.expectOne('/api/students/7/attendance').flush(attendance);
+      http.expectOne('/api/students/7/exams').flush(examResults);
       http.expectOne('/api/students/7/balance').flush(balance);
       await harness.fixture.whenStable();
       return { harness, el: harness.routeNativeElement! };
     }
+
+    it('shows the student’s exam results, absences included', async () => {
+      const { el } = await openDetail('Employee');
+      const section = el.querySelector('section[aria-labelledby="exams-title"]')!;
+      const rows = Array.from(section.querySelectorAll('tbody tr')).map((r) =>
+        Array.from(r.querySelectorAll('td')).map((td) => td.textContent!.trim()),
+      );
+      expect(rows).toEqual([
+        ['10/12/2026', 'الباب الثاني', 'رياضيات أولى', 'غائب'],
+        ['01/12/2026', 'الباب الأول', 'رياضيات أولى', '18.5 من 20'],
+      ]);
+      expect(section.querySelector('a')!.getAttribute('href')).toBe('/exams/41');
+    });
 
     it('shows details and groups with dates as day/month/year', async () => {
       const { el } = await openDetail('Employee');
@@ -364,7 +402,7 @@ describe('student pages', () => {
       );
     });
 
-    it('hides the account and attendance, and asks for neither, when their features are off', async () => {
+    it('hides the account, attendance and exams, and asks for none, when their features are off', async () => {
       useCentre([]);
       await signInAs('Employee');
       const harness = await RouterTestingHarness.create('/students/7');
@@ -373,7 +411,9 @@ describe('student pages', () => {
       await harness.fixture.whenStable();
       http.expectNone('/api/students/7/attendance');
       http.expectNone('/api/students/7/balance');
+      http.expectNone('/api/students/7/exams');
       const el = harness.routeNativeElement!;
+      expect(el.querySelector('section[aria-labelledby="exams-title"]')).toBeNull();
       expect(el.querySelector('section[aria-labelledby="account-title"]')).toBeNull();
       expect(el.querySelector('section[aria-labelledby="attendance-title"]')).toBeNull();
       expect(el.querySelector('section[aria-labelledby="groups-title"]')).not.toBeNull();

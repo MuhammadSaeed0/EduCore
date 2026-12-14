@@ -5,6 +5,7 @@ using EduCore.Domain.Academics;
 using EduCore.Domain.Attendance;
 using EduCore.Domain.Billing;
 using EduCore.Domain.Centres;
+using EduCore.Domain.Exams;
 using EduCore.Domain.Expenses;
 using EduCore.Domain.Payroll;
 using EduCore.Domain.Plans;
@@ -85,6 +86,10 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
     public DbSet<GroupPayRule> GroupPayRules => Set<GroupPayRule>();
 
     public DbSet<TeacherPayout> TeacherPayouts => Set<TeacherPayout>();
+
+    public DbSet<Exam> Exams => Set<Exam>();
+
+    public DbSet<ExamResult> ExamResults => Set<ExamResult>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {

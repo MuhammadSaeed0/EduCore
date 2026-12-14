@@ -86,8 +86,8 @@ export class AuditTrailComponent implements OnInit {
   protected readonly areaNames = auditAreaNames;
   protected readonly areas = computed<AuditArea[]>(() =>
     this.centreId() === null
-      ? ['payments', 'charges', 'expenses', 'payroll', 'students', 'settings', 'platform']
-      : ['platform', 'payments', 'charges', 'expenses', 'payroll', 'students', 'settings'],
+      ? ['payments', 'charges', 'expenses', 'payroll', 'exams', 'students', 'settings', 'platform']
+      : ['platform', 'payments', 'charges', 'expenses', 'payroll', 'exams', 'students', 'settings'],
   );
   protected readonly page = signal<PagedResult<AuditItem> | null>(null);
   protected readonly error = signal<string | null>(null);

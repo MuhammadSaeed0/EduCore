@@ -157,7 +157,7 @@ export interface PagedResult<T> {
 
 /** Areas the audit trail can be filtered by. */
 export type AuditArea =
-  'payments' | 'charges' | 'expenses' | 'payroll' | 'students' | 'settings' | 'platform';
+  'payments' | 'charges' | 'expenses' | 'payroll' | 'exams' | 'students' | 'settings' | 'platform';
 
 /** One audit trail entry. `details` is a JSON object whose fields depend on the action. */
 export interface AuditItem {

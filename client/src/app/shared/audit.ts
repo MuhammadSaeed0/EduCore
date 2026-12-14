@@ -1,5 +1,6 @@
 import { AuditArea, AuditItem } from '../core/api/models';
 import { featureNames } from '../core/features';
+import { formatScore } from '../core/api/exams.api';
 import { expenseCategoryName } from '../core/api/expenses.api';
 import { PayKind, PayRule, describeRule } from '../core/api/payroll.api';
 import { centreStatusNames, formatDate, formatMoney, formatMonth, planName } from './format';
@@ -8,6 +9,7 @@ export const auditAreaNames: Record<AuditArea, string> = {
   payments: 'المدفوعات',
   charges: 'الاشتراكات',
   expenses: 'المصروفات',
+  exams: 'الامتحانات',
   payroll: 'مرتبات المدرسين',
   students: 'الطلاب والمجموعات',
   settings: 'الإعدادات',
@@ -20,6 +22,10 @@ const actionNames: Record<string, string> = {
   'charges.generated': 'إنشاء اشتراكات الشهر',
   'expenses.created': 'تسجيل مصروف',
   'expenses.voided': 'إلغاء مصروف',
+  'exams.created': 'إضافة امتحان',
+  'exams.updated': 'تعديل امتحان',
+  'exams.deleted': 'حذف امتحان',
+  'exams.results_saved': 'تسجيل درجات امتحان',
   'payroll.rule_set': 'تعديل طريقة حساب مدرس',
   'payroll.payout_created': 'صرف لمدرس',
   'payroll.payout_voided': 'إلغاء صرف لمدرس',
@@ -67,6 +73,7 @@ function parse(details: string | null): Details {
 const text = (value: unknown): string =>
   typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 const money = (value: unknown): string => (typeof value === 'number' ? formatMoney(value) : '');
+const score = (value: unknown): string => (typeof value === 'number' ? formatScore(value) : '');
 const withReason = (line: string, reason: unknown): string =>
   text(reason) ? `${line}، السبب: ${text(reason)}` : line;
 
@@ -102,6 +109,13 @@ export function describeAudit(item: AuditItem): string {
         `صرف رقم ${ref} لـ${text(d['teacher'])} بمبلغ ${money(d['amountPiasters'])}`,
         d['reason'],
       );
+    case 'exams.created':
+    case 'exams.updated':
+      return `${text(d['title'])}، ${text(d['group'])}، يوم ${formatDate(text(d['heldOn']))}، من ${score(d['maxScore'])}`;
+    case 'exams.deleted':
+      return `${text(d['title'])}، ${text(d['group'])}، ومعه ${text(d['results'])} نتيجة`;
+    case 'exams.results_saved':
+      return `${text(d['title'])}، ${text(d['group'])}: حضر ${text(d['sat'])} وغاب ${text(d['absent'])}`;
     case 'charges.generated':
       return `شهر ${formatMonth(ref)}: ${text(d['created'])} اشتراك جديد`;
     case 'charges.discount_set':

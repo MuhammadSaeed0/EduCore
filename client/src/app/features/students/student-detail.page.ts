@@ -4,6 +4,7 @@ import { AuthService } from '../../core/auth.service';
 import { CentreService } from '../../core/centre.service';
 import { Feature } from '../../core/features';
 import { AttendanceApi } from '../../core/api/attendance.api';
+import { ExamsApi, StudentExamItem, formatScore } from '../../core/api/exams.api';
 import { BillingApi } from '../../core/api/billing.api';
 import { GroupsApi } from '../../core/api/groups.api';
 import {
@@ -261,6 +262,44 @@ import { attendanceNames, formatDate, formatMoney, formatMonth } from '../../sha
           </table>
         </section>
       }
+
+      @if (examsOn()) {
+        <section class="card" aria-labelledby="exams-title">
+          <h2 id="exams-title">الامتحانات</h2>
+          <table class="data exam-results">
+            <thead>
+              <tr>
+                <th scope="col">التاريخ</th>
+                <th scope="col">الامتحان</th>
+                <th scope="col">المجموعة</th>
+                <th scope="col">الدرجة</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (x of exams(); track x.examId) {
+                <tr [attr.data-exam]="x.examId">
+                  <td dir="ltr">{{ date(x.heldOn) }}</td>
+                  <td>
+                    <a [routerLink]="['/exams', x.examId]">{{ x.title }}</a>
+                  </td>
+                  <td>{{ x.groupName }}</td>
+                  <td>
+                    {{
+                      x.isAbsent
+                        ? 'غائب'
+                        : formatScore(x.score ?? 0) + ' من ' + formatScore(x.maxScore)
+                    }}
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="4">لا توجد له نتائج امتحانات بعد.</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </section>
+      }
     }
   `,
 })
@@ -269,12 +308,16 @@ export class StudentDetailPage implements OnInit {
   private readonly api = inject(StudentsApi);
   private readonly groupsApi = inject(GroupsApi);
   private readonly attendanceApi = inject(AttendanceApi);
+  private readonly examsApi = inject(ExamsApi);
   private readonly billingApi = inject(BillingApi);
   private readonly confirm = inject(ConfirmService);
   private readonly centres = inject(CentreService);
   private readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
 
   protected readonly attendanceOn = computed(() => this.centres.hasFeature(Feature.attendance));
+  protected readonly examsOn = computed(() => this.centres.hasFeature(Feature.exams));
+  protected readonly exams = signal<StudentExamItem[]>([]);
+  protected readonly formatScore = formatScore;
   protected readonly billingOn = computed(() => this.centres.hasFeature(Feature.billing));
   protected readonly student = signal<Student | null>(null);
   protected readonly groups = signal<Group[]>([]);
@@ -316,6 +359,11 @@ export class StudentDetailPage implements OnInit {
       this.attendanceApi
         .forStudent(this.id)
         .subscribe({ next: (items) => this.attendance.set(items), error: () => undefined });
+    }
+    if (this.examsOn()) {
+      this.examsApi
+        .forStudent(this.id)
+        .subscribe({ next: (items) => this.exams.set(items), error: () => undefined });
     }
     if (this.billingOn()) {
       this.billingApi

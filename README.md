@@ -270,6 +270,24 @@ Full-plan feature `teacher_payroll`, off until the centre switches it on; manage
 
 Rules and payouts are in the audit trail (`payroll`). In the client: "مرتبات المدرسين" (menu).
 
+## Exams
+
+Full-plan feature `exams`, off until the centre switches it on. Managers and employees set exams
+and enter marks; only managers delete an exam.
+
+- **Exams** (`GET /api/exams?groupId`, `POST /api/exams`, `PUT/DELETE /api/exams/{id}`): one per
+  group and day, with a title and a full mark (up to 1000, two decimals at most). The group must
+  be active and can't be changed later. An exam can be set up to a year ahead.
+- **Marks sheet** (`GET /api/exams/{id}`, `PUT /api/exams/{id}/results`): one row per student who
+  was in the group on the exam day, plus anyone already marked. Each student gets a mark (0 to the
+  full mark) or an absence; saving replaces the sheet, so students left out lose their result.
+  Marks wait until the exam day. The full mark can't go below a recorded mark.
+- **Per student** (`GET /api/students/{id}/exams`): results newest first; shown on the student
+  page.
+
+The list shows how many sat it, how many were absent and the average of those who sat it. Exam
+changes and saved sheets are in the audit trail (`exams`). In the client: "الامتحانات" (menu).
+
 ## Tests
 
 ```bash

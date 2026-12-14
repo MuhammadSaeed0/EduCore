@@ -1,3 +1,4 @@
+using EduCore.Infrastructure.Exams;
 using EduCore.Infrastructure.Expenses;
 using EduCore.Infrastructure.Payroll;
 using EduCore.Infrastructure.Academics;
@@ -64,6 +65,7 @@ public static class DependencyInjection
         services.AddScoped<BrandingService>();
         services.AddScoped<ExpenseService>();
         services.AddScoped<PayrollService>();
+        services.AddScoped<ExamService>();
 
         services.AddDataProtection().SetApplicationName("EduCore");
         services.AddSingleton<IConfigureOptions<KeyManagementOptions>>(sp =>

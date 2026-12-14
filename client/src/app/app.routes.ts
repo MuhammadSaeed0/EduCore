@@ -149,6 +149,18 @@ export const routes: Routes = [
         loadComponent: () => import('./features/payroll/payroll.page').then((m) => m.PayrollPage),
       },
       {
+        path: 'exams',
+        canActivate: [featureGuard(Feature.exams)],
+        loadComponent: () => import('./features/exams/exams.page').then((m) => m.ExamsPage),
+      },
+      {
+        path: 'exams/:id',
+        canActivate: [featureGuard(Feature.exams)],
+        canDeactivate: [unsavedChangesGuard],
+        loadComponent: () =>
+          import('./features/exams/exam-sheet.page').then((m) => m.ExamSheetPage),
+      },
+      {
         path: 'expenses',
         canActivate: [managerGuard, featureGuard(Feature.expenses)],
         loadComponent: () =>

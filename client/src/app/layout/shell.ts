@@ -47,6 +47,13 @@ const navItems: NavItem[] = [
     feature: Feature.billing,
   },
   {
+    path: '/exams',
+    label: 'الامتحانات',
+    managerOnly: false,
+    exact: false,
+    feature: Feature.exams,
+  },
+  {
     path: '/payroll',
     label: 'مرتبات المدرسين',
     managerOnly: true,
