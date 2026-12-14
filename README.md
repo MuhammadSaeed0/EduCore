@@ -233,6 +233,16 @@ EGP (`shared/amount-words.ts`, e.g. "فقط مائتان وخمسون جنيهً
 paper size, A5 or an 80 mm receipt printer, is chosen on the receipt page and remembered on that
 device (`localStorage`), since each desk has its own printer.
 
+## Daily cash
+
+`GET /api/reports/daily?date=yyyy-MM-dd` (today by default; never a future day) is for closing the
+drawer at the end of the day. It needs `billing` and is open to all staff. It lists the payments
+dated that day (`paidOn`), the total of those not voided, the same total per person who recorded
+them (largest first), and every receipt of the day in number order with the voided ones marked.
+For managers it also subtracts the expenses and teacher payouts dated that day, each only when its
+feature is on (`expensesPiasters` / `payoutsPiasters` are null otherwise, and so not subtracted).
+In the client: the "خزنة اليوم" tab under reports, with a print button.
+
 ## Expenses and profit
 
 Full-plan feature `expenses`, off until the centre switches it on; managers only (employees get

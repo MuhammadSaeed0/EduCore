@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import {
   Charge,
   ChargeQuery,
+  DailyCashReport,
   GenerateResult,
   MonthlyReport,
   OverdueItem,
@@ -77,6 +78,11 @@ export class BillingApi {
     return this.http.get<PagedResult<OverdueItem>>('/api/reports/overdue', {
       params: params({ page: page > 1 ? page : null, pageSize }),
     });
+  }
+
+  /** One day's cash; `date` is "yyyy-MM-dd" (default today). */
+  daily(date?: string): Observable<DailyCashReport> {
+    return this.http.get<DailyCashReport>('/api/reports/daily', { params: params({ date }) });
   }
 
   monthly(month: string): Observable<MonthlyReport> {

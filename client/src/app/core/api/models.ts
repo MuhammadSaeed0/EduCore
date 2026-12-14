@@ -355,6 +355,41 @@ export interface MonthlyTeacherLine {
   remainingPiasters: number;
 }
 
+/** Who took the day's payments. */
+export interface DailyRecorderLine {
+  userId: number;
+  name: string;
+  payments: number;
+  amountPiasters: number;
+}
+
+export interface DailyReceipt {
+  id: number;
+  receiptNumber: number;
+  studentId: number;
+  studentName: string;
+  amountPiasters: number;
+  recordedByName: string;
+  createdAtUtc: string;
+  isVoided: boolean;
+}
+
+/**
+ * One day's cash by payment date. Expenses and teacher payouts are null unless the user is a
+ * manager and the feature is on; the net subtracts only those shown.
+ */
+export interface DailyCashReport {
+  date: string;
+  receivedPiasters: number;
+  payments: number;
+  voidedPayments: number;
+  expensesPiasters: number | null;
+  payoutsPiasters: number | null;
+  netPiasters: number;
+  recorders: DailyRecorderLine[];
+  receipts: DailyReceipt[];
+}
+
 export interface MonthlyReport {
   month: string;
   charges: number;

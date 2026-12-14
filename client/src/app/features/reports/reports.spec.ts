@@ -1,11 +1,22 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import {
+  ActivatedRouteSnapshot,
+  CanActivateFn,
+  Route,
+  RouterStateSnapshot,
+  UrlTree,
+  provideRouter,
+} from '@angular/router';
+import { Observable, firstValueFrom, isObservable } from 'rxjs';
+import { routes } from '../../app.routes';
+import { Feature } from '../../core/features';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { MonthlyReport } from '../../core/api/models';
+import { DailyCashReport, MonthlyReport } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
 import { signInAs } from '../../testing/test-helpers';
+import { DailyCashPage } from './daily-cash.page';
 import { MonthlyReportPage } from './monthly-report.page';
 import { OverduePage } from './overdue.page';
 import { ProfitReportPage } from './profit-report.page';
@@ -48,6 +59,52 @@ const report: MonthlyReport = {
   ],
 };
 
+const daily: DailyCashReport = {
+  date: '2026-12-13',
+  receivedPiasters: 55000,
+  payments: 2,
+  voidedPayments: 1,
+  expensesPiasters: null,
+  payoutsPiasters: null,
+  netPiasters: 55000,
+  recorders: [
+    { userId: 2, name: 'منى السيد', payments: 1, amountPiasters: 30000 },
+    { userId: 1, name: 'أحمد المدير', payments: 1, amountPiasters: 25000 },
+  ],
+  receipts: [
+    {
+      id: 40,
+      receiptNumber: 101,
+      studentId: 7,
+      studentName: 'سارة محمود',
+      amountPiasters: 30000,
+      recordedByName: 'منى السيد',
+      createdAtUtc: '2026-12-13T08:05:00',
+      isVoided: false,
+    },
+    {
+      id: 41,
+      receiptNumber: 102,
+      studentId: 8,
+      studentName: 'علي حسن',
+      amountPiasters: 10000,
+      recordedByName: 'منى السيد',
+      createdAtUtc: '2026-12-13T09:30:00',
+      isVoided: true,
+    },
+    {
+      id: 42,
+      receiptNumber: 103,
+      studentId: 9,
+      studentName: 'ريم عادل',
+      amountPiasters: 25000,
+      recordedByName: 'أحمد المدير',
+      createdAtUtc: '2026-12-13T10:00:00',
+      isVoided: false,
+    },
+  ],
+};
+
 describe('report pages', () => {
   let http: HttpTestingController;
 
@@ -58,6 +115,7 @@ describe('report pages', () => {
           { path: 'reports/overdue', component: OverduePage },
           { path: 'reports/monthly', component: MonthlyReportPage },
           { path: 'reports/profit', component: ProfitReportPage },
+          { path: 'reports/daily', component: DailyCashPage },
         ]),
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -219,5 +277,125 @@ describe('report pages', () => {
     expect(harness.routeNativeElement!.querySelector('.tabs')!.textContent).not.toContain(
       'صافي الربح',
     );
+  });
+
+  describe('daily cash', () => {
+    const text = (el: Element, selector: string) => el.querySelector(selector)?.textContent?.trim();
+
+    it('shows the day’s cash by who took it, and every receipt', async () => {
+      await signInAs('Employee');
+      const harness = await RouterTestingHarness.create('/reports/daily');
+      http.expectOne('/api/reports/daily?date=2026-12-13').flush(daily);
+      await harness.fixture.whenStable();
+      const el = harness.routeNativeElement!;
+      expect(text(el, '.tabs a.active')).toBe('خزنة اليوم');
+      expect(text(el, 'dd.received')).toBe('550 ج.م');
+      expect(text(el, 'dd.payments')).toBe('2');
+      expect(text(el, 'dd.voided')).toBe('1');
+      // Without expenses or payouts there is nothing to subtract.
+      expect(el.querySelector('dd.spent, dd.payouts, dd.net')).toBeNull();
+      expect(rows(el.querySelector('table.recorders')!)).toEqual([
+        ['منى السيد', '1', '300 ج.م'],
+        ['أحمد المدير', '1', '250 ج.م'],
+      ]);
+      const receipts = rows(el.querySelector('table.receipts')!);
+      expect(receipts[0]).toEqual(['101', 'سارة محمود', '300 ج.م', 'منى السيد', '10:05']);
+      expect(receipts[1][0]).toContain('ملغى');
+      expect(el.querySelector('tr[data-payment="41"]')!.classList).toContain('voided');
+      expect(el.querySelector('tr[data-payment="40"] a')!.getAttribute('href')).toBe(
+        '/payments/40',
+      );
+    });
+
+    it('subtracts what a manager can see going out, and loads another day', async () => {
+      await signInAs('Manager');
+      const harness = await RouterTestingHarness.create('/reports/daily');
+      http
+        .expectOne('/api/reports/daily?date=2026-12-13')
+        .flush({ ...daily, expensesPiasters: 20000, payoutsPiasters: 50000, netPiasters: -15000 });
+      await harness.fixture.whenStable();
+      const el = harness.routeNativeElement!;
+      expect(text(el, 'dd.spent')).toBe('200 ج.م');
+      expect(text(el, 'dd.payouts')).toBe('500 ج.م');
+      // The minus sign keeps its place in right-to-left text.
+      expect(text(el, 'dd.net')).toBe('\u200e-150 ج.م');
+      expect(el.querySelector('dd.net')!.classList).toContain('loss');
+
+      const input = el.querySelector<HTMLInputElement>('input[type=date]')!;
+      expect(input.max).toBe('2026-12-13');
+      input.value = '2026-12-10';
+      input.dispatchEvent(new Event('change'));
+      http.expectOne('/api/reports/daily?date=2026-12-10').flush({
+        ...daily,
+        date: '2026-12-10',
+        recorders: [],
+        receipts: [],
+        payments: 0,
+        receivedPiasters: 0,
+      });
+      await harness.fixture.whenStable();
+      expect(text(el, 'h2')).toBe('10/12/2026');
+      expect(text(el, 'table.recorders tbody')).toBe('لم تُستلم مدفوعات في هذا اليوم.');
+    });
+
+    it('shows why the server refused the day', async () => {
+      await signInAs('Employee');
+      const harness = await RouterTestingHarness.create('/reports/daily');
+      http
+        .expectOne('/api/reports/daily?date=2026-12-13')
+        .flush({ errors: { date: ['in_future'] } }, { status: 400, statusText: 'Bad Request' });
+      await harness.fixture.whenStable();
+      expect(text(harness.routeNativeElement!, '[role=alert]')).toBe(
+        'لا يمكن اختيار تاريخ لم يأت بعد.',
+      );
+    });
+  });
+});
+
+describe('report routes', () => {
+  function find(list: Route[], path: string): Route | undefined {
+    for (const route of list) {
+      if (route.path === path) {
+        return route;
+      }
+      const child = route.children && find(route.children, path);
+      if (child) {
+        return child;
+      }
+    }
+    return undefined;
+  }
+
+  async function allowed(path: string): Promise<boolean> {
+    for (const guard of find(routes, path)!.canActivate as CanActivateFn[]) {
+      const value = TestBed.runInInjectionContext(() =>
+        guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
+      );
+      const result = isObservable(value)
+        ? await firstValueFrom(value as Observable<boolean | UrlTree>)
+        : await value;
+      if (result !== true) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+  });
+
+  it('opens the daily cash to employees when billing is on', async () => {
+    await signInAs('Employee');
+    useCentre([Feature.billing]);
+    expect(await allowed('reports/daily')).toBe(true);
+  });
+
+  it('closes the daily cash when billing is off', async () => {
+    await signInAs('Manager');
+    useCentre([Feature.attendance]);
+    expect(await allowed('reports/daily')).toBe(false);
   });
 });

@@ -54,6 +54,28 @@ public sealed record MonthlyReport(
     IReadOnlyList<MonthlyGroupLine> Groups,
     IReadOnlyList<MonthlyTeacherLine> Teachers);
 
+/// <summary>Who took the day's payments (not voided), with the name they had on the latest one.</summary>
+public sealed record DailyRecorderLine(int UserId, string Name, int Payments, int AmountPiasters);
+
+public sealed record DailyReceipt(
+    int Id, int ReceiptNumber, int StudentId, string StudentName, int AmountPiasters, string RecordedByName, DateTime CreatedAtUtc, bool IsVoided);
+
+/// <summary>
+/// One day's cash, by payment date. <see cref="ExpensesPiasters"/> and <see cref="PayoutsPiasters"/>
+/// are null when not shown (only managers see them, each when its feature is on);
+/// <see cref="NetPiasters"/> subtracts only what is shown.
+/// </summary>
+public sealed record DailyCashReport(
+    DateOnly Date,
+    int ReceivedPiasters,
+    int Payments,
+    int VoidedPayments,
+    int? ExpensesPiasters,
+    int? PayoutsPiasters,
+    int NetPiasters,
+    IReadOnlyList<DailyRecorderLine> Recorders,
+    IReadOnlyList<DailyReceipt> Receipts);
+
 public sealed class BillingReportService(EduCoreDbContext db, CentreClock clock)
 {
     public const int DefaultPageSize = 50;
@@ -149,5 +171,67 @@ public sealed class BillingReportService(EduCoreDbContext db, CentreClock clock)
             cash.FirstOrDefault(c => c.Voided)?.Count ?? 0,
             groups,
             teachers));
+    }
+
+    /// <summary>
+    /// One day's cash for closing the drawer: every payment dated that day (in receipt order), the
+    /// total of those not voided, and that total per person who recorded them, largest first.
+    /// Expenses and teacher payouts dated that day are added only when asked for.
+    /// </summary>
+    public async Task<Result<DailyCashReport>> DailyAsync(
+        DateOnly? day, bool withExpenses, bool withPayouts, CancellationToken cancellationToken = default)
+    {
+        var date = day ?? clock.Today;
+        if (date > clock.Today)
+        {
+            return Result<DailyCashReport>.Invalid("date", ErrorCodes.InFuture);
+        }
+
+        if (date < Months.Earliest)
+        {
+            return Result<DailyCashReport>.Invalid("date", ErrorCodes.OutOfRange);
+        }
+
+        var payments = await db.Payments.AsNoTracking()
+            .Where(p => p.PaidOn == date)
+            .OrderBy(p => p.ReceiptNumber)
+            .Select(p => new
+            {
+                Receipt = new DailyReceipt(
+                    p.Id, p.ReceiptNumber, p.StudentId, p.Student!.FullName, p.AmountPiasters, p.RecordedByName, p.CreatedAtUtc, p.VoidedAtUtc != null),
+                p.RecordedByUserId,
+            })
+            .ToListAsync(cancellationToken);
+        var counted = payments.Where(p => !p.Receipt.IsVoided).ToList();
+        var recorders = counted
+            .GroupBy(p => p.RecordedByUserId)
+            .Select(g => new DailyRecorderLine(
+                g.Key,
+                g.OrderByDescending(p => p.Receipt.CreatedAtUtc).First().Receipt.RecordedByName,
+                g.Count(),
+                g.Sum(p => p.Receipt.AmountPiasters)))
+            .OrderByDescending(l => l.AmountPiasters).ThenBy(l => l.Name, StringComparer.Ordinal)
+            .ToList();
+
+        int? expenses = withExpenses
+            ? await db.Expenses.AsNoTracking().Where(e => e.SpentOn == date && e.VoidedAtUtc == null)
+                .SumAsync(e => (int?)e.AmountPiasters, cancellationToken) ?? 0
+            : null;
+        int? payouts = withPayouts
+            ? await db.TeacherPayouts.AsNoTracking().Where(p => p.PaidOn == date && p.VoidedAtUtc == null)
+                .SumAsync(p => (int?)p.AmountPiasters, cancellationToken) ?? 0
+            : null;
+
+        var received = counted.Sum(p => p.Receipt.AmountPiasters);
+        return Result<DailyCashReport>.Ok(new DailyCashReport(
+            date,
+            received,
+            counted.Count,
+            payments.Count - counted.Count,
+            expenses,
+            payouts,
+            received - (expenses ?? 0) - (payouts ?? 0),
+            recorders,
+            [.. payments.Select(p => p.Receipt)]));
     }
 }

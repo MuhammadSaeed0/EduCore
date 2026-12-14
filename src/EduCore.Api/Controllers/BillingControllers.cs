@@ -121,8 +121,29 @@ public sealed class PaymentsController(PaymentService payments) : EduCoreControl
 [Route("api/reports")]
 [Authorize(Roles = Roles.Staff)]
 [RequireFeature(FeatureKeys.Billing)]
-public sealed class ReportsController(BillingReportService reports) : EduCoreControllerBase
+public sealed class ReportsController(BillingReportService reports, FeatureService features) : EduCoreControllerBase
 {
+    /// <summary>One day's cash (default today). Managers also see expenses and payouts, each when its feature is on.</summary>
+    [HttpGet("daily")]
+    public async Task<ActionResult<DailyCashReport>> Daily([FromQuery] string? date, CancellationToken cancellationToken)
+    {
+        DateOnly? day = null;
+        if (date is not null)
+        {
+            if (!TryParseDate(date, out var value))
+            {
+                return Invalid("date", ErrorCodes.OutOfRange);
+            }
+
+            day = value;
+        }
+
+        var manager = User.IsInRole(Roles.Manager);
+        var withExpenses = manager && await features.IsEnabledAsync(FeatureKeys.Expenses, cancellationToken);
+        var withPayouts = manager && await features.IsEnabledAsync(FeatureKeys.TeacherPayroll, cancellationToken);
+        return FromResult(await reports.DailyAsync(day, withExpenses, withPayouts, cancellationToken));
+    }
+
     [HttpGet("overdue")]
     public Task<PagedResult<OverdueItem>> Overdue(
         [FromQuery] int page = 1, [FromQuery] int pageSize = BillingReportService.DefaultPageSize, CancellationToken cancellationToken = default) =>

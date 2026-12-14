@@ -132,6 +132,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/reports/overdue.page').then((m) => m.OverduePage),
       },
       {
+        path: 'reports/daily',
+        canActivate: [featureGuard(Feature.billing)],
+        loadComponent: () =>
+          import('./features/reports/daily-cash.page').then((m) => m.DailyCashPage),
+      },
+      {
         path: 'reports/monthly',
         canActivate: [managerGuard, featureGuard(Feature.billing, Feature.monthlyReport)],
         loadComponent: () =>
