@@ -5,8 +5,9 @@
   --surface: #ffffff;
   --surface-muted: #f1f4f7;
   --border: #d5dbe1;
-  --accent: #1f5fae;
-  --accent-text: #ffffff;
+  /* A centre's colour arrives as --brand-* variables on <html> (core/branding.ts). */
+  --accent: var(--brand-accent, #1f5fae);
+  --accent-text: var(--brand-accent-text, #ffffff);
   --success: #1d7a46;
   --danger: #b42318;
   --danger-text: #ffffff;
@@ -21,8 +22,8 @@
     --surface: #12161b;
     --surface-muted: #1f252c;
     --border: #343c45;
-    --accent: #6ea8ec;
-    --accent-text: #0b1220;
+    --accent: var(--brand-accent-dark, #6ea8ec);
+    --accent-text: var(--brand-accent-dark-text, #0b1220);
     --success: #6fd49a;
     --danger: #f59a92;
     --danger-text: #1b0b09;
@@ -209,8 +210,18 @@ fieldset.schedules > button {
 }
 
 .topbar .brand {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
   font-size: 1.15rem;
   font-weight: 700;
+}
+
+.logo {
+  display: block;
+  max-width: 10rem;
+  max-height: 2.5rem;
+  object-fit: contain;
 }
 
 .topbar .who {
@@ -258,6 +269,44 @@ fieldset.schedules > button {
 .content {
   min-width: 0;
   padding: 1.5rem;
+}
+
+/* Top navigation layout (advanced branding). */
+.layout.topnav {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto 1fr;
+}
+
+.layout.topnav .sidenav {
+  padding: 0.4rem 1rem;
+  border-inline-end: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.layout.topnav .sidenav ul {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+/* Compact density: tighter lists and forms. */
+:root[data-density='compact'] table.data th,
+:root[data-density='compact'] table.data td {
+  padding: 0.3rem 0.45rem;
+}
+
+:root[data-density='compact'] input,
+:root[data-density='compact'] select,
+:root[data-density='compact'] textarea {
+  padding: 0.3rem 0.55rem;
+}
+
+:root[data-density='compact'] .card {
+  gap: 0.6rem;
+  padding: 0.9rem;
+}
+
+:root[data-density='compact'] .content {
+  padding: 1rem;
 }
 
 @media (max-width: 48rem) {
@@ -341,6 +390,47 @@ fieldset.schedules > button {
 .card.login {
   max-width: 28rem;
   margin: 4rem auto;
+}
+
+.login-page.accent {
+  min-height: 100vh;
+  padding-block: 1px;
+  background: linear-gradient(var(--accent) 0 14rem, transparent 14rem);
+}
+
+.login-page.accent .card.login {
+  background: var(--surface);
+}
+
+.login-page.image {
+  display: grid;
+  grid-template-columns: 1fr minmax(22rem, 32rem);
+  min-height: 100vh;
+}
+
+.login-page.image .login-picture {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.login-page.image .card.login {
+  align-self: center;
+  margin: 2rem;
+}
+
+@media (max-width: 48rem) {
+  .login-page.image {
+    grid-template-columns: 1fr;
+  }
+
+  .login-page.image .login-picture {
+    max-height: 12rem;
+  }
+}
+
+.card.login .logo {
+  max-height: 4rem;
 }
 
 .card.login h1 {
@@ -644,6 +734,8 @@ tr.inline-edit td {
 }
 
 .receipt header {
+  display: grid;
+  gap: 0.25rem;
   margin-bottom: 1rem;
 }
 
@@ -651,6 +743,36 @@ tr.inline-edit td {
   margin: 0;
   color: var(--text-muted);
   font-weight: 600;
+}
+
+.receipt .contact,
+.receipt .footer {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.receipt .in-words {
+  margin: 0;
+  font-weight: 600;
+}
+
+.receipt .footer {
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--border);
+  text-align: center;
+}
+
+/* 80 mm thermal rolls: one narrow column, small type, no frame. */
+.receipt.thermal {
+  max-width: 76mm;
+  padding: 2mm;
+  font-size: 11pt;
+}
+
+.receipt.thermal table.data th,
+.receipt.thermal table.data td {
+  padding: 1mm 0.5mm;
 }
 
 .receipt.voided {
@@ -671,8 +793,22 @@ tr.inline-edit td {
   }
 
   .receipt {
+    margin: 0;
     border: 1px solid #000;
     box-shadow: none;
+  }
+
+  .receipt.thermal {
+    border: 0;
+  }
+
+  .layout,
+  .layout.topnav {
+    display: block;
+  }
+
+  .content {
+    padding: 0;
   }
 }
 
@@ -694,4 +830,51 @@ tr.inline-edit td {
   color: var(--accent);
   border-bottom-color: var(--accent);
   font-weight: 600;
+}
+
+/* ---- Branding editor preview --------------------------------------------- */
+
+.branding-preview {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.branding-preview .preview-bar {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.6rem 1rem;
+  background: var(--preview-accent);
+  color: var(--preview-text);
+}
+
+.branding-preview .preview-body {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  padding: 0.8rem 1rem;
+  background: #ffffff;
+}
+
+.branding-preview .preview-link {
+  color: var(--preview-accent);
+  text-decoration: underline;
+}
+
+.branding-preview .preview-button {
+  padding: 0.35rem 0.9rem;
+  border-radius: var(--radius);
+  background: var(--preview-accent);
+  color: var(--preview-text);
+}
+
+.branding-editor input[type='color'] {
+  width: 3.5rem;
+  height: 2.4rem;
+  padding: 0.15rem;
+}
+
+.branding-editor input[type='file'] {
+  width: auto;
 }

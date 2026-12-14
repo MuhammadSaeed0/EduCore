@@ -4,6 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { CentreService } from '../../core/centre.service';
 import { LoginPage } from './login.page';
+import { CentreBranding } from '../../core/branding';
+import { useCentre } from '../../testing/centre';
 
 describe('LoginPage', () => {
   let http: HttpTestingController;
@@ -42,6 +44,53 @@ describe('LoginPage', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('h1')!.textContent).toBe(
       'إدارة المنصة',
     );
+  });
+
+  async function renderWith(branding: Partial<CentreBranding>, platform = false) {
+    useCentre(undefined, branding);
+    TestBed.inject(CentreService).isPlatform.set(platform);
+    const fixture = TestBed.createComponent(LoginPage);
+    await fixture.whenStable();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('is plain by default, with no logo', async () => {
+    const el = await renderWith({});
+    const page = el.querySelector('.login-page')!;
+    expect(page.classList).not.toContain('accent');
+    expect(page.classList).not.toContain('image');
+    expect(el.querySelector('img')).toBeNull();
+  });
+
+  it('shows the logo and the colour band the centre chose', async () => {
+    const el = await renderWith({ loginStyle: 2, logoUrl: '/api/centre/logo?v=1' });
+    expect(el.querySelector('.login-page')!.classList).toContain('accent');
+    expect(el.querySelector('img.logo')!.getAttribute('src')).toBe('/api/centre/logo?v=1');
+    expect(el.querySelector('img.login-picture')).toBeNull();
+  });
+
+  it('shows the centre’s picture beside the form', async () => {
+    const el = await renderWith({ loginStyle: 3, loginImageUrl: '/api/centre/login-image?v=5' });
+    expect(el.querySelector('.login-page')!.classList).toContain('image');
+    expect(el.querySelector('img.login-picture')!.getAttribute('src')).toBe(
+      '/api/centre/login-image?v=5',
+    );
+  });
+
+  it('ignores the picture style when there is no picture, and any look on the platform', async () => {
+    let el = await renderWith({ loginStyle: 3 });
+    expect(el.querySelector('.login-page')!.classList).not.toContain('image');
+    expect(el.querySelector('img.login-picture')).toBeNull();
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      imports: [LoginPage],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+    el = await renderWith({ loginStyle: 2, logoUrl: '/api/centre/logo?v=1' }, true);
+    expect(el.querySelector('.login-page')!.classList).not.toContain('accent');
+    expect(el.querySelector('img')).toBeNull();
   });
 
   it('labels the field as phone number or e-mail', async () => {

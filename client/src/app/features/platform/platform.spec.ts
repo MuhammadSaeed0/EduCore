@@ -9,11 +9,24 @@ import {
   PlatformCentreSummary,
   PlatformPlan,
 } from '../../core/api/models';
+import { BrandingSettings } from '../../core/api/branding.api';
 import { ConfirmService } from '../../shared/confirm';
 import { type } from '../../testing/test-helpers';
 import { PlatformCentreDetailPage } from './centre-detail.page';
 import { PlatformCentreNewPage } from './centre-new.page';
 import { PlatformCentresPage } from './centres.page';
+
+const brandingSettings: BrandingSettings = {
+  primaryColor: null,
+  layout: 1,
+  density: 1,
+  loginStyle: 1,
+  receiptFooter: null,
+  hasLogo: false,
+  hasLoginImage: false,
+  advancedEnabled: false,
+  effective: { logoVersion: null, loginImageVersion: null },
+};
 
 describe('platform pages', () => {
   let http: HttpTestingController;
@@ -164,6 +177,7 @@ describe('platform pages', () => {
       http.expectOne('/api/platform/centres/5').flush(value);
       http.expectOne('/api/platform/plans').flush(plans);
       await harness.fixture.whenStable();
+      http.expectOne('/api/platform/centres/5/branding').flush(brandingSettings);
       http
         .expectOne('/api/platform/centres/5/audit?page=1')
         .flush({ items: audit, total: audit.length, page: 1, pageSize: 50 });

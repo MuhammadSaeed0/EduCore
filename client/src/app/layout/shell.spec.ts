@@ -30,6 +30,36 @@ describe('ShellComponent', () => {
     );
   }
 
+  async function render() {
+    const harness = await RouterTestingHarness.create('/');
+    harness.detectChanges();
+    return harness.fixture.nativeElement as HTMLElement;
+  }
+
+  it('shows the centre’s logo and its chosen top menu', async () => {
+    useCentre(undefined, { logoUrl: '/api/centre/logo?v=2', layout: 2 });
+    await signInAs('Employee');
+    const el = await render();
+    expect(el.querySelector('.brand img.logo')!.getAttribute('src')).toBe('/api/centre/logo?v=2');
+    expect(el.querySelector('.layout')!.classList).toContain('topnav');
+  });
+
+  it('keeps the side menu and no logo by default', async () => {
+    await signInAs('Employee');
+    const el = await render();
+    expect(el.querySelector('img.logo')).toBeNull();
+    expect(el.querySelector('.layout')!.classList).not.toContain('topnav');
+  });
+
+  it('never applies a centre’s look on the platform site', async () => {
+    useCentre(undefined, { logoUrl: '/api/centre/logo?v=2', layout: 2 });
+    usePlatform();
+    await signInAs('Manager');
+    const el = await render();
+    expect(el.querySelector('img.logo')).toBeNull();
+    expect(el.querySelector('.layout')!.classList).not.toContain('topnav');
+  });
+
   it('shows the audit trail and settings to managers', async () => {
     await signInAs('Manager');
     expect(await navLabels()).toEqual([

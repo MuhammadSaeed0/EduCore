@@ -219,6 +219,20 @@ are served from `GET /api/centre/logo?v=N` and `/api/centre/login-image?v=N` wit
 type, `nosniff` and a sandboxing CSP; the version in the URL changes with every upload, so the
 versioned URL is cached for a year. Every change is recorded in the audit trail (`settings`).
 
+In the client, `applyBranding` (`core/branding.ts`) puts the colours into CSS variables on
+`<html>` (`--brand-accent*`; `styles.css` falls back to the default colours without them), sets
+`data-density` and uses the logo as the tab icon. The shell shows the logo and the top menu; the
+sign-in page shows the colour band or picture. None of it applies on the platform site. Managers
+edit the look under Settings ("شكل السنتر", with a live preview); platform admins edit it on the
+centre's page. Only system fonts are used.
+
+### Receipts
+
+The printed receipt shows the centre's logo, address and phone, the amount in Arabic words for
+EGP (`shared/amount-words.ts`, e.g. "فقط مائتان وخمسون جنيهًا لا غير") and the receipt footer. The
+paper size, A5 or an 80 mm receipt printer, is chosen on the receipt page and remembered on that
+device (`localStorage`), since each desk has its own printer.
+
 ## Tests
 
 ```bash

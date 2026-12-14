@@ -1,4 +1,5 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { BillingApi } from '../../core/api/billing.api';
@@ -6,9 +7,27 @@ import { Payment } from '../../core/api/models';
 import { CentreService } from '../../core/centre.service';
 import { ConfirmService } from '../../shared/confirm';
 import { failureText, readApiFailure } from '../../shared/errors';
+import { amountInWords } from '../../shared/amount-words';
 import { formatDate, formatMoney, formatMonth } from '../../shared/format';
 
 export const voidReasonMaxLength = 200;
+
+type Paper = 'a5' | 'thermal';
+
+const paperKey = 'educore.receiptPaper';
+
+const pageSizes: Record<Paper, string> = {
+  a5: '@page { size: A5; margin: 10mm; }',
+  thermal: '@page { size: 80mm auto; margin: 2mm; }',
+};
+
+function readPaper(): Paper {
+  try {
+    return localStorage.getItem(paperKey) === 'thermal' ? 'thermal' : 'a5';
+  } catch {
+    return 'a5';
+  }
+}
 
 /** A payment's receipt, ready to print. Managers can void it; it then stays here marked as voided. */
 @Component({
@@ -23,6 +42,13 @@ export const voidReasonMaxLength = 200;
       <div class="page-header no-print">
         <p><a [routerLink]="['/students', p.studentId]">العودة إلى الطالب</a></p>
         <div class="actions">
+          <label class="toggle">
+            حجم الطباعة
+            <select [value]="paper()" (change)="setPaper($any($event.target).value)">
+              <option value="a5">ورق A5</option>
+              <option value="thermal">طابعة إيصالات 80 مم</option>
+            </select>
+          </label>
           <button type="button" (click)="print()">طباعة</button>
           <a
             class="button secondary"
@@ -33,9 +59,20 @@ export const voidReasonMaxLength = 200;
         </div>
       </div>
 
-      <article class="card receipt" [class.voided]="p.isVoided" aria-labelledby="receipt-title">
+      <article
+        class="card receipt"
+        [class.voided]="p.isVoided"
+        [class.thermal]="paper() === 'thermal'"
+        aria-labelledby="receipt-title"
+      >
         <header>
+          @if (centre.centre()?.branding?.logoUrl; as logo) {
+            <img class="logo" [src]="logo" alt="" />
+          }
           <p class="centre-name">{{ centre.centre()?.name }}</p>
+          @if (contact(); as line) {
+            <p class="contact">{{ line }}</p>
+          }
           <h1 id="receipt-title">
             إيصال رقم <span dir="ltr">{{ p.receiptNumber }}</span>
             @if (p.isVoided) {
@@ -76,9 +113,15 @@ export const voidReasonMaxLength = 200;
           </tbody>
         </table>
         <p class="total">الإجمالي: {{ money(p.amountPiasters) }}</p>
+        @if (centre.centre()?.currency === 'EGP') {
+          <p class="in-words">{{ inWords(p.amountPiasters) }}</p>
+        }
 
         @if (p.isVoided) {
           <p class="status error">ألغاه {{ p.voidedByName }}. السبب: {{ p.voidReason }}</p>
+        }
+        @if (centre.centre()?.branding?.receiptFooter; as footer) {
+          <p class="footer">{{ footer }}</p>
         }
       </article>
 
@@ -108,7 +151,7 @@ export const voidReasonMaxLength = 200;
     }
   `,
 })
-export class ReceiptPage implements OnInit {
+export class ReceiptPage implements OnInit, OnDestroy {
   protected readonly auth = inject(AuthService);
   protected readonly centre = inject(CentreService);
   private readonly api = inject(BillingApi);
@@ -121,6 +164,18 @@ export class ReceiptPage implements OnInit {
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly voidError = signal<string | null>(null);
+  /** Paper size for printing; remembered on this device, which has its own printer. */
+  protected readonly paper = signal<Paper>(readPaper());
+  protected readonly contact = computed(() => {
+    const c = this.centre.centre();
+    return [c?.address, c?.phone].filter(Boolean).join(' · ');
+  });
+  private readonly doc = inject(DOCUMENT);
+  private pageStyle: HTMLStyleElement | null = null;
+
+  ngOnDestroy(): void {
+    this.pageStyle?.remove();
+  }
 
   ngOnInit(): void {
     this.api.payment(this.id).subscribe({
@@ -129,8 +184,25 @@ export class ReceiptPage implements OnInit {
     });
   }
 
+  protected setPaper(value: string): void {
+    const paper: Paper = value === 'thermal' ? 'thermal' : 'a5';
+    this.paper.set(paper);
+    try {
+      localStorage.setItem(paperKey, paper);
+    } catch {
+      // Storage may be unavailable (private mode); the choice then lasts for this page only.
+    }
+  }
+
   protected print(): void {
+    // @page cannot depend on a class, so the page size is set just before printing.
+    this.pageStyle ??= this.doc.head.appendChild(this.doc.createElement('style'));
+    this.pageStyle.textContent = pageSizes[this.paper()];
     window.print();
+  }
+
+  protected inWords(piasters: number): string {
+    return amountInWords(piasters);
   }
 
   protected async voidPayment(payment: Payment): Promise<void> {

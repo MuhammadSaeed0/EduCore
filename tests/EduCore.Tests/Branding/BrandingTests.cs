@@ -24,7 +24,7 @@ public sealed class BrandingTests(ApiFixture fixture)
 
     private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 5, 6, 7];
 
-    private sealed record CentreLook(string Name, CentreBrandingLook Branding);
+    private sealed record CentreLook(string Name, string? Phone, string? Address, CentreBrandingLook Branding);
 
     private sealed record CentreBrandingLook(
         string? PrimaryColor,
@@ -53,7 +53,7 @@ public sealed class BrandingTests(ApiFixture fixture)
     {
         var slug = "b" + Guid.NewGuid().ToString("N")[..12];
         var detail = await ReadAsync<CentreDetail>(
-            await admin.PostAsync("/api/platform/centres", new { slug, name = "Centre " + slug, hostName = slug + ".test", planId }),
+            await admin.PostAsync("/api/platform/centres", new { slug, name = "Centre " + slug, hostName = slug + ".test", planId, phone = "01012345678", address = "12 Nile St" }),
             HttpStatusCode.Created);
         var email = $"manager@{slug}.test";
         await ReadAsync<ManagerView>(
@@ -128,6 +128,14 @@ public sealed class BrandingTests(ApiFixture fixture)
         using var admin = await AdminAsync();
         var centre = await CentreAsync(admin);
         using var manager = centre.Manager;
+
+        using (var visitor = new BrowserSession(fixture.Factory, centre.Host))
+        {
+            var info = await ReadAsync<CentreLook>(await visitor.GetAsync("/api/centre"));
+            Assert.Equal("Centre " + centre.Host[..^5], info.Name);
+            Assert.Equal("01012345678", info.Phone);
+            Assert.Equal("12 Nile St", info.Address);
+        }
 
         var look = await LookAsync(centre.Host);
         Assert.Equal(new CentreBrandingLook(null, null, null, null, BrandingLayout.Sidebar, BrandingDensity.Comfortable, LoginStyle.Plain, null, null, null), look);

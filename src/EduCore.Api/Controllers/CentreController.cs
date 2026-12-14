@@ -18,11 +18,14 @@ public sealed class CentreController(ITenantContext tenant, FeatureService featu
     public async Task<ActionResult<CentreInfoResponse>> Get(CancellationToken cancellationToken)
     {
         var t = tenant.Tenant;
+        var contact = await branding.ContactAsync(t.CentreId, cancellationToken);
         return new CentreInfoResponse(
             t.Slug,
             t.Name,
             t.Currency,
             t.PrimaryHostName,
+            contact.Phone,
+            contact.Address,
             await features.EnabledKeysAsync(cancellationToken),
             BrandingHttp.ToResponse(await branding.GetViewAsync(cancellationToken), "/api/centre"));
     }
@@ -44,5 +47,7 @@ public sealed record CentreInfoResponse(
     string Name,
     string Currency,
     string? PrimaryHostName,
+    string? Phone,
+    string? Address,
     IReadOnlyList<string> Features,
     CentreBrandingResponse Branding);

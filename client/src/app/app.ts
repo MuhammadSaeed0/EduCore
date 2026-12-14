@@ -1,6 +1,8 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { Component, OnInit, effect, inject, signal } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { RouterOutlet } from '@angular/router';
+import { applyBranding } from './core/branding';
 import { CentreLookup, CentreService } from './core/centre.service';
 import { platformTitle } from './core/site';
 
@@ -15,6 +17,12 @@ export class App implements OnInit {
   private readonly title = inject(Title);
 
   protected readonly lookup = signal<CentreLookup | null>(null);
+
+  constructor() {
+    // The centre's colours, density and tab icon follow the loaded centre (defaults without one).
+    const doc = inject(DOCUMENT);
+    effect(() => applyBranding(doc, this.centres.centre()?.branding ?? null));
+  }
 
   ngOnInit(): void {
     this.centres.current().subscribe((result) => {

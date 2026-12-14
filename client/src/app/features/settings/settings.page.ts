@@ -3,15 +3,17 @@ import { StaffUser } from '../../core/api/models';
 import { UsersApi } from '../../core/api/users.api';
 import { readApiFailure } from '../../shared/errors';
 import { roleName } from '../../shared/format';
+import { BrandingEditorComponent } from '../../shared/branding-editor';
 import { CatalogEditorComponent } from './catalog-editor';
 import { FeaturesEditorComponent } from './features-editor';
 
 @Component({
   selector: 'app-settings-page',
-  imports: [CatalogEditorComponent, FeaturesEditorComponent],
+  imports: [BrandingEditorComponent, CatalogEditorComponent, FeaturesEditorComponent],
   template: `
     <h1>الإعدادات</h1>
     <app-features-editor />
+    <app-branding-editor />
     <app-catalog-editor kind="grades" />
     <app-catalog-editor kind="subjects" />
 

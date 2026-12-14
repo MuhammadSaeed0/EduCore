@@ -1,14 +1,19 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, catchError, map, of, shareReplay, tap } from 'rxjs';
+import { CentreBranding, defaultBranding } from './branding';
 
 export interface CentreInfo {
   slug: string;
   name: string;
   currency: string;
   primaryHostName: string | null;
+  phone: string | null;
+  address: string | null;
   /** Keys of the features that are on. For display only: the API enforces them. */
   features: string[];
+  /** The centre's colours, layout, pictures and receipt footer, as they apply now. */
+  branding: CentreBranding;
 }
 
 export type CentreLookup =
@@ -54,6 +59,12 @@ export class CentreService {
 
   private load(): Observable<CentreLookup> {
     return this.http.get<CentreInfo>('/api/centre').pipe(
+      map((centre) => ({
+        ...centre,
+        phone: centre.phone ?? null,
+        address: centre.address ?? null,
+        branding: { ...defaultBranding, ...centre.branding },
+      })),
       tap((centre) => this.centre.set(centre)),
       map((centre): CentreLookup => ({ kind: 'ok', centre })),
       catchError((error: HttpErrorResponse) => {

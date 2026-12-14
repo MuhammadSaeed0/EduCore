@@ -12,6 +12,7 @@ import { PaymentFormPage } from './payment-form.page';
 import { PaymentsPage } from './payments.page';
 import { ReceiptPage } from './receipt.page';
 import { useCentre } from '../../testing/centre';
+import { CentreService } from '../../core/centre.service';
 
 const charge = (
   id: number,
@@ -225,6 +226,60 @@ describe('billing pages', () => {
       ]);
       expect(el.querySelector('.receipt .total')!.textContent).toContain('250 ج.م');
       expect(el.querySelector('#void-reason')).toBeNull();
+    });
+
+    it('shows the logo, contact line, amount in words and footer of the centre', async () => {
+      useCentre(undefined, { logoUrl: '/api/centre/logo?v=3', receiptFooter: 'شكرًا لثقتكم' });
+      const { el } = await openReceipt('Employee');
+      expect(el.querySelector<HTMLImageElement>('.receipt img.logo')!.getAttribute('src')).toBe(
+        '/api/centre/logo?v=3',
+      );
+      expect(el.querySelector('.receipt .contact')!.textContent).toBe(
+        '12 شارع النيل، الجيزة · 0221234567',
+      );
+      expect(el.querySelector('.receipt .in-words')!.textContent).toBe(
+        'فقط مائتان وخمسون جنيهًا لا غير',
+      );
+      expect(el.querySelector('.receipt .footer')!.textContent).toBe('شكرًا لثقتكم');
+    });
+
+    it('leaves out what the centre has not set, and the words for other currencies', async () => {
+      useCentre();
+      const centres = TestBed.inject(CentreService);
+      centres.centre.update((c) => ({ ...c!, currency: 'USD', phone: null, address: null }));
+      const { el } = await openReceipt('Employee');
+      expect(el.querySelector('.receipt img.logo')).toBeNull();
+      expect(el.querySelector('.receipt .contact')).toBeNull();
+      expect(el.querySelector('.receipt .in-words')).toBeNull();
+      expect(el.querySelector('.receipt .footer')).toBeNull();
+    });
+
+    it('prints on the paper chosen and remembers the choice on this device', async () => {
+      localStorage.removeItem('educore.receiptPaper');
+      const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+      const { harness, el } = await openReceipt('Employee');
+      const paper = el.querySelector<HTMLSelectElement>('.page-header select')!;
+      expect(paper.value).toBe('a5');
+      expect(el.querySelector('.receipt')!.classList).not.toContain('thermal');
+
+      button(el, 'طباعة').click();
+      const pageStyle = () =>
+        Array.from(document.head.querySelectorAll('style')).find((s) =>
+          s.textContent!.includes('@page'),
+        );
+      expect(pageStyle()!.textContent).toContain('A5');
+
+      choose(paper, 'طابعة إيصالات 80 مم');
+      await harness.fixture.whenStable();
+      expect(el.querySelector('.receipt')!.classList).toContain('thermal');
+      expect(localStorage.getItem('educore.receiptPaper')).toBe('thermal');
+      button(el, 'طباعة').click();
+      expect(pageStyle()!.textContent).toContain('80mm');
+      expect(print).toHaveBeenCalledTimes(2);
+
+      harness.fixture.destroy();
+      expect(pageStyle()).toBeUndefined();
+      localStorage.removeItem('educore.receiptPaper');
     });
 
     it('lets a manager void it with a reason after confirming', async () => {

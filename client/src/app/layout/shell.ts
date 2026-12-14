@@ -65,7 +65,12 @@ const navItems: NavItem[] = [
       >
         القائمة
       </button>
-      <span class="brand">{{ centres.isPlatform() ? platformTitle : centres.centre()?.name }}</span>
+      <span class="brand">
+        @if (!centres.isPlatform() && centres.centre()?.branding?.logoUrl; as logo) {
+          <img class="logo" [src]="logo" alt="" />
+        }
+        {{ centres.isPlatform() ? platformTitle : centres.centre()?.name }}
+      </span>
       @if (auth.user(); as user) {
         <span class="who">{{ user.fullName }} · {{ roles(user.roles) }}</span>
       }
@@ -73,7 +78,7 @@ const navItems: NavItem[] = [
       <button type="button" class="secondary" (click)="logout()">تسجيل الخروج</button>
     </header>
 
-    <div class="layout">
+    <div class="layout" [class.topnav]="topNav()">
       <nav id="main-nav" class="sidenav" [class.open]="menuOpen()" aria-label="القائمة الرئيسية">
         <ul>
           @for (item of items(); track item.path) {
@@ -104,6 +109,11 @@ export class ShellComponent {
 
   protected readonly menuOpen = signal(false);
   protected readonly platformTitle = platformTitle;
+
+  /** Top navigation instead of the sidebar (the centre's layout; never on the platform site). */
+  protected topNav(): boolean {
+    return !this.centres.isPlatform() && this.centres.centre()?.branding?.layout === 2;
+  }
 
   protected items(): NavItem[] {
     if (this.centres.isPlatform()) {

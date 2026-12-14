@@ -41,6 +41,9 @@ public sealed record BrandingInput(
 
 public sealed record StoredImage(string ContentType, byte[] Data, int Version);
 
+/// <summary>How to reach the centre, as printed on receipts.</summary>
+public sealed record CentreContact(string? Phone, string? Address);
+
 /// <summary>
 /// The look of the request's centre. Every centre has a colour, a logo, a density and a receipt
 /// footer; the top navigation layout and the sign-in picture need the advanced branding feature.
@@ -233,6 +236,12 @@ public sealed class BrandingService(EduCoreDbContext db, FeatureService features
             .FirstOrDefaultAsync(cancellationToken);
         return image is null ? null : new StoredImage(image.ContentType, image.Data, version.Value);
     }
+
+    public async Task<CentreContact> ContactAsync(int centreId, CancellationToken cancellationToken = default) =>
+        await db.Centres.AsNoTracking()
+            .Where(c => c.Id == centreId)
+            .Select(c => new CentreContact(c.Phone, c.Address))
+            .FirstOrDefaultAsync(cancellationToken) ?? new CentreContact(null, null);
 
     public static int MaxBytes(CentreImageKind kind) =>
         kind == CentreImageKind.Logo ? CentreImage.LogoMaxBytes : CentreImage.LoginImageMaxBytes;

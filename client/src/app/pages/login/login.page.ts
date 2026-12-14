@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService, LoginFailure } from '../../core/auth.service';
@@ -16,28 +16,40 @@ const messages: Record<LoginFailure, string> = {
   selector: 'app-login-page',
   imports: [ReactiveFormsModule],
   template: `
-    <form class="card login" [formGroup]="form" (ngSubmit)="submit()" novalidate>
-      <h1>{{ centres.isPlatform() ? platformTitle : centres.centre()?.name }}</h1>
-      <h2>تسجيل الدخول</h2>
-
-      <label for="login">رقم الموبايل أو البريد الإلكتروني</label>
-      <input id="login" formControlName="login" autocomplete="username" dir="ltr" />
-
-      <label for="password">كلمة المرور</label>
-      <input
-        id="password"
-        type="password"
-        formControlName="password"
-        autocomplete="current-password"
-        dir="ltr"
-      />
-
-      @if (error(); as reason) {
-        <p class="status error" role="alert" [attr.data-error]="reason">{{ messages[reason] }}</p>
+    <div
+      class="login-page"
+      [class.accent]="style() === 2"
+      [class.image]="style() === 3 && !!branding()?.loginImageUrl"
+    >
+      @if (style() === 3 && branding()?.loginImageUrl; as picture) {
+        <img class="login-picture" [src]="picture" alt="" />
       }
+      <form class="card login" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        @if (branding()?.logoUrl; as logo) {
+          <img class="logo" [src]="logo" alt="" />
+        }
+        <h1>{{ centres.isPlatform() ? platformTitle : centres.centre()?.name }}</h1>
+        <h2>تسجيل الدخول</h2>
 
-      <button type="submit" [disabled]="busy()">دخول</button>
-    </form>
+        <label for="login">رقم الموبايل أو البريد الإلكتروني</label>
+        <input id="login" formControlName="login" autocomplete="username" dir="ltr" />
+
+        <label for="password">كلمة المرور</label>
+        <input
+          id="password"
+          type="password"
+          formControlName="password"
+          autocomplete="current-password"
+          dir="ltr"
+        />
+
+        @if (error(); as reason) {
+          <p class="status error" role="alert" [attr.data-error]="reason">{{ messages[reason] }}</p>
+        }
+
+        <button type="submit" [disabled]="busy()">دخول</button>
+      </form>
+    </div>
   `,
 })
 export class LoginPage {
@@ -46,6 +58,11 @@ export class LoginPage {
   protected readonly centres = inject(CentreService);
 
   protected readonly messages = messages;
+  /** The centre's look; none on the platform site. */
+  protected readonly branding = computed(() =>
+    this.centres.isPlatform() ? null : (this.centres.centre()?.branding ?? null),
+  );
+  protected readonly style = computed(() => this.branding()?.loginStyle ?? 1);
   protected readonly platformTitle = platformTitle;
   protected readonly busy = signal(false);
   protected readonly error = signal<LoginFailure | null>(null);

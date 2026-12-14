@@ -9,11 +9,18 @@ import { FieldErrors, failureText, readApiFailure } from '../../shared/errors';
 import { FieldErrorsComponent } from '../../shared/field-errors';
 import { centreStatusNames, planName } from '../../shared/format';
 import { AuditTrailComponent } from '../../shared/audit-trail';
+import { BrandingEditorComponent } from '../../shared/branding-editor';
 
 /** One centre: its details, plan, status, domains and managers. */
 @Component({
   selector: 'app-platform-centre-detail-page',
-  imports: [ReactiveFormsModule, RouterLink, FieldErrorsComponent, AuditTrailComponent],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    FieldErrorsComponent,
+    AuditTrailComponent,
+    BrandingEditorComponent,
+  ],
   template: `
     <p><a routerLink="/centres">كل السناتر</a></p>
 
@@ -224,6 +231,8 @@ import { AuditTrailComponent } from '../../shared/audit-trail';
           </div>
         </form>
       </section>
+
+      <app-branding-editor [centreId]="c.id" [name]="c.name" />
 
       <section class="card" aria-labelledby="audit-title">
         <h2 id="audit-title">سجل العمليات</h2>
