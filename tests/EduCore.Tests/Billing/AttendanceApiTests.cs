@@ -8,6 +8,7 @@ using EduCore.Infrastructure.Attendance;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Students;
 using EduCore.Tests.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 
 namespace EduCore.Tests.Billing;
 
@@ -145,5 +146,69 @@ public sealed class AttendanceApiTests(ApiFixture fixture)
             await manager.SendAsync(HttpMethod.Put, $"/api/groups/{groupId}/sessions/2021-10-13", Sheet((staying, 1))), "groupId"));
         await ReadAsync<SessionView>(
             await manager.SendAsync(HttpMethod.Put, $"/api/groups/{groupId}/sessions/2021-10-12", Sheet((staying, 2))), HttpStatusCode.OK);
+    }
+
+    // ---- Saving at the same moment ------------------------------------------------------------------
+    // The hook stages what a second request saves in between this request's read and its save.
+
+    [Fact]
+    public async Task A_sheet_created_at_the_same_moment_is_saved_on_top_of_the_other()
+    {
+        using var manager = await SignInAsync("manager@alnoor.test");
+        var (groupId, staying, leaving) = await ClassAsync(manager);
+        fixture.SaveHook.Arm(
+            context => context.ChangeTracker.Entries<GroupSession>().Any(e => e.State == EntityState.Added),
+            async () =>
+            {
+                await using var other = fixture.CreateDbContext(fixture.Centres.Alnoor);
+                other.GroupSessions.Add(new GroupSession
+                {
+                    GroupId = groupId,
+                    Date = new DateOnly(2021, 10, 5),
+                    Records = [new AttendanceRecord { StudentId = leaving, Status = AttendanceStatus.Excused }],
+                });
+                await other.SaveChangesAsync();
+            });
+        try
+        {
+            var saved = await ReadAsync<SessionView>(
+                await manager.SendAsync(HttpMethod.Put, $"/api/groups/{groupId}/sessions/2021-10-05", Sheet((staying, 1), (leaving, 2))), HttpStatusCode.OK);
+            Assert.Equal(1, fixture.SaveHook.Runs);
+            Assert.Equal(
+                [(staying, (AttendanceStatus?)AttendanceStatus.Present), (leaving, AttendanceStatus.Absent)],
+                saved.Students.OrderBy(s => s.StudentId == leaving).Select(s => (s.StudentId, s.Status)));
+        }
+        finally
+        {
+            fixture.SaveHook.Disarm();
+        }
+    }
+
+    [Fact]
+    public async Task A_record_removed_at_the_same_moment_is_saved_again()
+    {
+        using var manager = await SignInAsync("manager@alnoor.test");
+        var (groupId, staying, _) = await ClassAsync(manager);
+        var url = $"/api/groups/{groupId}/sessions/2021-10-06";
+        await ReadAsync<SessionView>(await manager.SendAsync(HttpMethod.Put, url, Sheet((staying, 1))), HttpStatusCode.OK);
+
+        // Another save drops the student's record while this one is changing it.
+        fixture.SaveHook.Arm(
+            context => context.ChangeTracker.Entries<AttendanceRecord>().Any(e => e.State == EntityState.Modified),
+            async () =>
+            {
+                await using var other = fixture.CreateDbContext(fixture.Centres.Alnoor);
+                await other.AttendanceRecords.Where(r => r.Session!.GroupId == groupId).ExecuteDeleteAsync();
+            });
+        try
+        {
+            var saved = await ReadAsync<SessionView>(await manager.SendAsync(HttpMethod.Put, url, Sheet((staying, 2))), HttpStatusCode.OK);
+            Assert.Equal(1, fixture.SaveHook.Runs);
+            Assert.Equal(AttendanceStatus.Absent, saved.Students.Single(s => s.StudentId == staying).Status);
+        }
+        finally
+        {
+            fixture.SaveHook.Disarm();
+        }
     }
 }

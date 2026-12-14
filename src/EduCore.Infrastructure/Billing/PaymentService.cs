@@ -96,7 +96,7 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
                 db.ChangeTracker.Clear();
                 return await GetAsync(payment!.Id, cancellationToken);
             }
-            catch (Exception exception) when (IsRace(exception))
+            catch (Exception exception) when (DbErrors.IsRace(exception))
             {
                 db.ChangeTracker.Clear();
                 if (attempt == Attempts)
@@ -343,10 +343,6 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
             charges,
             payments));
     }
-
-    private static bool IsRace(Exception exception) =>
-        exception is DbUpdateConcurrencyException
-        || (exception is DbUpdateException update && DbErrors.IsUniqueViolation(update));
 
     private static string Truncate(string name) =>
         name.Length <= Payment.UserNameMaxLength ? name : name[..Payment.UserNameMaxLength];

@@ -60,6 +60,7 @@ public sealed record StudentExamItem(
 public sealed class ExamService(EduCoreDbContext db, CentreClock clock, AuditLog audit)
 {
     public const int MaxListed = 200;
+    private const int Attempts = 3;
 
     public async Task<PagedResult<ExamSummary>> ListAsync(ExamQuery query, CancellationToken cancellationToken = default)
     {
@@ -245,6 +246,27 @@ public sealed class ExamService(EduCoreDbContext db, CentreClock clock, AuditLog
     public async Task<Result<ExamSheet>> SaveResultsAsync(int id, ExamResultsInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
+
+        for (var attempt = 1; ; attempt++)
+        {
+            var result = await TrySaveResultsAsync(id, input, cancellationToken);
+            if (result is not null)
+            {
+                return result;
+            }
+
+            // Someone else saved the same sheet at the same moment: start again on top of theirs.
+            db.ChangeTracker.Clear();
+            if (attempt == Attempts)
+            {
+                return Result<ExamSheet>.Conflict("results", ErrorCodes.Busy);
+            }
+        }
+    }
+
+    /// <summary>One attempt at <see cref="SaveResultsAsync"/>; null when a concurrent save got in first.</summary>
+    private async Task<Result<ExamSheet>?> TrySaveResultsAsync(int id, ExamResultsInput input, CancellationToken cancellationToken)
+    {
         var exam = await db.Exams.Include(e => e.Group).Include(e => e.Results).FirstOrDefaultAsync(e => e.Id == id, cancellationToken);
         if (exam is null)
         {
@@ -305,7 +327,15 @@ public sealed class ExamService(EduCoreDbContext db, CentreClock clock, AuditLog
 
         audit.Record(AuditActions.ExamResultsSaved, "exam", exam.Id,
             new { Group = exam.Group!.Name, exam.Title, Sat = results.Count(r => !r.IsAbsent), Absent = results.Count(r => r.IsAbsent) });
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsRace(exception))
+        {
+            return null;
+        }
+
         db.ChangeTracker.Clear();
         return await GetAsync(id, cancellationToken);
     }

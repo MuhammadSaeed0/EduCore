@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using EduCore.Domain.Academics;
+using EduCore.Domain.Exams;
 using EduCore.Domain.Plans;
 using EduCore.Domain.Students;
 using EduCore.Infrastructure.Auditing;
@@ -429,5 +430,108 @@ public sealed class ExamTests(ApiFixture fixture)
 
         var sheet = await ReadAsync<ExamSheet>(await a.GetAsync($"/api/exams/{exam.Id}"));
         Assert.Equal(("Unit 1", 15m), (sheet.Title, sheet.Students.Single(s => s.StudentId == data.Amr).Score));
+    }
+
+    // ---- Saving at the same moment ------------------------------------------------------------------
+    // The hook stages what a second request saves in between this request's read and its save.
+
+    private async Task<EduCore.Domain.Centres.Centre> EntityAsync(Centre centre)
+    {
+        await using var db = fixture.CreateDbContext();
+        return await db.Centres.SingleAsync(c => c.Id == centre.Id);
+    }
+
+    private static bool Saving(DbContext context, EntityState state) =>
+        context.ChangeTracker.Entries<ExamResult>().Any(e => e.State == state);
+
+    [Fact]
+    public async Task A_sheet_saved_at_the_same_moment_is_saved_on_top_of_the_other()
+    {
+        var centre = await CentreAsync();
+        using var manager = centre.Manager;
+        var data = await SeedAsync(centre);
+        var entity = await EntityAsync(centre);
+        var exam = await ReadAsync<ExamSheet>(await CreateAsync(manager, data.GroupA), HttpStatusCode.Created);
+
+        // The other save marks Amr first.
+        fixture.SaveHook.Arm(context => Saving(context, EntityState.Added), async () =>
+        {
+            await using var other = fixture.CreateDbContext(entity);
+            other.ExamResults.Add(new ExamResult { ExamId = exam.Id, StudentId = data.Amr, Score = 5 });
+            await other.SaveChangesAsync();
+        });
+        try
+        {
+            var sheet = await ReadAsync<ExamSheet>(await MarkAsync(manager, exam.Id,
+                new { studentId = data.Amr, score = 18 }, new { studentId = data.Student, isAbsent = true }));
+            Assert.Equal(1, fixture.SaveHook.Runs);
+            Assert.Equal((18m, true), (sheet.Students.Single(s => s.StudentId == data.Amr).Score, sheet.Students.Single(s => s.StudentId == data.Student).IsAbsent));
+        }
+        finally
+        {
+            fixture.SaveHook.Disarm();
+        }
+
+        // The failed attempt left no audit entry behind.
+        var trail = await ReadAsync<PagedResult<AuditItem>>(await manager.GetAsync("/api/audit?area=exams"));
+        Assert.Equal([AuditActions.ExamResultsSaved, AuditActions.ExamCreated], trail.Items.Select(i => i.Action));
+    }
+
+    [Fact]
+    public async Task A_result_removed_at_the_same_moment_is_saved_again()
+    {
+        var centre = await CentreAsync();
+        using var manager = centre.Manager;
+        var data = await SeedAsync(centre);
+        var entity = await EntityAsync(centre);
+        var exam = await ReadAsync<ExamSheet>(await CreateAsync(manager, data.GroupA), HttpStatusCode.Created);
+        await ReadAsync<ExamSheet>(await MarkAsync(manager, exam.Id, new { studentId = data.Amr, score = 10 }));
+
+        fixture.SaveHook.Arm(context => Saving(context, EntityState.Modified), async () =>
+        {
+            await using var other = fixture.CreateDbContext(entity);
+            await other.ExamResults.Where(r => r.ExamId == exam.Id).ExecuteDeleteAsync();
+        });
+        try
+        {
+            var sheet = await ReadAsync<ExamSheet>(await MarkAsync(manager, exam.Id, new { studentId = data.Amr, score = 12 }));
+            Assert.Equal(1, fixture.SaveHook.Runs);
+            Assert.Equal(12m, sheet.Students.Single(s => s.StudentId == data.Amr).Score);
+        }
+        finally
+        {
+            fixture.SaveHook.Disarm();
+        }
+    }
+
+    [Fact]
+    public async Task A_sheet_that_keeps_changing_underneath_answers_busy()
+    {
+        var centre = await CentreAsync();
+        using var manager = centre.Manager;
+        var data = await SeedAsync(centre);
+        var entity = await EntityAsync(centre);
+        var exam = await ReadAsync<ExamSheet>(await CreateAsync(manager, data.GroupA), HttpStatusCode.Created);
+
+        // Every attempt loses: Amr's result appears when it is being added and disappears when it is being changed.
+        fixture.SaveHook.Arm(context => Saving(context, EntityState.Added) || Saving(context, EntityState.Modified), async () =>
+        {
+            await using var other = fixture.CreateDbContext(entity);
+            if (await other.ExamResults.Where(r => r.ExamId == exam.Id).ExecuteDeleteAsync() == 0)
+            {
+                other.ExamResults.Add(new ExamResult { ExamId = exam.Id, StudentId = data.Amr, Score = 5 });
+                await other.SaveChangesAsync();
+            }
+        }, times: 10);
+        try
+        {
+            Assert.Contains("busy", await ErrorsAsync(
+                await MarkAsync(manager, exam.Id, new { studentId = data.Amr, score = 18 }), "results", HttpStatusCode.Conflict));
+            Assert.Equal(3, fixture.SaveHook.Runs);
+        }
+        finally
+        {
+            fixture.SaveHook.Disarm();
+        }
     }
 }

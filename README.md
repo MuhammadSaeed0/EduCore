@@ -282,6 +282,9 @@ and enter marks; only managers delete an exam.
   was in the group on the exam day, plus anyone already marked. Each student gets a mark (0 to the
   full mark) or an absence; saving replaces the sheet, so students left out lose their result.
   Marks wait until the exam day. The full mark can't go below a recorded mark.
+  Two people saving the same sheet at the same moment don't fail: the later save is retried on
+  top of the earlier one (as attendance sheets are), and after three collisions it answers
+  `409 busy`.
 - **Per student** (`GET /api/students/{id}/exams`): results newest first; shown on the student
   page.
 

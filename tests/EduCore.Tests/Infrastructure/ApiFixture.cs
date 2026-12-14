@@ -11,6 +11,7 @@ using EduCore.Infrastructure.Persistence;
 using EduCore.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +34,9 @@ public sealed class ApiFixture : IAsyncLifetime
     public const string PlatformHost = "admin.test";
 
     public TestCentres Centres { get; private set; } = null!;
+
+    /// <summary>Stages a concurrent change just before one of the API's saves (see <see cref="SaveHook"/>).</summary>
+    public SaveHook SaveHook { get; } = new();
 
     public TestUsers Users { get; private set; } = null!;
 
@@ -80,6 +84,8 @@ public sealed class ApiFixture : IAsyncLifetime
             web.UseSetting("Platform:Hosts:0", PlatformHost);
             // Sign-in throttling has its own test with a low limit; keep it out of the way elsewhere.
             web.UseSetting("Security:LoginAttemptsPerMinute", "10000");
+            web.ConfigureTestServices(services =>
+                services.ConfigureDbContext<EduCoreDbContext>(options => options.AddInterceptors(SaveHook)));
         });
 
         await using var scope = _factory.Services.CreateAsyncScope();

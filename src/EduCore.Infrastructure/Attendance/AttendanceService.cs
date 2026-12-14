@@ -87,7 +87,7 @@ public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock)
                 return result;
             }
 
-            // Someone else created the same day's session at the same moment: start again on top of theirs.
+            // Someone else saved the same day's sheet at the same moment: start again on top of theirs.
             db.ChangeTracker.Clear();
             if (attempt == 3)
             {
@@ -175,7 +175,7 @@ public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock)
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception))
+        catch (DbUpdateException exception) when (DbErrors.IsRace(exception))
         {
             return null;
         }

@@ -55,3 +55,4 @@ Thumbs.db
 
 # Tooling
 graphify-out/
+client/.vitest/

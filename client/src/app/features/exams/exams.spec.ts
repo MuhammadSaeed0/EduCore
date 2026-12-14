@@ -267,6 +267,20 @@ describe('exams', () => {
       expect(el.querySelector('[role=alert]')!.textContent).toContain('لم يكن في المجموعة');
     });
 
+    it('asks to try again when the sheet was saved by someone else at the same moment', async () => {
+      const { harness, el } = await open();
+      type(score(el, 3), '15');
+      await harness.fixture.whenStable();
+      button(el, 'حفظ الدرجات')!.click();
+      http
+        .expectOne('/api/exams/9/results')
+        .flush({ errors: { results: ['busy'] } }, { status: 409, statusText: 'Conflict' });
+      await harness.fixture.whenStable();
+      expect(el.querySelector('[role=alert]')!.textContent).toContain('في نفس اللحظة');
+      const page = harness.routeDebugElement!.componentInstance as ExamSheetPage;
+      expect(page.hasUnsavedChanges()).toBe(true);
+    });
+
     it('waits for the exam day before taking marks', async () => {
       const { el } = await open('Employee', { ...sheet, heldOn: '2026-12-20' });
       expect(el.textContent).toContain('لا يمكن تسجيل الدرجات قبل يوم الامتحان.');
