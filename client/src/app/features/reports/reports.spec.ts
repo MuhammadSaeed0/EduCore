@@ -8,6 +8,7 @@ import { Clock } from '../../shared/clock';
 import { signInAs } from '../../testing/test-helpers';
 import { MonthlyReportPage } from './monthly-report.page';
 import { OverduePage } from './overdue.page';
+import { ProfitReportPage } from './profit-report.page';
 import { useCentre } from '../../testing/centre';
 
 const report: MonthlyReport = {
@@ -56,6 +57,7 @@ describe('report pages', () => {
         provideRouter([
           { path: 'reports/overdue', component: OverduePage },
           { path: 'reports/monthly', component: MonthlyReportPage },
+          { path: 'reports/profit', component: ProfitReportPage },
         ]),
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -159,5 +161,60 @@ describe('report pages', () => {
     input.value = '2026-11';
     input.dispatchEvent(new Event('change'));
     http.expectOne('/api/reports/monthly?month=2026-11').flush({ ...report, month: '2026-11-01' });
+  });
+
+  it('shows the month’s cash, expenses by category and what is left', async () => {
+    await signInAs('Manager');
+    const harness = await RouterTestingHarness.create('/reports/profit');
+    http.expectOne('/api/reports/profit?month=2026-12').flush({
+      month: '2026-12-01',
+      cashReceivedPiasters: 650000,
+      expensesPiasters: 520000,
+      netPiasters: 130000,
+      categories: [
+        { category: 1, count: 1, amountPiasters: 500000 },
+        { category: 4, count: 2, amountPiasters: 20000 },
+      ],
+    });
+    await harness.fixture.whenStable();
+    const el = harness.routeNativeElement!;
+    expect(el.querySelector('#profit-title')!.textContent).toBe('ديسمبر 2026');
+    expect(el.querySelector('dd.cash')!.textContent).toBe('6,500 ج.م');
+    expect(el.querySelector('dd.spent')!.textContent).toBe('5,200 ج.م');
+    expect(el.querySelector('dd.net')!.textContent).toBe('1,300 ج.م');
+    expect(el.querySelector('dd.net')!.classList).not.toContain('loss');
+    expect(rows(el.querySelector('table.categories')!)).toEqual([
+      ['إيجار', '1', '5,000 ج.م'],
+      ['أدوات ومستلزمات', '2', '200 ج.م'],
+    ]);
+    expect(el.querySelector('.tabs')!.textContent).toContain('صافي الربح');
+
+    const input = el.querySelector<HTMLInputElement>('input[type=month]')!;
+    expect(input.max).toBe('2026-12');
+    input.value = '2026-11';
+    input.dispatchEvent(new Event('change'));
+    http.expectOne('/api/reports/profit?month=2026-11').flush({
+      month: '2026-11-01',
+      cashReceivedPiasters: 0,
+      expensesPiasters: 30000,
+      netPiasters: -30000,
+      categories: [],
+    });
+    await harness.fixture.whenStable();
+    expect(el.querySelector('dd.net')!.classList).toContain('loss');
+    expect(el.querySelector('table.categories tbody')!.textContent).toContain(
+      'لا توجد مصروفات في هذا الشهر.',
+    );
+  });
+
+  it('hides the profit tab when expenses are off', async () => {
+    useCentre(['attendance', 'billing', 'monthly_report']);
+    await signInAs('Manager');
+    const harness = await RouterTestingHarness.create('/reports/overdue');
+    http.expectOne('/api/reports/overdue').flush({ items: [], total: 0, page: 1, pageSize: 50 });
+    await harness.fixture.whenStable();
+    expect(harness.routeNativeElement!.querySelector('.tabs')!.textContent).not.toContain(
+      'صافي الربح',
+    );
   });
 });

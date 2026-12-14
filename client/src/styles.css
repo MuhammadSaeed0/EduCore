@@ -729,6 +729,12 @@ input.amount {
   font-weight: 600;
 }
 
+/* A month that spent more than it received. */
+.details dd.loss {
+  color: var(--danger);
+  font-weight: 600;
+}
+
 tr.inline-edit td {
   background: var(--surface-muted);
 }

@@ -115,6 +115,24 @@ describe('audit descriptions', () => {
     expect(
       describeAudit(
         entry({
+          action: 'expenses.created',
+          entityRef: '4',
+          details: JSON.stringify({ category: 1, amountPiasters: 500000, description: 'إيجار' }),
+        }),
+      ),
+    ).toBe('مصروف رقم 4، إيجار، بمبلغ 5,000 ج.م: إيجار');
+    expect(
+      describeAudit(
+        entry({
+          action: 'expenses.voided',
+          entityRef: '4',
+          details: JSON.stringify({ category: 1, amountPiasters: 500000, reason: 'مكرر' }),
+        }),
+      ),
+    ).toBe('مصروف رقم 4 بمبلغ 5,000 ج.م، السبب: مكرر');
+    expect(
+      describeAudit(
+        entry({
           action: 'charges.generated',
           entityRef: '2026-12',
           details: JSON.stringify({ created: 14, existing: 2 }),

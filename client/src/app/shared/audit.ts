@@ -1,10 +1,12 @@
 import { AuditArea, AuditItem } from '../core/api/models';
 import { featureNames } from '../core/features';
+import { expenseCategoryName } from '../core/api/expenses.api';
 import { centreStatusNames, formatDate, formatMoney, formatMonth, planName } from './format';
 
 export const auditAreaNames: Record<AuditArea, string> = {
   payments: 'المدفوعات',
   charges: 'الاشتراكات',
+  expenses: 'المصروفات',
   students: 'الطلاب والمجموعات',
   settings: 'الإعدادات',
   platform: 'إدارة المنصة',
@@ -14,6 +16,8 @@ const actionNames: Record<string, string> = {
   'payments.created': 'تسجيل دفعة',
   'payments.voided': 'إلغاء دفعة',
   'charges.generated': 'إنشاء اشتراكات الشهر',
+  'expenses.created': 'تسجيل مصروف',
+  'expenses.voided': 'إلغاء مصروف',
   'charges.discount_set': 'تعديل خصم',
   'students.student_archived': 'أرشفة طالب',
   'students.student_restored': 'استعادة طالب',
@@ -70,6 +74,10 @@ export function describeAudit(item: AuditItem): string {
       return `إيصال رقم ${ref} بمبلغ ${money(d['amountPiasters'])}`;
     case 'payments.voided':
       return withReason(`إيصال رقم ${ref} بمبلغ ${money(d['amountPiasters'])}`, d['reason']);
+    case 'expenses.created':
+      return `مصروف رقم ${ref}، ${expenseCategoryName(d['category'])}، بمبلغ ${money(d['amountPiasters'])}: ${text(d['description'])}`;
+    case 'expenses.voided':
+      return withReason(`مصروف رقم ${ref} بمبلغ ${money(d['amountPiasters'])}`, d['reason']);
     case 'charges.generated':
       return `شهر ${formatMonth(ref)}: ${text(d['created'])} اشتراك جديد`;
     case 'charges.discount_set':

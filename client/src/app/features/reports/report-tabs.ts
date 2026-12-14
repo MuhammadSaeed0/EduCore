@@ -14,6 +14,9 @@ import { Feature } from '../../core/features';
       @if (auth.isManager() && centres.hasFeature(monthly)) {
         <a routerLink="/reports/monthly" routerLinkActive="active">التقرير الشهري</a>
       }
+      @if (auth.isManager() && centres.hasFeature(expenses)) {
+        <a routerLink="/reports/profit" routerLinkActive="active">صافي الربح</a>
+      }
     </nav>
   `,
 })
@@ -21,4 +24,5 @@ export class ReportTabsComponent {
   protected readonly auth = inject(AuthService);
   protected readonly centres = inject(CentreService);
   protected readonly monthly = Feature.monthlyReport;
+  protected readonly expenses = Feature.expenses;
 }

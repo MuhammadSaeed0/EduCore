@@ -233,6 +233,24 @@ EGP (`shared/amount-words.ts`, e.g. "فقط مائتان وخمسون جنيهً
 paper size, A5 or an 80 mm receipt printer, is chosen on the receipt page and remembered on that
 device (`localStorage`), since each desk has its own printer.
 
+## Expenses and profit
+
+Full-plan feature `expenses`, off until the centre switches it on; managers only (employees get
+403 even with it on). `POST /api/expenses` records an expense: category (rent `1`, staff
+salaries `2`, utilities `3`, supplies `4`, marketing `5`, maintenance `6`, other `99`), amount in
+piasters (up to 1,000,000 EGP), date (today in Egypt by default, never in the future) and a
+description. Each gets a sequential number per centre; the recorder is the signed-in manager.
+
+Expenses are never edited or deleted. `POST /api/expenses/{id}/void` cancels one with a reason;
+it stays listed (`includeVoided=false` hides it) and stops counting. Both actions are in the
+audit trail (`expenses`). `GET /api/expenses?from&to&category` lists newest first with the total
+of the counting ones over the whole filter.
+
+`GET /api/reports/profit?month=yyyy-MM` is money in and out by date: payments (not voided) dated
+in the month, minus expenses (not voided) dated in the month, with expenses per category. This
+differs from the monthly report's "collected", which is about the month's charges whenever paid.
+In the client: "المصروفات" (menu) and the "صافي الربح" tab under reports.
+
 ## Tests
 
 ```bash

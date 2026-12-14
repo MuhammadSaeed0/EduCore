@@ -5,6 +5,7 @@ using EduCore.Domain.Academics;
 using EduCore.Domain.Attendance;
 using EduCore.Domain.Billing;
 using EduCore.Domain.Centres;
+using EduCore.Domain.Expenses;
 using EduCore.Domain.Plans;
 using EduCore.Domain.Common;
 using EduCore.Domain.Students;
@@ -77,6 +78,8 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
     public DbSet<CentreBranding> CentreBrandings => Set<CentreBranding>();
 
     public DbSet<CentreImage> CentreImages => Set<CentreImage>();
+
+    public DbSet<Expense> Expenses => Set<Expense>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
