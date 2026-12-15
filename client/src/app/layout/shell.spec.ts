@@ -96,7 +96,7 @@ describe('ShellComponent', () => {
   });
 
   it('hides billing pages and reports when billing is off', async () => {
-    useCentre(['attendance']);
+    useCentre(['attendance', 'audit_log']);
     await signInAs('Manager');
     expect(await navLabels()).toEqual([
       'الرئيسية',
@@ -107,6 +107,14 @@ describe('ShellComponent', () => {
       'سجل العمليات',
       'الإعدادات',
     ]);
+  });
+
+  it('hides the audit trail when the centre switches it off', async () => {
+    useCentre(['attendance']);
+    await signInAs('Manager');
+    const labels = await navLabels();
+    expect(labels).not.toContain('سجل العمليات');
+    expect(labels).toContain('الإعدادات');
   });
 
   it('shows only platform pages on the platform site', async () => {

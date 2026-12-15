@@ -124,6 +124,7 @@ it off; full-plan features start off. Switching on a key outside the plan answer
 | `attendance` | basic | attendance sheets |
 | `billing` | basic | charges, payments, receipts, balances, overdue report |
 | `monthly_report` | basic | the monthly report (also needs `billing`) |
+| `audit_log` | basic | the centre's view of its audit trail (`/audit`); entries are recorded either way and the platform admin still sees them |
 | `exams`, `expenses`, `teacher_payroll` | full | exams and results, expenses and profit, teacher payroll |
 | `advanced_branding` | full | top navigation layout and a sign-in picture |
 

@@ -29,6 +29,9 @@ public static class FeatureKeys
     public const string Expenses = "expenses";
     public const string TeacherPayroll = "teacher_payroll";
 
+    /// <summary>The centre's own view of its audit trail. Entries are recorded either way.</summary>
+    public const string AuditLog = "audit_log";
+
     /// <summary>Top navigation layout and a sign-in picture, on top of the colour, logo and footer every centre has.</summary>
     public const string AdvancedBranding = "advanced_branding";
 
@@ -37,6 +40,7 @@ public static class FeatureKeys
         new(Attendance, FeatureTier.Basic, OnByDefault: true, IsAvailable: true),
         new(Billing, FeatureTier.Basic, OnByDefault: true, IsAvailable: true),
         new(MonthlyReport, FeatureTier.Basic, OnByDefault: true, IsAvailable: true),
+        new(AuditLog, FeatureTier.Basic, OnByDefault: true, IsAvailable: true),
         new(Exams, FeatureTier.Full, OnByDefault: false, IsAvailable: true),
         new(Expenses, FeatureTier.Full, OnByDefault: false, IsAvailable: true),
         new(TeacherPayroll, FeatureTier.Full, OnByDefault: false, IsAvailable: true),

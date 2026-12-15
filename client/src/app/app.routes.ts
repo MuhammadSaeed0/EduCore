@@ -185,7 +185,7 @@ export const routes: Routes = [
       },
       {
         path: 'audit',
-        canActivate: [managerGuard],
+        canActivate: [managerGuard, featureGuard(Feature.auditLog)],
         loadComponent: () => import('./features/audit/audit.page').then((m) => m.AuditPage),
       },
       {

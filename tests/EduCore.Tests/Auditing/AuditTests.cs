@@ -168,6 +168,35 @@ public sealed class AuditTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Switching_the_trail_off_hides_it_but_keeps_recording()
+    {
+        using var manager = await SignInAsync("alnoor.test", "manager@alnoor.test");
+        using (var off = await manager.SendAsync(HttpMethod.Put, "/api/features/audit_log", new { enabled = false }))
+        {
+            Assert.Equal(HttpStatusCode.OK, off.StatusCode);
+        }
+
+        int studentId;
+        try
+        {
+            using var hidden = await manager.GetAsync("/api/audit");
+            Assert.Equal(HttpStatusCode.Forbidden, hidden.StatusCode);
+
+            studentId = await StudentAsync(manager, fixture.Alnoor);
+            using var archive = await manager.PostAsync($"/api/students/{studentId}/archive");
+            Assert.Equal(HttpStatusCode.OK, archive.StatusCode);
+        }
+        finally
+        {
+            using var on = await manager.SendAsync(HttpMethod.Put, "/api/features/audit_log", new { enabled = true });
+            Assert.Equal(HttpStatusCode.OK, on.StatusCode);
+        }
+
+        var trail = await TrailAsync(manager, "/api/audit");
+        Assert.Contains(trail, e => e.EntityRef == studentId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Fact]
     public async Task Entries_cannot_be_changed_or_deleted()
     {
         using (var manager = await SignInAsync("alnoor.test", "manager@alnoor.test"))

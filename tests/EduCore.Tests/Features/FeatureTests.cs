@@ -117,7 +117,7 @@ public sealed class FeatureTests(ApiFixture fixture)
         Assert.All(basic.Features.Where(f => f.Tier == FeatureTier.Full), f => Assert.False(f.InPlan));
 
         var centre = await ReadAsync<CentreInfoResponse>(await alnoor.GetAsync("/api/centre"));
-        Assert.Equal([FeatureKeys.Attendance, FeatureKeys.Billing, FeatureKeys.MonthlyReport], centre.Features.Order());
+        Assert.Equal([FeatureKeys.Attendance, FeatureKeys.AuditLog, FeatureKeys.Billing, FeatureKeys.MonthlyReport], centre.Features.Order());
     }
 
     // Scenario 3: a feature that is off cannot be reached through the API, by anyone in the centre.
@@ -234,7 +234,6 @@ public sealed class FeatureTests(ApiFixture fixture)
     /// </summary>
     private static readonly Type[] CoreControllers =
     [
-        typeof(AuditController),
         typeof(AuthController),
         typeof(BrandingController),
         typeof(CentreController),

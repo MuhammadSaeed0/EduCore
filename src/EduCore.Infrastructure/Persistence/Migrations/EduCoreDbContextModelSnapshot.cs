@@ -1190,6 +1190,16 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            PlanId = 1,
+                            FeatureKey = "audit_log"
+                        },
+                        new
+                        {
+                            PlanId = 2,
+                            FeatureKey = "audit_log"
+                        },
+                        new
+                        {
                             PlanId = 2,
                             FeatureKey = "exams"
                         },

@@ -77,7 +77,14 @@ const navItems: NavItem[] = [
     feature: Feature.expenses,
   },
   { path: '/staff', icon: 'staff', label: 'الحسابات', managerOnly: true, exact: false },
-  { path: '/audit', icon: 'audit', label: 'سجل العمليات', managerOnly: true, exact: false },
+  {
+    path: '/audit',
+    icon: 'audit',
+    label: 'سجل العمليات',
+    managerOnly: true,
+    feature: Feature.auditLog,
+    exact: false,
+  },
   { path: '/settings', icon: 'settings', label: 'الإعدادات', managerOnly: true, exact: false },
 ];
 
