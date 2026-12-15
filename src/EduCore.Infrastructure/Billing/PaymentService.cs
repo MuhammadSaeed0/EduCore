@@ -97,11 +97,12 @@ public sealed record FamilyStatement(
     int DuePiasters);
 
 /// <summary>
-/// Payments and their allocation to charges. Each operation is one SaveChanges (atomic). Two
-/// payments racing for the same charge, or for the next receipt number, make the database refuse
-/// one of them (row version / unique receipt index); that one is re-checked from scratch.
+/// Payments and their allocation to charges. Each operation is one SaveChanges (atomic). The next
+/// receipt number is taken under the centre's receipts lock, so payments made at the same moment
+/// wait their turn instead of racing for it. Two payments for the same charge make the database
+/// refuse one of them (row version); that one is re-checked from scratch.
 /// </summary>
-public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, AuditLog audit, BooksService books)
+public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, AuditLog audit, BooksService books, CentreLocks locks)
 {
     public const int MaxAllocations = 50;
     public const int RecentPayments = 20;
@@ -208,6 +209,12 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
         if (errors.Any)
         {
             return (Result<PaymentView>.Invalid(errors), null);
+        }
+
+        // Held until the payment is saved: the next one reads the number after this one.
+        if (!await locks.HoldAsync(CentreLocks.Receipts, exclusive: true, cancellationToken))
+        {
+            return (Result<PaymentView>.Conflict("allocations", ErrorCodes.Busy), null);
         }
 
         var lastReceipt = await db.Payments.MaxAsync(p => (int?)p.ReceiptNumber, cancellationToken) ?? 0;

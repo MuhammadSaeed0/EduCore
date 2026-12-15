@@ -21,6 +21,9 @@ public sealed class CentreLocks(EduCoreDbContext db, ITenantContext tenant, Cent
     public const string Books = "books";
     public const string Staff = "staff";
 
+    /// <summary>Taking the next receipt number; payments queue for it instead of racing.</summary>
+    public const string Receipts = "receipts";
+
     /// <summary>
     /// Runs <paramref name="work"/> in a new transaction holding the centre's lock. The tracked
     /// entities are cleared first, so the work loads what it needs. When the lock is not granted
@@ -51,6 +54,22 @@ public sealed class CentreLocks(EduCoreDbContext db, ITenantContext tenant, Cent
             await transaction.CommitAsync(cancellationToken);
             return result;
         });
+    }
+
+    /// <summary>
+    /// Takes the centre's lock inside the transaction <see cref="RunAsync"/> already opened,
+    /// until that transaction ends. False when it is not granted in time.
+    /// </summary>
+    public Task<bool> HoldAsync(string name, bool exclusive, CancellationToken cancellationToken = default)
+    {
+        var transaction = db.Database.CurrentTransaction
+            ?? throw new InvalidOperationException("A held lock needs the transaction of RunAsync.");
+        if (!tenant.IsResolved)
+        {
+            throw new InvalidOperationException("A centre lock needs a resolved centre.");
+        }
+
+        return AcquireAsync($"educore/{name}/{tenant.CentreId}", exclusive, transaction, cancellationToken);
     }
 
     private async Task<bool> AcquireAsync(string resource, bool exclusive, IDbContextTransaction transaction, CancellationToken cancellationToken)

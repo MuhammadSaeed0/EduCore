@@ -107,7 +107,8 @@ Billing rules that the database itself enforces:
 - `MonthlyCharges.Version` is a `rowversion`: two payments or voids that read the same charge
   cannot both save, so a lost update cannot overpay it. The losing request retries, then answers
   `409 busy`.
-- Receipt numbers are unique per centre; payments are voided, never deleted, and the person who
+- Receipt numbers are unique per centre and taken under a per-centre lock, so payments made at
+  the same moment queue for the next number instead of failing; payments are voided, never deleted, and the person who
   recorded or voided a payment comes from the signed-in session, never from the request.
 
 ## Plans and features

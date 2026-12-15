@@ -308,7 +308,7 @@ public sealed class BillingApiTests(ApiFixture fixture)
         using var manager = await ManagerAsync();
         var group = await GroupAsync(manager, 30000);
         var students = new List<int>();
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < 8; i++)
         {
             var student = await StudentAsync(manager);
             await EnrollAsync(manager, group.Id, student, "2021-11-01", "2021-11-30");
