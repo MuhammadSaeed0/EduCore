@@ -88,3 +88,74 @@ export function textOn(background: string): string {
 export function isReadable(color: string): boolean {
   return contrast(color, '#ffffff') >= 3;
 }
+
+/** The page surface on dark screens (styles.css; BrandingColors.DarkSurface on the server). */
+const darkSurface = '#12161b';
+
+/** The colours the server derives from a primary colour, for the live preview. */
+export interface BrandingPalette {
+  primary: string;
+  primaryText: string;
+  primaryDark: string;
+  primaryDarkText: string;
+}
+
+/**
+ * The same palette as BrandingColors.Palette on the server: on dark screens the colour is mixed
+ * with white, a twentieth at a time, until body text in it reads on the dark surface (4.5:1).
+ */
+export function paletteOf(primary: string): BrandingPalette {
+  let dark = primary;
+  for (let step = 1; step <= 20 && contrast(dark, darkSurface) < 4.5; step++) {
+    dark = mix(primary, '#ffffff', step / 20);
+  }
+  return {
+    primary,
+    primaryText: pickText(primary, '#111827'),
+    primaryDark: dark,
+    primaryDarkText: pickText(dark, '#0b1220'),
+  };
+}
+
+function pickText(background: string, darkText: string): string {
+  return contrast(background, '#ffffff') >= contrast(background, darkText) ? '#ffffff' : darkText;
+}
+
+/** Rounds halves to even, as .NET's Math.Round does, so both sides pick the same colour. */
+function roundHalfEven(value: number): number {
+  const floor = Math.floor(value);
+  const rest = value - floor;
+  if (rest !== 0.5) {
+    return Math.round(value);
+  }
+  return floor % 2 === 0 ? floor : floor + 1;
+}
+
+function mix(from: string, to: string, amount: number): string {
+  const channel = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
+  return (
+    '#' +
+    [1, 3, 5]
+      .map((i) => {
+        const x = channel(from, i);
+        return roundHalfEven(x + (channel(to, i) - x) * amount)
+          .toString(16)
+          .padStart(2, '0');
+      })
+      .join('')
+  );
+}
+
+/** Words that open many centre names and say nothing about this one. */
+const genericWords = new Set(['سنتر', 'مركز', 'أكاديمية', 'اكاديمية', 'مدرسة', 'مجموعة']);
+
+/**
+ * The letter that stands for a centre when it has no logo: the first letter of its first
+ * distinctive word, without "ال" ("سنتر النور" → "ن").
+ */
+export function centreInitial(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const word = words.find((w) => !genericWords.has(w)) ?? words[0] ?? '';
+  const bare = word.startsWith('ال') && word.length > 3 ? word.slice(2) : word;
+  return (Array.from(bare)[0] ?? '').toUpperCase();
+}

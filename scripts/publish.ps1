@@ -20,7 +20,7 @@ try {
     }
     finally { Pop-Location }
 
-    dotnet publish src/EduCore.Api -c Release -o $publish
+    dotnet publish src/EduCore.Api -c Release -r win-x86 --self-contained false -o $publish
     if ($LASTEXITCODE -ne 0) { throw 'dotnet publish failed' }
 
     # Development-only settings must not reach the server.

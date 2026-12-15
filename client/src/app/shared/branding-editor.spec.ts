@@ -4,7 +4,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { BrandingSettings } from '../core/api/branding.api';
 import { useCentre } from '../testing/centre';
 import { type } from '../testing/test-helpers';
-import { BrandingEditorComponent } from './branding-editor';
+import { isReadable } from '../core/branding';
+import { BrandingEditorComponent, colourPresets } from './branding-editor';
 
 const settings: BrandingSettings = {
   primaryColor: null,
@@ -208,5 +209,88 @@ describe('BrandingEditorComponent', () => {
       .expectOne((r) => r.method === 'PUT' && r.url === '/api/platform/centres/5/branding')
       .flush(settings);
     await fixture.whenStable();
+  });
+
+  it('offers ready colours that all pass the contrast rule, with the default first', () => {
+    expect(colourPresets[0].color).toBeNull();
+    for (const preset of colourPresets.slice(1)) {
+      expect(isReadable(preset.color!)).toBe(true);
+    }
+  });
+
+  it('picks a ready colour, marks it, and notes the change until it is saved', async () => {
+    const fixture = await render();
+    const swatches = Array.from(el(fixture).querySelectorAll<HTMLButtonElement>('button.swatch'));
+    expect(swatches.map((b) => b.getAttribute('aria-pressed'))[0]).toBe('true');
+    expect(el(fixture).textContent).not.toContain('توجد تغييرات لم تُحفظ بعد');
+
+    swatches[1].click();
+    await fixture.whenStable();
+    const preview = el(fixture).querySelector<HTMLElement>('.branding-preview')!;
+    expect(preview.style.getPropertyValue('--preview-accent')).toBe(colourPresets[1].color);
+    expect(swatches[1].getAttribute('aria-pressed')).toBe('true');
+    expect(swatches[0].getAttribute('aria-pressed')).toBe('false');
+    expect(el(fixture).textContent).toContain('توجد تغييرات لم تُحفظ بعد');
+
+    button(fixture, 'حفظ الشكل')!.click();
+    http
+      .expectOne((r) => r.method === 'PUT' && r.url === '/api/branding')
+      .flush({ ...settings, primaryColor: colourPresets[1].color });
+    http.expectOne('/api/centre').flush(centre);
+    await fixture.whenStable();
+    expect(el(fixture).textContent).not.toContain('توجد تغييرات لم تُحفظ بعد');
+  });
+
+  it('previews the dark screen with the lighter shade the server will use', async () => {
+    const fixture = await render({ ...settings, primaryColor: '#1f5fae' });
+    button(fixture, 'غامق')!.click();
+    await fixture.whenStable();
+    const preview = el(fixture).querySelector<HTMLElement>('.branding-preview')!;
+    expect(preview.dataset['theme']).toBe('dark');
+    expect(preview.style.getPropertyValue('--preview-accent')).toBe('#5787c2');
+    expect(preview.style.getPropertyValue('--preview-text')).toBe('#0b1220');
+  });
+
+  it('previews the chosen menu and spacing in the app, and the login page when its style changes', async () => {
+    const fixture = await render({ ...settings, advancedEnabled: true });
+    const app = () => el(fixture).querySelector('.mock-app')!;
+    expect(app().classList).not.toContain('top');
+    pick(radio(fixture, 'layout', 1));
+    pick(radio(fixture, 'density', 1));
+    await fixture.whenStable();
+    expect(app().classList).toContain('top');
+    expect(app().classList).toContain('compact');
+    expect(app().querySelector('.brand-mark')!.textContent).toBe('ن');
+
+    pick(radio(fixture, 'login-style', 1));
+    await fixture.whenStable();
+    expect(el(fixture).querySelector('.mock-app')).toBeNull();
+    expect(el(fixture).querySelector('.mock-login')!.getAttribute('data-style')).toBe('2');
+
+    button(fixture, 'التطبيق')!.click();
+    await fixture.whenStable();
+    expect(el(fixture).querySelector('.mock-app')).not.toBeNull();
+  });
+
+  it('shows the uploaded login picture in the picture style preview', async () => {
+    const fixture = await render({
+      ...settings,
+      advancedEnabled: true,
+      hasLoginImage: true,
+      loginStyle: 3,
+      effective: { logoVersion: null, loginImageVersion: 4 },
+    });
+    button(fixture, 'صفحة الدخول')!.click();
+    await fixture.whenStable();
+    expect(el(fixture).querySelector('img.mock-picture')!.getAttribute('src')).toBe(
+      '/api/centre/login-image?v=4',
+    );
+  });
+
+  it('opens the file box from a labelled button', async () => {
+    const fixture = await render({ ...settings, advancedEnabled: true });
+    const logo = el(fixture).querySelector<HTMLLabelElement>('label[for="brand-logo"]')!;
+    expect(logo.textContent!.trim()).toBe('اختيار شعار');
+    expect(el(fixture).querySelector('label[for="brand-login-image"]')).not.toBeNull();
   });
 });

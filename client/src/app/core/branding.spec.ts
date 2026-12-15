@@ -1,4 +1,12 @@
-import { applyBranding, contrast, defaultBranding, isReadable, textOn } from './branding';
+import {
+  applyBranding,
+  centreInitial,
+  contrast,
+  defaultBranding,
+  isReadable,
+  paletteOf,
+  textOn,
+} from './branding';
 
 describe('applyBranding', () => {
   let icon: HTMLLinkElement;
@@ -63,5 +71,31 @@ describe('colour checks', () => {
   it('picks white text on dark colours and dark text on light ones', () => {
     expect(textOn('#1f5fae')).toBe('#ffffff');
     expect(textOn('#ffd54f')).toBe('#111827');
+  });
+});
+
+describe('paletteOf', () => {
+  // The same colours as BrandingColorsTests.The_palette_matches_the_client_preview on the server.
+  it.each([
+    ['#1f5fae', '#ffffff', '#5787c2', '#0b1220'],
+    ['#7a1f5c', '#ffffff', '#a96d95', '#0b1220'],
+    ['#0a0a2c', '#ffffff', '#848496', '#0b1220'],
+    ['#14532d', '#ffffff', '#668f76', '#0b1220'],
+    ['#ffd54f', '#111827', '#ffd54f', '#0b1220'],
+  ])('derives %s as the server does', (primary, primaryText, primaryDark, primaryDarkText) => {
+    expect(paletteOf(primary)).toEqual({ primary, primaryText, primaryDark, primaryDarkText });
+  });
+});
+
+describe('centreInitial', () => {
+  it.each([
+    ['سنتر النور (تجريبي)', 'ن'],
+    ['مركز المستقبل', 'م'],
+    ['أكاديمية الفاروق', 'ف'],
+    ['سنتر', 'س'],
+    ['bright minds', 'B'],
+    ['  ', ''],
+  ])('%s → %s', (name, initial) => {
+    expect(centreInitial(name)).toBe(initial);
   });
 });

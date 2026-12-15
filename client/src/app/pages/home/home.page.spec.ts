@@ -111,6 +111,41 @@ describe('home page', () => {
     expect(section.querySelector('a.button')).toBeNull();
   });
 
+  it('names the day and offers the daily actions the centre has', async () => {
+    await signInAs('Employee');
+    const harness = await RouterTestingHarness.create('/');
+    http
+      .expectOne((r) => r.url === '/api/students')
+      .flush({ items: [], total: 0, page: 1, pageSize: 1 });
+    http.expectOne('/api/teachers').flush([]);
+    http.expectOne('/api/groups').flush([]);
+    await harness.fixture.whenStable();
+    const page = harness.routeNativeElement!;
+    expect(page.querySelector('h1')!.textContent!.trim()).toBe('الأحد، 13 ديسمبر 2026');
+    const actions = Array.from(page.querySelectorAll('.page-header a')).map((a) => [
+      a.textContent!.trim(),
+      a.getAttribute('href'),
+    ]);
+    expect(actions).toEqual([
+      ['طالب جديد', '/students/new'],
+      ['تسجيل دفعة', '/payments/new'],
+    ]);
+  });
+
+  it('leaves out the payment action when billing is off', async () => {
+    useCentre(['attendance']);
+    await signInAs('Employee');
+    const harness = await RouterTestingHarness.create('/');
+    http
+      .expectOne((r) => r.url === '/api/students')
+      .flush({ items: [], total: 0, page: 1, pageSize: 1 });
+    http.expectOne('/api/teachers').flush([]);
+    http.expectOne('/api/groups').flush([]);
+    await harness.fixture.whenStable();
+    const links = Array.from(harness.routeNativeElement!.querySelectorAll('.page-header a'));
+    expect(links.map((a) => a.textContent!.trim())).toEqual(['طالب جديد']);
+  });
+
   it('says when no group meets today', async () => {
     await signInAs('Manager');
     const harness = await RouterTestingHarness.create('/');

@@ -1,0 +1,42 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { useCentre } from '../../testing/centre';
+import { SettingsPage } from './settings.page';
+
+describe('SettingsPage', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    useCentre();
+  });
+
+  it('shows one section at a time, starting with the features', async () => {
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(el.querySelectorAll<HTMLButtonElement>('[role=tab]'));
+    expect(tabs.map((t) => t.textContent!.trim())).toEqual([
+      'الميزات',
+      'شكل السنتر',
+      'الصفوف والمواد',
+    ]);
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(el.querySelector('app-features-editor')).not.toBeNull();
+    expect(el.querySelector('app-branding-editor')).toBeNull();
+
+    tabs[1].click();
+    await fixture.whenStable();
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true');
+    expect(el.querySelector('app-features-editor')).toBeNull();
+    expect(el.querySelector('app-branding-editor')).not.toBeNull();
+
+    tabs[2].click();
+    await fixture.whenStable();
+    expect(el.querySelectorAll('app-catalog-editor').length).toBe(2);
+    TestBed.inject(HttpTestingController).match(() => true);
+  });
+});

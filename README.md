@@ -249,9 +249,24 @@ versioned URL is cached for a year. Every change is recorded in the audit trail 
 In the client, `applyBranding` (`core/branding.ts`) puts the colours into CSS variables on
 `<html>` (`--brand-accent*`; `styles.css` falls back to the default colours without them), sets
 `data-density` and uses the logo as the tab icon. The shell shows the logo and the top menu; the
-sign-in page shows the colour band or picture. None of it applies on the platform site. Managers
-edit the look under Settings ("شكل السنتر", with a live preview); platform admins edit it on the
-centre's page. Only system fonts are used.
+sign-in page shows the colour band or picture. Without a logo, the shell shows the centre's
+initial on its colour (`centreInitial`: the first letter of the first word that is not "سنتر",
+"مركز" and the like, without "ال"). None of it applies on the platform site.
+
+Managers edit the look under Settings, tab "شكل السنتر"; platform admins use the same editor on the
+centre's page (the "الشكل" shortcut at the top jumps to it). The editor offers ready colours (each
+passes the contrast rule), a colour picker, the choices as cards with a line on what each changes,
+and a live preview of the app (menu and spacing as chosen) or the sign-in page (in its style), on a
+light or a dark screen. The dark preview uses `paletteOf`, a copy of the server's
+`BrandingColors.Palette`; both sides are tested against the same colours, so the preview matches
+what the server applies. Unsaved choices are pointed out; pictures save as soon as they are
+uploaded. Only system fonts are used.
+
+The screens share one set of tokens in `styles.css`: the page surface (kept equal to
+`BrandingColors.LightSurface`/`DarkSurface`, since centre colours are checked against it), a
+hairline border, 8 px controls, 12 px cards, tabular figures, and quiet secondary buttons so that
+the centre's colour marks the main action. Phone numbers, dates and codes (`dir="ltr"`) line up
+on the right like the text around them.
 
 ### Receipts
 
@@ -424,6 +439,13 @@ platform admin site (it applies migrations at start-up) and then to the centre s
 puts `app_offline.htm` up first, never touches `appsettings.Production.json` or `logs/`, and waits
 until `/api/health` answers `ok` with the pushed commit; if a site does not come back, the run
 fails and the next site is left alone. Failing tests deploy nothing.
+
+The build is published for `win-x86` (framework-dependent) and keeps `runtimes/`, where the SQL
+Client's native Windows libraries live. On MonsterASP the FTP account opens one level above the
+site: the site's document root is `wwwroot/`, so the app files go there and the Angular files end
+up in `wwwroot/wwwroot/`. Old Angular files that are no longer in the build are deleted from
+`wwwroot/wwwroot/` on each upload (centre logos and pictures are kept in the database, not there);
+nothing else on the site is deleted.
 
 Repository secrets (Settings > Secrets and variables > Actions); until they are all set, the
 workflow only tests:

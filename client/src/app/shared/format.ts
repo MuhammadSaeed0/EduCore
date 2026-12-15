@@ -73,6 +73,19 @@ export function formatDate(date: string | null): string {
   return `${day}/${month}/${year}`;
 }
 
+const longDate = new Intl.DateTimeFormat('ar-EG-u-nu-latn', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** "2026-12-13" → "الأحد، 13 ديسمبر 2026". */
+export function formatLongDate(date: string): string {
+  return longDate.format(new Date(`${date.slice(0, 10)}T00:00:00Z`));
+}
+
 const cairoDateTime = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'Africa/Cairo',
   day: '2-digit',

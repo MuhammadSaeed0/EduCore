@@ -6,6 +6,7 @@ import { Feature } from '../core/features';
 import { ConfirmDialogComponent } from '../shared/confirm';
 import { roleName } from '../shared/format';
 import { platformTitle } from '../core/site';
+import { centreInitial } from '../core/branding';
 
 interface NavItem {
   path: string;
@@ -80,7 +81,7 @@ const navItems: NavItem[] = [
     <header class="topbar">
       <button
         type="button"
-        class="menu-toggle secondary"
+        class="menu-toggle quiet"
         [attr.aria-expanded]="menuOpen()"
         aria-controls="main-nav"
         (click)="menuOpen.set(!menuOpen())"
@@ -90,14 +91,18 @@ const navItems: NavItem[] = [
       <span class="brand">
         @if (!centres.isPlatform() && centres.centre()?.branding?.logoUrl; as logo) {
           <img class="logo" [src]="logo" alt="" />
+        } @else if (!centres.isPlatform()) {
+          <span class="brand-mark" aria-hidden="true">{{ initial() }}</span>
         }
-        {{ centres.isPlatform() ? platformTitle : centres.centre()?.name }}
+        <span class="brand-name">{{ title() }}</span>
       </span>
       @if (auth.user(); as user) {
         <span class="who">{{ user.fullName }} · {{ roles(user.roles) }}</span>
       }
-      <a routerLink="/password" class="button secondary">تغيير كلمة المرور</a>
-      <button type="button" class="secondary" (click)="logout()">تسجيل الخروج</button>
+      <span class="account">
+        <a routerLink="/password" class="button quiet">تغيير كلمة المرور</a>
+        <button type="button" class="quiet" (click)="logout()">تسجيل الخروج</button>
+      </span>
     </header>
 
     <div class="layout" [class.topnav]="topNav()">
@@ -131,6 +136,14 @@ export class ShellComponent {
 
   protected readonly menuOpen = signal(false);
   protected readonly platformTitle = platformTitle;
+
+  protected title(): string {
+    return (this.centres.isPlatform() ? platformTitle : this.centres.centre()?.name) ?? '';
+  }
+
+  protected initial(): string {
+    return centreInitial(this.centres.centre()?.name ?? '');
+  }
 
   /** Top navigation instead of the sidebar (the centre's layout; never on the platform site). */
   protected topNav(): boolean {

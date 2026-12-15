@@ -37,6 +37,17 @@ public sealed class BrandingColorsTests
         Assert.True(BrandingColors.Contrast(palette.PrimaryDark, palette.PrimaryDarkText) >= 4.5);
     }
 
+    // The client draws its dark preview with a copy of this rule (core/branding.ts, paletteOf);
+    // branding.spec.ts checks the same colours, so the two cannot drift apart.
+    [Theory]
+    [InlineData("#1f5fae", "#ffffff", "#5787c2", "#0b1220")]
+    [InlineData("#7a1f5c", "#ffffff", "#a96d95", "#0b1220")]
+    [InlineData("#0a0a2c", "#ffffff", "#848496", "#0b1220")]
+    [InlineData("#14532d", "#ffffff", "#668f76", "#0b1220")]
+    [InlineData("#ffd54f", "#111827", "#ffd54f", "#0b1220")]
+    public void The_palette_matches_the_client_preview(string color, string text, string dark, string darkText) =>
+        Assert.Equal(new BrandingPalette(color, text, dark, darkText), BrandingColors.Palette(color));
+
     [Fact]
     public void Black_on_white_is_21_to_1() =>
         Assert.Equal(21.0, BrandingColors.Contrast("#000000", "#ffffff"), 3);

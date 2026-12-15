@@ -215,6 +215,31 @@ describe('platform pages', () => {
       ]);
     });
 
+    it('links to every section of the long page, the centre’s look among them', async () => {
+      const { harness, el } = await openDetail();
+      const shortcuts = Array.from(el.querySelectorAll<HTMLButtonElement>('.section-nav button'));
+      expect(shortcuts.map((b) => b.textContent!.trim())).toEqual([
+        'البيانات',
+        'الخطة',
+        'النطاقات',
+        'المديرون',
+        'المميزات',
+        'الشكل',
+        'سجل العمليات',
+      ]);
+      const branding = el.querySelector<HTMLElement>('#branding-title')!;
+      const scroll = vi.fn();
+      branding.scrollIntoView = scroll;
+      shortcuts[5].click();
+      await harness.fixture.whenStable();
+      expect(scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+      for (const id of ['details-title', 'plan-title', 'domains-title', 'managers-title']) {
+        expect(el.querySelector('#' + id)).not.toBeNull();
+      }
+      expect(el.querySelector('#features-title')).not.toBeNull();
+      expect(el.querySelector('#audit-title')).not.toBeNull();
+    });
+
     it('shows domains with the primary one marked and not removable', async () => {
       const { el } = await openDetail();
       const section = domainsSection(el);

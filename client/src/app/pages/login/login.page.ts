@@ -20,6 +20,7 @@ const messages: Record<LoginFailure, string> = {
       class="login-page"
       [class.accent]="style() === 2"
       [class.image]="style() === 3 && !!branding()?.loginImageUrl"
+      [class.plain]="style() !== 2 && !(style() === 3 && branding()?.loginImageUrl)"
     >
       @if (style() === 3 && branding()?.loginImageUrl; as picture) {
         <img class="login-picture" [src]="picture" alt="" />

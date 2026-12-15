@@ -1,6 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AuthService } from '../../core/auth.service';
 import { CentreService } from '../../core/centre.service';
 import { Feature } from '../../core/features';
 import { GroupsApi } from '../../core/api/groups.api';
@@ -8,28 +7,35 @@ import { Group, Schedule } from '../../core/api/models';
 import { StudentsApi } from '../../core/api/students.api';
 import { TeachersApi } from '../../core/api/teachers.api';
 import { Clock, weekdayOf } from '../../shared/clock';
-import { formatTime } from '../../shared/format';
+import { formatLongDate, formatTime } from '../../shared/format';
 
 /** Landing page after sign-in: a greeting, a few counts, quick links and today's groups. */
 @Component({
   selector: 'app-home-page',
   imports: [RouterLink],
   template: `
-    @let user = auth.user();
-    <h1>أهلًا، {{ user?.fullName }}</h1>
+    <div class="page-header">
+      <h1>{{ title }}</h1>
+      <div class="actions">
+        <a class="button secondary" routerLink="/students/new">طالب جديد</a>
+        @if (billingOn()) {
+          <a class="button" routerLink="/payments/new">تسجيل دفعة</a>
+        }
+      </div>
+    </div>
 
     <div class="stats">
       <a class="stat card" routerLink="/students">
+        <span class="stat-label">الطلاب النشطون</span>
         <span class="stat-value">{{ students() ?? '—' }}</span>
-        <span class="stat-label">طالب نشط</span>
       </a>
       <a class="stat card" routerLink="/groups">
+        <span class="stat-label">المجموعات النشطة</span>
         <span class="stat-value">{{ groups() ?? '—' }}</span>
-        <span class="stat-label">مجموعة نشطة</span>
       </a>
       <a class="stat card" routerLink="/teachers">
+        <span class="stat-label">المدرسون</span>
         <span class="stat-value">{{ teachers() ?? '—' }}</span>
-        <span class="stat-label">مدرس</span>
       </a>
     </div>
 
@@ -69,17 +75,18 @@ import { formatTime } from '../../shared/format';
   `,
 })
 export class HomePage implements OnInit {
-  protected readonly auth = inject(AuthService);
   private readonly groupsApi = inject(GroupsApi);
   private readonly teachersApi = inject(TeachersApi);
   private readonly studentsApi = inject(StudentsApi);
   private readonly centres = inject(CentreService);
   protected readonly attendanceOn = computed(() => this.centres.hasFeature(Feature.attendance));
+  protected readonly billingOn = computed(() => this.centres.hasFeature(Feature.billing));
 
   protected readonly students = signal<number | null>(null);
   protected readonly groups = signal<number | null>(null);
   protected readonly teachers = signal<number | null>(null);
   protected readonly today = inject(Clock).today();
+  protected readonly title = formatLongDate(this.today);
   protected readonly groupList = signal<Group[] | null>(null);
 
   /** Active groups meeting today, in order of their start time. */

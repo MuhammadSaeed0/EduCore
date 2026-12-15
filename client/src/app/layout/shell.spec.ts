@@ -48,6 +48,7 @@ describe('ShellComponent', () => {
     await signInAs('Employee');
     const el = await render();
     expect(el.querySelector('img.logo')).toBeNull();
+    expect(el.querySelector('.brand-mark')!.textContent).toBe('ن');
     expect(el.querySelector('.layout')!.classList).not.toContain('topnav');
   });
 
@@ -57,6 +58,7 @@ describe('ShellComponent', () => {
     await signInAs('Manager');
     const el = await render();
     expect(el.querySelector('img.logo')).toBeNull();
+    expect(el.querySelector('.brand-mark')).toBeNull();
     expect(el.querySelector('.layout')!.classList).not.toContain('topnav');
   });
 

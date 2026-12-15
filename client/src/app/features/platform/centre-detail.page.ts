@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { Component, OnInit, WritableSignal, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -49,6 +50,14 @@ import { FeaturesEditorComponent } from '../../shared/features-editor';
       @if (actionError(); as message) {
         <p class="status error" role="alert">{{ message }}</p>
       }
+
+      <nav class="section-nav" aria-label="أقسام صفحة السنتر">
+        @for (section of sections; track section.id) {
+          <button type="button" class="quiet" (click)="jumpTo(section.id)">
+            {{ section.label }}
+          </button>
+        }
+      </nav>
 
       <section class="card" aria-labelledby="details-title">
         <h2 id="details-title">البيانات</h2>
@@ -246,10 +255,22 @@ import { FeaturesEditorComponent } from '../../shared/features-editor';
   `,
 })
 export class PlatformCentreDetailPage implements OnInit {
+  private readonly document = inject(DOCUMENT);
   private readonly api = inject(PlatformApi);
   private readonly confirm = inject(ConfirmService);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
+
+  /** The page is long: a row of shortcuts to each section, the centre's look among them. */
+  protected readonly sections = [
+    { id: 'details-title', label: 'البيانات' },
+    { id: 'plan-title', label: 'الخطة' },
+    { id: 'domains-title', label: 'النطاقات' },
+    { id: 'managers-title', label: 'المديرون' },
+    { id: 'features-title', label: 'المميزات' },
+    { id: 'branding-title', label: 'الشكل' },
+    { id: 'audit-title', label: 'سجل العمليات' },
+  ];
 
   protected readonly centre = signal<PlatformCentre | null>(null);
   protected readonly plans = signal<PlatformPlan[]>([]);
@@ -426,5 +447,9 @@ export class PlatformCentreDetailPage implements OnInit {
       phone: centre.phone ?? '',
       address: centre.address ?? '',
     });
+  }
+
+  protected jumpTo(id: string): void {
+    this.document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
   }
 }

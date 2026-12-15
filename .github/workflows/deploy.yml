@@ -130,6 +130,7 @@ jobs:
           put app_offline.htm -o wwwroot/app_offline.htm
           !sleep 8
           mirror -R --no-perms --parallel=4 --exclude-glob appsettings.Production.json --exclude-glob app_offline.htm publish/ wwwroot/
+          mirror -R --no-perms --parallel=4 --delete publish/wwwroot/ wwwroot/wwwroot/
           rm -f wwwroot/app_offline.htm
           bye
           LFTP
