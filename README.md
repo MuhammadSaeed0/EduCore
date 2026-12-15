@@ -261,7 +261,7 @@ and a live preview of the app (menu and spacing as chosen) or the sign-in page (
 light or a dark screen. The dark preview uses `paletteOf`, a copy of the server's
 `BrandingColors.Palette`; both sides are tested against the same colours, so the preview matches
 what the server applies. Unsaved choices are pointed out; pictures save as soon as they are
-uploaded. Only system fonts are used.
+uploaded.
 
 The screens share one set of tokens in `styles.css`: the page surface (kept equal to
 `BrandingColors.LightSurface`/`DarkSurface`, since centre colours are checked against it), a
@@ -271,6 +271,11 @@ codes (`dir="ltr"`) line up on the right like the text around them. Text in the 
 uses `--link`, the colour mixed toward the text colour, so a light colour such as yellow stays
 readable; names in lists use the text colour, buttons repeated on every row are quiet, fields
 get a focus halo in the centre's colour, and the sign-in card sits centred with the centre's mark.
+
+Every site uses IBM Plex Sans Arabic, served from the app itself (`client/public/fonts`, SIL Open
+Font License in `OFL.txt`) since the content security policy allows fonts only from `'self'`.
+Only the Arabic and basic Latin parts in weights 400, 500 and 600 are included; the regular Arabic
+file is preloaded, and the system font stands in until it arrives.
 
 The shell is a full-height side menu with line icons (`shared/icon.ts`), the centre's mark and
 name at the top and the signed-in user, password and sign-out at the bottom. The top-navigation
