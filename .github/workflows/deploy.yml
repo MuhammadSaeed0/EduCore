@@ -67,9 +67,8 @@ jobs:
       - name: Publish
         run: |
           set -euo pipefail
-          dotnet publish src/EduCore.Api -c Release -o publish -p:SourceRevisionId=${{ github.sha }}
+          dotnet publish src/EduCore.Api -c Release -r win-x86 --self-contained false -o publish -p:SourceRevisionId=${{ github.sha }}
           rm -f publish/appsettings.Development.json
-          find publish/runtimes -mindepth 1 -maxdepth 1 -type d ! -name 'win-x86' ! -name 'win-x64' -exec rm -rf {} +
           grep -q 'hostingModel="inprocess"' publish/web.config
           test -f publish/wwwroot/index.html
 
