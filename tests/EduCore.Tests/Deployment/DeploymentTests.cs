@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using EduCore.Api.Security;
 using EduCore.Infrastructure;
 using EduCore.Infrastructure.Persistence;
@@ -34,6 +35,17 @@ public sealed class DeploymentTests(ApiFixture fixture)
         Assert.Equal("strict-origin-when-cross-origin", Header(response, "Referrer-Policy"));
         Assert.Equal("same-origin", Header(response, "Cross-Origin-Opener-Policy"));
         Assert.StartsWith("max-age=", Header(response, "Strict-Transport-Security"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Health_reports_the_running_build()
+    {
+        using var browser = new BrowserSession(fixture.Factory, "alnoor.test");
+        using var response = await browser.GetAsync("/api/health");
+        var body = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>();
+        Assert.Equal("ok", body.GetProperty("status").GetString());
+        var version = body.GetProperty("version").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(version));
     }
 
     [Fact]

@@ -1,0 +1,162 @@
+name: Test and deploy
+
+# Every push to main is tested and, if everything passes, deployed to the live sites:
+# the platform admin site first (it applies database migrations at start-up), then the centre site.
+# Run it by hand (Actions > Test and deploy > Run workflow) to redeploy, or pick an older commit to roll back.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-live
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      sql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Ci-only-Passw0rd!
+        ports:
+          - 1433:1433
+    env:
+      # Throw-away SQL Server that exists only inside this job.
+      EDUCORE_TEST_SQLSERVER: Server=localhost,1433;User ID=sa;Password=Ci-only-Passw0rd!;TrustServerCertificate=True
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Client tests and build
+        working-directory: client
+        run: |
+          npm ci
+          npx prettier --check src/app
+          npx ng test --watch=false
+          npx ng build
+
+      - name: Wait for SQL Server
+        run: |
+          for i in $(seq 1 30); do
+            (echo > /dev/tcp/localhost/1433) 2>/dev/null && exit 0
+            sleep 2
+          done
+          echo "SQL Server did not start"; exit 1
+
+      - name: API tests
+        run: dotnet test -c Release
+
+      - name: Publish
+        run: |
+          set -euo pipefail
+          dotnet publish src/EduCore.Api -c Release -o publish -p:SourceRevisionId=${{ github.sha }}
+          rm -f publish/appsettings.Development.json
+          rm -rf publish/runtimes
+          grep -q 'hostingModel="inprocess"' publish/web.config
+          test -f publish/wwwroot/index.html
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: publish
+          retention-days: 7
+
+  deploy:
+    name: Deploy
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check deployment settings
+        id: settings
+        env:
+          ADMIN_FTP_HOST: ${{ secrets.ADMIN_FTP_HOST }}
+          CENTRE_FTP_HOST: ${{ secrets.CENTRE_FTP_HOST }}
+          ADMIN_SITE_URL: ${{ secrets.ADMIN_SITE_URL }}
+          CENTRE_SITE_URL: ${{ secrets.CENTRE_SITE_URL }}
+        run: |
+          if [ -n "$ADMIN_FTP_HOST" ] && [ -n "$CENTRE_FTP_HOST" ] && [ -n "$ADMIN_SITE_URL" ] && [ -n "$CENTRE_SITE_URL" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Deployment secrets are not set yet; tests passed, nothing was deployed."
+          fi
+
+      - uses: actions/download-artifact@v4
+        if: steps.settings.outputs.ready == 'true'
+        with:
+          name: site
+          path: publish
+
+      - name: Install lftp
+        if: steps.settings.outputs.ready == 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      - name: Prepare upload script
+        if: steps.settings.outputs.ready == 'true'
+        run: |
+          cat > deploy-site.sh <<'SCRIPT'
+          #!/usr/bin/env bash
+          # deploy-site.sh <ftp-host> <ftp-user> <site-url>; password in LFTP_PASSWORD.
+          set -euo pipefail
+          host="$1"; user="$2"; url="${3%/}"
+          printf '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>EduCore</title></head><body style="font-family:system-ui,sans-serif;text-align:center;padding:4rem 1rem"><p>جاري تحديث النظام. حدّث الصفحة بعد دقيقة.</p></body></html>\n' > app_offline.htm
+          cat > site.lftp <<LFTP
+          set cmd:fail-exit true
+          set ftp:ssl-force true
+          set ftp:ssl-protect-data true
+          set ssl:verify-certificate no
+          set net:max-retries 3
+          set net:timeout 30
+          open --env-password -u "$user" "$host"
+          put app_offline.htm -o app_offline.htm
+          !sleep 8
+          mirror -R --no-perms --parallel=4 --exclude-glob appsettings.Production.json --exclude-glob app_offline.htm --exclude ^logs/ --exclude ^wwwroot/ publish/ /
+          mirror -R --delete --no-perms --parallel=4 publish/wwwroot/ /wwwroot/
+          rm -f app_offline.htm
+          bye
+          LFTP
+          lftp -f site.lftp
+          rm -f site.lftp
+          short="${GITHUB_SHA:0:7}"
+          for i in $(seq 1 30); do
+            body=$(curl -s --max-time 20 "$url/api/health" || true)
+            if echo "$body" | grep -q '"status":"ok"' && echo "$body" | grep -q "$GITHUB_SHA"; then
+              echo "$url is up on $short"; exit 0
+            fi
+            sleep 6
+          done
+          echo "$url did not come back on $short: $body"; exit 1
+          SCRIPT
+          chmod +x deploy-site.sh
+
+      - name: Deploy the platform admin site
+        if: steps.settings.outputs.ready == 'true'
+        env:
+          LFTP_PASSWORD: ${{ secrets.ADMIN_FTP_PASSWORD }}
+        run: ./deploy-site.sh "${{ secrets.ADMIN_FTP_HOST }}" "${{ secrets.ADMIN_FTP_USER }}" "${{ secrets.ADMIN_SITE_URL }}"
+
+      - name: Deploy the centre site
+        if: steps.settings.outputs.ready == 'true'
+        env:
+          LFTP_PASSWORD: ${{ secrets.CENTRE_FTP_PASSWORD }}
+        run: ./deploy-site.sh "${{ secrets.CENTRE_FTP_HOST }}" "${{ secrets.CENTRE_FTP_USER }}" "${{ secrets.CENTRE_SITE_URL }}"

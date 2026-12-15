@@ -415,8 +415,30 @@ changes and saved sheets are in the audit trail (`exams`). In the client: "ال�
 
 ## Deployment
 
-Nothing in this repository uploads or deploys; a release is built locally and copied to the host
-by hand.
+### Automatic deployment
+
+`.github/workflows/deploy.yml` runs on every push to `main` (and by hand from the Actions tab,
+which also redeploys an older commit to roll back). It runs the client and API tests against a
+throw-away SQL Server, publishes with the commit as the version, then uploads over FTPS to the
+platform admin site (it applies migrations at start-up) and then to the centre site. Each upload
+puts `app_offline.htm` up first, never touches `appsettings.Production.json` or `logs/`, and waits
+until `/api/health` answers `ok` with the pushed commit; if a site does not come back, the run
+fails and the next site is left alone. Failing tests deploy nothing.
+
+Repository secrets (Settings > Secrets and variables > Actions); until they are all set, the
+workflow only tests:
+
+| Secret | Value |
+| --- | --- |
+| `ADMIN_FTP_HOST`, `ADMIN_FTP_USER`, `ADMIN_FTP_PASSWORD` | FTP account of the platform admin site |
+| `CENTRE_FTP_HOST`, `CENTRE_FTP_USER`, `CENTRE_FTP_PASSWORD` | FTP account of the centre site |
+| `ADMIN_SITE_URL`, `CENTRE_SITE_URL` | `https://...` address of each site |
+
+`GET /api/health` reports `version` (`1.0.0+<commit>`), so the running build can be checked.
+
+### Manual release
+
+A release can also be built locally and copied to the host by hand.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/publish.ps1
