@@ -15,6 +15,15 @@ internal sealed class CentreBrandingConfiguration : IEntityTypeConfiguration<Cen
         builder.Property(b => b.Density).HasConversion<byte>();
         builder.Property(b => b.LoginStyle).HasConversion<byte>();
         builder.Property(b => b.ReceiptFooter).HasMaxLength(CentreBranding.ReceiptFooterMaxLength);
+        foreach (var color in new[] { "PrimaryHoverColor", "AccentColor", "TextColor", "MutedTextColor", "PageColor", "CardColor", "BorderColor" })
+        {
+            builder.Property<string?>(color).HasMaxLength(CentreBranding.ColorLength).IsUnicode(false).IsFixedLength();
+        }
+
+        builder.Property(b => b.Font).HasConversion<byte>();
+        builder.Property(b => b.Shadow).HasConversion<byte>();
+        builder.Property(b => b.AllowedThemes).HasMaxLength(CentreBranding.AllowedThemesMaxLength).IsUnicode(false);
+        builder.Property(b => b.DefaultTheme).HasMaxLength(CentreBranding.ThemeIdMaxLength).IsUnicode(false);
         builder.Property(b => b.CreatedAtUtc).HasColumnType("datetime2(0)");
         builder.Property(b => b.UpdatedAtUtc).HasColumnType("datetime2(0)");
         builder.ToTable(t => t.HasCheckConstraint("CK_CentreBrandings_PrimaryColor", "[PrimaryColor] IS NULL OR [PrimaryColor] LIKE '#[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'"));

@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, OnInit, WritableSignal, inject, signal } from '@angular/core';
+import { Component, OnInit, WritableSignal, inject, signal, viewChild } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
@@ -12,6 +12,7 @@ import { centreStatusNames, planName } from '../../shared/format';
 import { AuditTrailComponent } from '../../shared/audit-trail';
 import { BrandingEditorComponent } from '../../shared/branding-editor';
 import { FeaturesEditorComponent } from '../../shared/features-editor';
+import { HasUnsavedChanges } from '../../shared/unsaved-changes';
 
 /** One centre: its details, plan, status, domains and managers. */
 @Component({
@@ -254,7 +255,13 @@ import { FeaturesEditorComponent } from '../../shared/features-editor';
     }
   `,
 })
-export class PlatformCentreDetailPage implements OnInit {
+export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
+  private readonly branding = viewChild(BrandingEditorComponent);
+
+  hasUnsavedChanges(): boolean {
+    return this.branding()?.hasUnsavedChanges() ?? false;
+  }
+
   private readonly document = inject(DOCUMENT);
   private readonly api = inject(PlatformApi);
   private readonly confirm = inject(ConfirmService);

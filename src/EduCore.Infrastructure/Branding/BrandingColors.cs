@@ -13,15 +13,23 @@ public sealed record BrandingPalette(string Primary, string PrimaryText, string 
 /// <summary>Colour checks (WCAG 2 contrast) for centre colours.</summary>
 public static partial class BrandingColors
 {
-    /// <summary>The page surfaces the colour is drawn on (see the client's styles.css).</summary>
-    public const string LightSurface = "#ffffff";
+    /// <summary>The card surface the colour is drawn on (the softest card of the designs, see the
+    /// client's src/themes). Kept in step with the designs so the contrast check stays true.</summary>
+    public const string LightSurface = "#fbfbfc";
 
     public const string DarkSurface = "#12161b";
 
     /// <summary>WCAG minimum for user-interface components and large text.</summary>
     public const double MinimumContrast = 3.0;
 
-    private const double TextContrast = 4.5;
+    /// <summary>WCAG minimum for body text.</summary>
+    public const double TextContrast = 4.5;
+
+    /// <summary>Lightest a page or card may be (relative luminance): pure white glares over a long shift.</summary>
+    public const double MaxSurfaceLuminance = 0.97;
+
+    /// <summary>A border must stand out at least this much from the card it outlines.</summary>
+    public const double BorderContrast = 1.25;
 
     /// <summary>"#RRGGBB" (any case) → "#rrggbb"; null when the text is not a colour.</summary>
     public static string? Normalize(string? value)
@@ -51,10 +59,12 @@ public static partial class BrandingColors
         return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
     }
 
-    private static string TextOn(string background, string darkText) =>
+    /// <summary>The text colour the server puts on a background (white or the given dark).</summary>
+    public static string TextOn(string background, string darkText) =>
         Contrast(background, "#ffffff") >= Contrast(background, darkText) ? "#ffffff" : darkText;
 
-    private static double Luminance(string color)
+    /// <summary>WCAG relative luminance, 0 (black) to 1 (white).</summary>
+    public static double Luminance(string color)
     {
         var (r, g, b) = Channels(color);
         return (0.2126 * Linear(r)) + (0.7152 * Linear(g)) + (0.0722 * Linear(b));

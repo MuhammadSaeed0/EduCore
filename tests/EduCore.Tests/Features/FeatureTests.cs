@@ -108,8 +108,14 @@ public sealed class FeatureTests(ApiFixture fixture)
         var full = await ReadAsync<CentreFeatures>(await alnoor.GetAsync("/api/features"));
         Assert.Equal("full", full.PlanCode);
         Assert.All(full.Features, f => Assert.True(f.InPlan));
-        Assert.All(full.Features.Where(f => f.Tier == FeatureTier.Basic), f => Assert.True(f.IsEnabled));
+        Assert.All(full.Features.Where(f => f.Tier == FeatureTier.Basic && !f.PlatformOnly), f => Assert.True(f.IsEnabled));
         Assert.All(full.Features.Where(f => f.Tier == FeatureTier.Full), f => Assert.False(f.IsEnabled));
+
+        // The design switcher is in every plan but off until the platform switches it on.
+        var switcher = full.Features.Single(f => f.Key == FeatureKeys.ThemeSwitcher);
+        Assert.True(switcher.InPlan);
+        Assert.False(switcher.IsEnabled);
+        Assert.True(switcher.PlatformOnly);
 
         using var mostakbal = await MostakbalManagerAsync();
         var basic = await ReadAsync<CentreFeatures>(await mostakbal.GetAsync("/api/features"));

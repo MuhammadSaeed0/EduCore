@@ -13,7 +13,8 @@ public enum FeatureTier
 /// <param name="Tier">Which plans include it.</param>
 /// <param name="OnByDefault">Whether it is on for a centre that has not chosen.</param>
 /// <param name="IsAvailable">False for features that are planned but not built yet.</param>
-public sealed record FeatureDefinition(string Key, FeatureTier Tier, bool OnByDefault, bool IsAvailable);
+/// <param name="PlatformOnly">Switched by platform admins only; a centre's managers cannot change it.</param>
+public sealed record FeatureDefinition(string Key, FeatureTier Tier, bool OnByDefault, bool IsAvailable, bool PlatformOnly = false);
 
 /// <summary>
 /// The features that can be switched per centre. Keys live in code because the code enforces them;
@@ -35,6 +36,9 @@ public static class FeatureKeys
     /// <summary>Top navigation layout and a sign-in picture, on top of the colour, logo and footer every centre has.</summary>
     public const string AdvancedBranding = "advanced_branding";
 
+    /// <summary>The centre may switch between the designs the platform allowed it. Platform only.</summary>
+    public const string ThemeSwitcher = "theme_switcher";
+
     public static readonly IReadOnlyList<FeatureDefinition> All =
     [
         new(Attendance, FeatureTier.Basic, OnByDefault: true, IsAvailable: true),
@@ -45,6 +49,7 @@ public static class FeatureKeys
         new(Expenses, FeatureTier.Full, OnByDefault: false, IsAvailable: true),
         new(TeacherPayroll, FeatureTier.Full, OnByDefault: false, IsAvailable: true),
         new(AdvancedBranding, FeatureTier.Full, OnByDefault: false, IsAvailable: true),
+        new(ThemeSwitcher, FeatureTier.Basic, OnByDefault: false, IsAvailable: true, PlatformOnly: true),
     ];
 
     public static FeatureDefinition? Find(string? key) =>

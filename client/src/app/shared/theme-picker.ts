@@ -2,7 +2,7 @@ import { Component, inject } from '@angular/core';
 import { ThemeId, ThemeService } from '../core/theme.service';
 import { IconComponent } from './icon';
 
-/** The five looks of the app, each drawn in its own colours; a click switches at once. */
+/** The designs the platform allows this centre, each drawn in its own colours; a click switches at once. */
 @Component({
   selector: 'app-theme-picker',
   imports: [IconComponent],
@@ -13,7 +13,7 @@ import { IconComponent } from './icon';
         <p class="muted">يتغير شكل البرنامج فورًا، ويبقى اختيارك على هذا الجهاز.</p>
       </div>
       <div class="theme-grid">
-        @for (theme of themes.themes; track theme.id) {
+        @for (theme of themes.options(); track theme.id) {
           <button
             type="button"
             class="theme-option"

@@ -1,30 +1,44 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Observable } from 'rxjs';
 import {
   BrandingApi,
   BrandingImage,
   BrandingInput,
   BrandingSettings,
+  ColorsInput,
+  FontsInput,
+  GeneralInput,
+  ShapeInput,
+  TextColorsInput,
   imageMaxBytes,
 } from '../core/api/branding.api';
+import { FeaturesApi } from '../core/api/features.api';
 import {
   BrandingDensity,
+  BrandingFont,
   BrandingLayout,
+  BrandingShadow,
+  BrandingTokens,
   LoginStyle,
-  centreInitial,
-  defaultPrimaryColor,
+  contrast,
   isReadable,
-  paletteOf,
+  styleText,
   textOn,
+  tokenVariables,
 } from '../core/branding';
 import { CentreService } from '../core/centre.service';
+import { Feature } from '../core/features';
+import { Theme, isThemeId, themes } from '../core/theme.service';
+import { BrandingPreviewComponent } from './branding-preview';
 import { FieldErrors, errorMessage, readApiFailure } from './errors';
 import { FieldErrorsComponent } from './field-errors';
+import { IconComponent } from './icon';
 
 export const receiptFooterMaxLength = 150;
 
-/** Ready colours, each readable on the page (null is the app's default colour). */
+/** Ready colours, each readable on the card (null is the design's own colour). */
 export const colourPresets: { name: string; color: string | null }[] = [
-  { name: 'الأزرق الافتراضي', color: null },
+  { name: 'لون التصميم', color: null },
   { name: 'أخضر مزرق', color: '#0f766e' },
   { name: 'أخضر', color: '#15803d' },
   { name: 'خردلي', color: '#a16207' },
@@ -34,13 +48,65 @@ export const colourPresets: { name: string; color: string | null }[] = [
   { name: 'رمادي أزرق', color: '#334155' },
 ];
 
+export type BrandingTab = 'colors' | 'text' | 'logo' | 'fonts' | 'shape' | 'general' | 'themes';
+
+interface DesignsDraft {
+  allowed: string[];
+  default: string;
+  switcher: boolean;
+}
+
+/** One draft per tab; each tab saves only its own. */
+interface Drafts {
+  colors: ColorsInput;
+  text: TextColorsInput;
+  fonts: FontsInput;
+  shape: ShapeInput;
+  general: GeneralInput;
+  themes: DesignsDraft;
+}
+
+type TextField = keyof TextColorsInput;
+
+const logoTypes = ['image/png', 'image/jpeg', 'image/webp'];
+
+function draftsOf(s: BrandingSettings): Drafts {
+  const t = s.tokens;
+  return {
+    colors: {
+      primaryColor: s.primaryColor,
+      primaryHoverColor: t.primaryHoverColor,
+      accentColor: t.accentColor,
+    },
+    text: {
+      textColor: t.textColor,
+      mutedTextColor: t.mutedTextColor,
+      pageColor: t.pageColor,
+      cardColor: t.cardColor,
+      borderColor: t.borderColor,
+    },
+    fonts: { font: t.font, fontSize: t.fontSize, lineHeight: t.lineHeight },
+    shape: { radius: t.radius, density: s.density, shadow: t.shadow },
+    general: { layout: s.layout, loginStyle: s.loginStyle, receiptFooter: s.receiptFooter ?? '' },
+    themes: {
+      allowed: [...s.themes.allowed],
+      default: s.themes.default,
+      switcher: s.themeSwitcherEnabled,
+    },
+  };
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
 /**
- * Edits a centre's look with a live preview: the signed-in manager's centre, or with
- * `centreId` any centre on the platform site. The server applies the same rules to both.
+ * Edits a centre's look in tabs, each with its own save and the same live preview: the signed-in
+ * manager's centre, or with `centreId` any centre on the platform site, where the designs tab is
+ * added. Unsaved values stay when switching tabs; the page asks before it is left with them.
  */
 @Component({
   selector: 'app-branding-editor',
-  imports: [FieldErrorsComponent],
+  imports: [FieldErrorsComponent, BrandingPreviewComponent, IconComponent],
+  host: { '(window:beforeunload)': 'beforeUnload($event)' },
   template: `
     <section class="card branding-editor" aria-labelledby="branding-title">
       <h2 id="branding-title">شكل السنتر</h2>
@@ -49,349 +115,656 @@ export const colourPresets: { name: string; color: string | null }[] = [
       }
 
       @if (settings(); as s) {
-        <div class="branding-grid">
-          <div class="branding-controls">
-            <fieldset>
-              <legend>اللون الأساسي</legend>
-              <div class="swatches" role="group" aria-label="ألوان جاهزة">
-                @for (preset of presets; track preset.name) {
-                  <button
-                    type="button"
-                    class="swatch"
-                    [style.background]="preset.color ?? defaultColor"
-                    [attr.aria-label]="preset.name"
-                    [attr.aria-pressed]="color() === preset.color"
-                    [title]="preset.name"
-                    (click)="setColor(preset.color)"
-                  ></button>
+        @if (draft(); as d) {
+          <div class="tabs branding-tabs" role="tablist" aria-label="أقسام الشكل">
+            @for (tab of tabs(); track tab.id) {
+              <button
+                type="button"
+                role="tab"
+                [id]="'branding-tab-' + tab.id"
+                [attr.aria-selected]="current() === tab.id"
+                [attr.aria-controls]="'branding-panel-' + tab.id"
+                [attr.tabindex]="current() === tab.id ? 0 : -1"
+                (click)="current.set(tab.id)"
+                (keydown)="moveTab($event)"
+              >
+                {{ tab.label }}
+                @if (isDirty(tab.id)) {
+                  <span class="dirty-dot" aria-hidden="true"></span>
+                  <span class="visually-hidden">(غير محفوظ)</span>
                 }
-              </div>
-              <div class="color-custom">
-                <label for="brand-color">لون آخر</label>
-                <input
-                  id="brand-color"
-                  type="color"
-                  [value]="color() ?? defaultColor"
-                  (input)="setColor($any($event.target).value)"
-                />
-                <span dir="ltr" class="muted">{{ color() ?? defaultColor }}</span>
-                <button
-                  type="button"
-                  class="secondary"
-                  [disabled]="color() === null"
-                  (click)="setColor(null)"
-                >
-                  اللون الافتراضي
-                </button>
-              </div>
-              @if (color() && !readable()) {
-                <p class="field-error" role="alert">{{ lowContrast }}</p>
-              }
-              <app-field-errors [errors]="errors()" field="primaryColor" />
-            </fieldset>
-
-            <fieldset>
-              <legend>المسافات</legend>
-              <div class="options">
-                <label class="option">
-                  <input
-                    type="radio"
-                    name="density"
-                    [checked]="density() === 1"
-                    (change)="density.set(1)"
-                  />
-                  <span><strong>مريحة</strong><small>مسافات أوسع وقراءة أسهل</small></span>
-                </label>
-                <label class="option">
-                  <input
-                    type="radio"
-                    name="density"
-                    [checked]="density() === 2"
-                    (change)="density.set(2)"
-                  />
-                  <span><strong>مضغوطة</strong><small>صفوف أكثر في الشاشة</small></span>
-                </label>
-              </div>
-              <app-field-errors [errors]="errors()" field="density" />
-            </fieldset>
-
-            <fieldset>
-              <legend>القائمة</legend>
-              <div class="options">
-                <label class="option">
-                  <input
-                    type="radio"
-                    name="layout"
-                    [checked]="layout() === 1"
-                    (change)="layout.set(1)"
-                  />
-                  <span><strong>جانبية</strong><small>القائمة بجانب الصفحة</small></span>
-                </label>
-                <label class="option">
-                  <input
-                    type="radio"
-                    name="layout"
-                    [checked]="layout() === 2"
-                    [disabled]="!s.advancedEnabled"
-                    (change)="layout.set(2)"
-                  />
-                  <span><strong>علوية</strong><small>مساحة أعرض للجداول</small></span>
-                </label>
-              </div>
-              <app-field-errors [errors]="errors()" field="layout" />
-            </fieldset>
-
-            <fieldset>
-              <legend>صفحة الدخول</legend>
-              <div class="options">
-                <label class="option">
-                  <input
-                    type="radio"
-                    name="login-style"
-                    [checked]="loginStyle() === 1"
-                    (change)="setLoginStyle(1)"
-                  />
-                  <span><strong>بسيطة</strong><small>خلفية هادئة</small></span>
-                </label>
-                <label class="option">
-                  <input
-                    type="radio"
-                    name="login-style"
-                    [checked]="loginStyle() === 2"
-                    (change)="setLoginStyle(2)"
-                  />
-                  <span><strong>شريط بلون السنتر</strong><small>أعلى الصفحة</small></span>
-                </label>
-                <label class="option">
-                  <input
-                    type="radio"
-                    name="login-style"
-                    [checked]="loginStyle() === 3"
-                    [disabled]="!s.advancedEnabled || !s.hasLoginImage"
-                    (change)="setLoginStyle(3)"
-                  />
-                  <span><strong>صورة السنتر</strong><small>بجانب نموذج الدخول</small></span>
-                </label>
-              </div>
-              <app-field-errors [errors]="errors()" field="loginStyle" />
-            </fieldset>
-
-            @if (!s.advancedEnabled) {
-              <p class="muted">
-                القائمة العلوية وصورة صفحة الدخول متاحتان مع ميزة "تخصيص الشكل المتقدم" في الخطة
-                الكاملة.
-              </p>
+              </button>
             }
+          </div>
 
-            <div class="field">
-              <label for="brand-footer">سطر أسفل الإيصال</label>
-              <input
-                id="brand-footer"
-                [maxLength]="footerMaxLength"
-                [value]="footer()"
-                (input)="footer.set($any($event.target).value)"
-                placeholder="مثال: شكرًا لثقتكم"
-              />
-              <app-field-errors [errors]="errors()" field="receiptFooter" />
-            </div>
+          <div class="branding-grid">
+            <div
+              class="branding-controls"
+              role="tabpanel"
+              [id]="'branding-panel-' + current()"
+              [attr.aria-labelledby]="'branding-tab-' + current()"
+            >
+              @switch (current()) {
+                @case ('colors') {
+                  <fieldset>
+                    <legend>اللون الأساسي</legend>
+                    <p class="muted">لون الأزرار والروابط والعنصر المختار في القائمة.</p>
+                    <div class="swatches" role="group" aria-label="ألوان جاهزة">
+                      @for (preset of presets; track preset.name) {
+                        <button
+                          type="button"
+                          class="swatch"
+                          [style.background]="preset.color ?? defaults().primary"
+                          [attr.aria-label]="preset.name"
+                          [attr.aria-pressed]="d.colors.primaryColor === preset.color"
+                          [title]="preset.name"
+                          (click)="setColor('primaryColor', preset.color)"
+                        ></button>
+                      }
+                    </div>
+                    <div class="color-custom">
+                      <label for="brand-primary">لون آخر</label>
+                      <input
+                        id="brand-primary"
+                        type="color"
+                        [value]="d.colors.primaryColor ?? defaults().primary"
+                        (input)="setColor('primaryColor', $any($event.target).value)"
+                      />
+                      <span dir="ltr" class="muted">{{
+                        d.colors.primaryColor ?? defaults().primary
+                      }}</span>
+                      <button
+                        type="button"
+                        class="quiet"
+                        aria-label="إرجاع اللون الأساسي للون التصميم"
+                        [disabled]="d.colors.primaryColor === null"
+                        (click)="setColor('primaryColor', null)"
+                      >
+                        الافتراضي
+                      </button>
+                    </div>
+                    @if (d.colors.primaryColor && !isReadable(d.colors.primaryColor)) {
+                      <p class="field-error" role="alert">{{ messages.lowContrast }}</p>
+                    }
+                    <app-field-errors [errors]="tabErrors()" field="primaryColor" />
+                  </fieldset>
 
-            @if (saved()) {
-              <p class="status success" role="status">تم حفظ الشكل.</p>
-            }
-            <div class="actions">
-              <button type="button" [disabled]="busy()" (click)="save()">حفظ الشكل</button>
-              @if (dirty()) {
-                <span class="muted">توجد تغييرات لم تُحفظ بعد</span>
-              }
-            </div>
+                  <fieldset>
+                    <legend>لون الزر عند المرور عليه</legend>
+                    <p class="muted">
+                      بدونه يُحسب تلقائيًا أغمق قليلًا من اللون الأساسي. يحتاج لونًا أساسيًا.
+                    </p>
+                    <div class="color-custom">
+                      <label for="brand-hover">اللون</label>
+                      <input
+                        id="brand-hover"
+                        type="color"
+                        [disabled]="d.colors.primaryColor === null"
+                        [value]="d.colors.primaryHoverColor ?? autoHover()"
+                        (input)="setColor('primaryHoverColor', $any($event.target).value)"
+                      />
+                      <span dir="ltr" class="muted">{{
+                        d.colors.primaryHoverColor ?? autoHover()
+                      }}</span>
+                      <button
+                        type="button"
+                        class="quiet"
+                        aria-label="إرجاع لون المرور للحساب التلقائي"
+                        [disabled]="d.colors.primaryHoverColor === null"
+                        (click)="setColor('primaryHoverColor', null)"
+                      >
+                        الافتراضي
+                      </button>
+                    </div>
+                    @if (hoverUnreadable()) {
+                      <p class="field-error" role="alert">
+                        النص على الزر لن يُقرأ بوضوح على هذا اللون. اختر لونًا أقرب للون الأساسي.
+                      </p>
+                    }
+                    <app-field-errors [errors]="tabErrors()" field="primaryHoverColor" />
+                  </fieldset>
 
-            <div class="branding-images">
-              <h3>الصور</h3>
-              <p class="muted">تُحفظ الصور فور رفعها، بدون زر الحفظ.</p>
+                  <fieldset>
+                    <legend>لون التمييز</legend>
+                    <p class="muted">علامة القسم الحالي في القائمة وخط التبويب المختار.</p>
+                    <div class="color-custom">
+                      <label for="brand-accent">اللون</label>
+                      <input
+                        id="brand-accent"
+                        type="color"
+                        [value]="
+                          d.colors.accentColor ?? d.colors.primaryColor ?? defaults().primary
+                        "
+                        (input)="setColor('accentColor', $any($event.target).value)"
+                      />
+                      <span dir="ltr" class="muted">{{
+                        d.colors.accentColor ?? 'لون الأساسي'
+                      }}</span>
+                      <button
+                        type="button"
+                        class="quiet"
+                        aria-label="إرجاع لون التمييز للون الأساسي"
+                        [disabled]="d.colors.accentColor === null"
+                        (click)="setColor('accentColor', null)"
+                      >
+                        الافتراضي
+                      </button>
+                    </div>
+                    @if (d.colors.accentColor && !isReadable(d.colors.accentColor)) {
+                      <p class="field-error" role="alert">{{ messages.lowContrast }}</p>
+                    }
+                    <app-field-errors [errors]="tabErrors()" field="accentColor" />
+                  </fieldset>
+                }
 
-              <fieldset>
-                <legend>الشعار</legend>
-                <p class="muted">PNG أو JPEG أو WebP، حتى 200 كيلوبايت.</p>
-                <div class="file-picker">
-                  @if (logoUrl(); as logo) {
-                    <img class="logo" [src]="logo" alt="الشعار الحالي" />
-                  }
-                  <input
-                    id="brand-logo"
-                    class="visually-hidden"
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    [disabled]="busy()"
-                    (change)="upload('logo', $any($event.target))"
-                  />
-                  <label for="brand-logo" class="button secondary">
-                    {{ s.hasLogo ? 'تغيير الشعار' : 'اختيار شعار' }}
-                  </label>
-                  @if (s.hasLogo) {
+                @case ('text') {
+                  <p class="muted">
+                    تُحفظ الألوان الخمسة معًا. بدونها تُستخدم ألوان التصميم «{{
+                      previewTheme().nameAr
+                    }}». الصفحة والبطاقات لا تكون بيضاء ناصعة، والنص لازم يُقرأ بوضوح عليهما.
+                  </p>
+                  <div class="token-grid">
+                    @for (field of textFields; track field.key) {
+                      <div class="token-field">
+                        <label [for]="'brand-' + field.key">{{ field.label }}</label>
+                        <div class="color-custom">
+                          <input
+                            [id]="'brand-' + field.key"
+                            type="color"
+                            [value]="d.text[field.key] ?? defaultText(field.key)"
+                            (input)="setText(field.key, $any($event.target).value)"
+                          />
+                          <span dir="ltr" class="muted">{{
+                            d.text[field.key] ?? defaultText(field.key)
+                          }}</span>
+                          <button
+                            type="button"
+                            class="quiet"
+                            [attr.aria-label]="'إرجاع ' + field.label + ' للون التصميم'"
+                            [disabled]="
+                              (d.text[field.key] ?? defaultText(field.key)) ===
+                              defaultText(field.key)
+                            "
+                            (click)="setText(field.key, defaultText(field.key))"
+                          >
+                            الافتراضي
+                          </button>
+                        </div>
+                        <app-field-errors [errors]="tabErrors()" [field]="field.key" />
+                      </div>
+                    }
+                  </div>
+                  <div class="actions">
                     <button
                       type="button"
                       class="secondary"
-                      [disabled]="busy()"
-                      (click)="remove('logo')"
+                      [disabled]="d.text.textColor === null"
+                      (click)="clearText()"
                     >
-                      حذف الشعار
+                      استخدام ألوان التصميم
                     </button>
-                  }
-                </div>
-                @if (imageError()['logo']; as message) {
-                  <p class="field-error" role="alert">{{ message }}</p>
+                  </div>
                 }
-              </fieldset>
 
-              @if (s.advancedEnabled) {
-                <fieldset>
-                  <legend>صورة صفحة الدخول</legend>
-                  <p class="muted">
-                    PNG أو JPEG أو WebP، حتى 1 ميجابايت.
-                    {{ s.hasLoginImage ? 'تم رفع صورة.' : 'لم يتم رفع صورة بعد.' }}
-                  </p>
-                  <div class="file-picker">
-                    <input
-                      id="brand-login-image"
-                      class="visually-hidden"
-                      type="file"
-                      accept="image/png,image/jpeg,image/webp"
-                      [disabled]="busy()"
-                      (change)="upload('login-image', $any($event.target))"
-                    />
-                    <label for="brand-login-image" class="button secondary">
-                      {{ s.hasLoginImage ? 'تغيير الصورة' : 'اختيار صورة' }}
-                    </label>
-                    @if (s.hasLoginImage) {
-                      <button
-                        type="button"
-                        class="secondary"
-                        [disabled]="busy()"
-                        (click)="remove('login-image')"
-                      >
-                        حذف الصورة
-                      </button>
-                    }
-                  </div>
-                  @if (imageError()['login-image']; as message) {
-                    <p class="field-error" role="alert">{{ message }}</p>
-                  }
-                </fieldset>
-              }
-            </div>
-          </div>
-
-          <div class="branding-side">
-            <div class="preview-controls">
-              <div class="segmented" role="group" aria-label="ماذا تعرض المعاينة">
-                <button
-                  type="button"
-                  [attr.aria-pressed]="previewPage() === 'app'"
-                  (click)="previewPage.set('app')"
-                >
-                  التطبيق
-                </button>
-                <button
-                  type="button"
-                  [attr.aria-pressed]="previewPage() === 'login'"
-                  (click)="previewPage.set('login')"
-                >
-                  صفحة الدخول
-                </button>
-              </div>
-              <div class="segmented" role="group" aria-label="وضع الشاشة في المعاينة">
-                <button
-                  type="button"
-                  [attr.aria-pressed]="previewTheme() === 'light'"
-                  (click)="previewTheme.set('light')"
-                >
-                  فاتح
-                </button>
-                <button
-                  type="button"
-                  [attr.aria-pressed]="previewTheme() === 'dark'"
-                  (click)="previewTheme.set('dark')"
-                >
-                  غامق
-                </button>
-              </div>
-            </div>
-
-            <div
-              class="branding-preview"
-              aria-hidden="true"
-              [attr.data-scheme]="previewTheme()"
-              [style.--preview-accent]="previewColor()"
-              [style.--preview-text]="previewText()"
-            >
-              @if (previewPage() === 'app') {
-                <div
-                  class="mock-app"
-                  [class.top]="layout() === 2"
-                  [class.compact]="density() === 2"
-                >
-                  <div class="mock-bar">
-                    @if (logoUrl(); as logo) {
-                      <img class="logo" [src]="logo" alt="" />
-                    } @else {
-                      <span class="brand-mark">{{ initial() }}</span>
-                    }
-                    <strong>{{ centreName() }}</strong>
-                  </div>
-                  <div class="mock-body">
-                    <div class="mock-nav">
-                      <span>الرئيسية</span>
-                      <span class="active">الطلاب</span>
-                      <span>المجموعات</span>
-                      <span>المدفوعات</span>
-                    </div>
-                    <div class="mock-main">
-                      <div class="mock-title">
-                        <strong>الطلاب</strong>
-                        <span class="mock-button">طالب جديد</span>
+                @case ('logo') {
+                  <fieldset>
+                    <legend>الشعار</legend>
+                    <p class="muted">
+                      PNG أو JPEG أو WebP، حتى 200 كيلوبايت. يظل الشعار الحالي حتى تحفظ الجديد.
+                    </p>
+                    <div class="logo-surfaces">
+                      <div class="logo-surface light">
+                        <span class="muted">على خلفية فاتحة</span>
+                        @if (stagedLogoUrl(); as logo) {
+                          <img [src]="logo" alt="الشعار على خلفية فاتحة" />
+                        } @else {
+                          <span class="logo-empty">بدون شعار</span>
+                        }
                       </div>
-                      <div class="mock-table">
-                        @for (row of sampleRows; track row.name) {
-                          <div class="mock-row">
-                            <span class="mock-link">{{ row.name }}</span>
-                            <span>{{ row.grade }}</span>
-                            <span>{{ row.amount }}</span>
-                          </div>
+                      <div class="logo-surface dark">
+                        <span>على خلفية غامقة</span>
+                        @if (stagedLogoUrl(); as logo) {
+                          <img [src]="logo" alt="الشعار على خلفية غامقة" />
+                        } @else {
+                          <span class="logo-empty">بدون شعار</span>
                         }
                       </div>
                     </div>
-                  </div>
-                </div>
-              } @else {
-                <div class="mock-login" [attr.data-style]="loginStyle()">
-                  @if (loginStyle() === 3) {
-                    @if (loginImageUrl(); as picture) {
-                      <img class="mock-picture" [src]="picture" alt="" />
-                    } @else {
-                      <span class="mock-picture"></span>
+                    <div class="file-picker">
+                      <input
+                        id="brand-logo"
+                        class="visually-hidden"
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        [disabled]="busy()"
+                        (change)="stageLogo($any($event.target))"
+                      />
+                      <label for="brand-logo" class="button secondary">
+                        {{ s.hasLogo || logoStage()?.file ? 'تغيير الشعار' : 'اختيار شعار' }}
+                      </label>
+                      @if (s.hasLogo && !(logoStage() && !logoStage()!.file)) {
+                        <button
+                          type="button"
+                          class="secondary"
+                          [disabled]="busy()"
+                          (click)="stageLogoRemoval()"
+                        >
+                          حذف الشعار
+                        </button>
+                      }
+                      @if (logoStage()) {
+                        <button type="button" class="quiet" (click)="clearLogoStage()">
+                          تراجع
+                        </button>
+                      }
+                    </div>
+                    @if (imageError()['logo']; as message) {
+                      <p class="field-error" role="alert">{{ message }}</p>
                     }
+                  </fieldset>
+                }
+
+                @case ('fonts') {
+                  <fieldset>
+                    <legend>نوع الخط</legend>
+                    <div class="options">
+                      @for (option of fontOptions; track option.value) {
+                        <label class="option">
+                          <input
+                            type="radio"
+                            name="font"
+                            [checked]="d.fonts.font === option.value"
+                            (change)="patch('fonts', { font: option.value })"
+                          />
+                          <span
+                            ><strong>{{ option.label }}</strong
+                            ><small>{{ option.hint }}</small></span
+                          >
+                        </label>
+                      }
+                    </div>
+                    <app-field-errors [errors]="tabErrors()" field="font" />
+                  </fieldset>
+
+                  <div class="range-field">
+                    <label for="brand-font-size">حجم النص الأساسي</label>
+                    <input
+                      id="brand-font-size"
+                      type="range"
+                      min="13"
+                      max="18"
+                      step="1"
+                      [value]="d.fonts.fontSize ?? defaults().fontSize"
+                      (input)="patch('fonts', { fontSize: +$any($event.target).value })"
+                    />
+                    <output for="brand-font-size"
+                      >{{ d.fonts.fontSize ?? defaults().fontSize }} px</output
+                    >
+                    <button
+                      type="button"
+                      class="quiet"
+                      aria-label="إرجاع حجم النص لحجم التصميم"
+                      [disabled]="d.fonts.fontSize === null"
+                      (click)="patch('fonts', { fontSize: null })"
+                    >
+                      الافتراضي
+                    </button>
+                    <app-field-errors [errors]="tabErrors()" field="fontSize" />
+                  </div>
+
+                  <div class="range-field">
+                    <label for="brand-line-height">المسافة بين السطور</label>
+                    <input
+                      id="brand-line-height"
+                      type="range"
+                      min="130"
+                      max="190"
+                      step="5"
+                      [value]="d.fonts.lineHeight ?? defaults().lineHeight"
+                      (input)="patch('fonts', { lineHeight: +$any($event.target).value })"
+                    />
+                    <output for="brand-line-height">{{
+                      (d.fonts.lineHeight ?? defaults().lineHeight) / 100
+                    }}</output>
+                    <button
+                      type="button"
+                      class="quiet"
+                      aria-label="إرجاع المسافة بين السطور لمسافة التصميم"
+                      [disabled]="d.fonts.lineHeight === null"
+                      (click)="patch('fonts', { lineHeight: null })"
+                    >
+                      الافتراضي
+                    </button>
+                    <app-field-errors [errors]="tabErrors()" field="lineHeight" />
+                  </div>
+                }
+
+                @case ('shape') {
+                  <div class="range-field">
+                    <label for="brand-radius">استدارة الحواف</label>
+                    <input
+                      id="brand-radius"
+                      type="range"
+                      min="0"
+                      max="16"
+                      step="1"
+                      [value]="d.shape.radius ?? defaults().radius"
+                      (input)="patch('shape', { radius: +$any($event.target).value })"
+                    />
+                    <output for="brand-radius">{{ d.shape.radius ?? defaults().radius }} px</output>
+                    <button
+                      type="button"
+                      class="quiet"
+                      aria-label="إرجاع استدارة الحواف لاستدارة التصميم"
+                      [disabled]="d.shape.radius === null"
+                      (click)="patch('shape', { radius: null })"
+                    >
+                      الافتراضي
+                    </button>
+                    <app-field-errors [errors]="tabErrors()" field="radius" />
+                  </div>
+
+                  <fieldset>
+                    <legend>المسافات</legend>
+                    <div class="options">
+                      @for (option of densityOptions; track option.value) {
+                        <label class="option">
+                          <input
+                            type="radio"
+                            name="density"
+                            [checked]="d.shape.density === option.value"
+                            (change)="patch('shape', { density: option.value })"
+                          />
+                          <span
+                            ><strong>{{ option.label }}</strong
+                            ><small>{{ option.hint }}</small></span
+                          >
+                        </label>
+                      }
+                    </div>
+                    <app-field-errors [errors]="tabErrors()" field="density" />
+                  </fieldset>
+
+                  <fieldset>
+                    <legend>الظل</legend>
+                    <div class="options">
+                      @for (option of shadowOptions; track option.value) {
+                        <label class="option">
+                          <input
+                            type="radio"
+                            name="shadow"
+                            [checked]="d.shape.shadow === option.value"
+                            (change)="patch('shape', { shadow: option.value })"
+                          />
+                          <span
+                            ><strong>{{ option.label }}</strong
+                            ><small>{{ option.hint }}</small></span
+                          >
+                        </label>
+                      }
+                    </div>
+                    <app-field-errors [errors]="tabErrors()" field="shadow" />
+                  </fieldset>
+                }
+
+                @case ('general') {
+                  <fieldset>
+                    <legend>القائمة</legend>
+                    <div class="options">
+                      <label class="option">
+                        <input
+                          type="radio"
+                          name="layout"
+                          [checked]="d.general.layout === 1"
+                          (change)="setLayout(1)"
+                        />
+                        <span><strong>جانبية</strong><small>القائمة بجانب الصفحة</small></span>
+                      </label>
+                      <label class="option">
+                        <input
+                          type="radio"
+                          name="layout"
+                          [checked]="d.general.layout === 2"
+                          [disabled]="!s.advancedEnabled"
+                          (change)="setLayout(2)"
+                        />
+                        <span><strong>علوية</strong><small>مساحة أعرض للجداول</small></span>
+                      </label>
+                    </div>
+                    <app-field-errors [errors]="tabErrors()" field="layout" />
+                  </fieldset>
+
+                  <fieldset>
+                    <legend>صفحة الدخول</legend>
+                    <div class="options">
+                      <label class="option">
+                        <input
+                          type="radio"
+                          name="login-style"
+                          [checked]="d.general.loginStyle === 1"
+                          (change)="setLoginStyle(1)"
+                        />
+                        <span><strong>بسيطة</strong><small>خلفية هادئة</small></span>
+                      </label>
+                      <label class="option">
+                        <input
+                          type="radio"
+                          name="login-style"
+                          [checked]="d.general.loginStyle === 2"
+                          (change)="setLoginStyle(2)"
+                        />
+                        <span><strong>شريط بلون السنتر</strong><small>أعلى الصفحة</small></span>
+                      </label>
+                      <label class="option">
+                        <input
+                          type="radio"
+                          name="login-style"
+                          [checked]="d.general.loginStyle === 3"
+                          [disabled]="!s.advancedEnabled || !s.hasLoginImage"
+                          (change)="setLoginStyle(3)"
+                        />
+                        <span><strong>صورة السنتر</strong><small>بجانب نموذج الدخول</small></span>
+                      </label>
+                    </div>
+                    <app-field-errors [errors]="tabErrors()" field="loginStyle" />
+                  </fieldset>
+
+                  @if (!s.advancedEnabled) {
+                    <p class="muted">
+                      القائمة العلوية وصورة صفحة الدخول متاحتان مع ميزة "تخصيص الشكل المتقدم" في
+                      الخطة الكاملة.
+                    </p>
                   }
-                  <div class="mock-login-card">
-                    @if (logoUrl(); as logo) {
-                      <img class="mock-logo" [src]="logo" alt="" />
-                    }
-                    <strong>{{ centreName() }}</strong>
-                    <small>تسجيل الدخول</small>
-                    <span class="mock-input"></span>
-                    <span class="mock-input"></span>
-                    <span class="mock-button">دخول</span>
+
+                  <div class="field">
+                    <label for="brand-footer">سطر أسفل الإيصال</label>
+                    <input
+                      id="brand-footer"
+                      [maxLength]="footerMaxLength"
+                      [value]="d.general.receiptFooter ?? ''"
+                      (input)="patch('general', { receiptFooter: $any($event.target).value })"
+                      placeholder="مثال: شكرًا لثقتكم"
+                    />
+                    <app-field-errors [errors]="tabErrors()" field="receiptFooter" />
                   </div>
-                </div>
+
+                  @if (s.advancedEnabled) {
+                    <fieldset>
+                      <legend>صورة صفحة الدخول</legend>
+                      <p class="muted">
+                        PNG أو JPEG أو WebP، حتى 1 ميجابايت. تُحفظ فور رفعها.
+                        {{ s.hasLoginImage ? 'تم رفع صورة.' : 'لم يتم رفع صورة بعد.' }}
+                      </p>
+                      <div class="file-picker">
+                        <input
+                          id="brand-login-image"
+                          class="visually-hidden"
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          [disabled]="busy()"
+                          (change)="uploadLoginImage($any($event.target))"
+                        />
+                        <label for="brand-login-image" class="button secondary">
+                          {{ s.hasLoginImage ? 'تغيير الصورة' : 'اختيار صورة' }}
+                        </label>
+                        @if (s.hasLoginImage) {
+                          <button
+                            type="button"
+                            class="secondary"
+                            [disabled]="busy()"
+                            (click)="removeLoginImage()"
+                          >
+                            حذف الصورة
+                          </button>
+                        }
+                      </div>
+                      @if (imageError()['login-image']; as message) {
+                        <p class="field-error" role="alert">{{ message }}</p>
+                      }
+                    </fieldset>
+                  }
+                }
+
+                @case ('themes') {
+                  <label class="switch-row">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      [checked]="d.themes.switcher"
+                      (change)="patch('themes', { switcher: $any($event.target).checked })"
+                    />
+                    <span>
+                      <strong>السماح بالتبديل بين التصميمات</strong>
+                      <small class="muted">
+                        @if (!d.themes.switcher) {
+                          مغلق: يظهر للسنتر التصميم الافتراضي فقط.
+                        } @else if (d.themes.allowed.length < 2) {
+                          مفتوح، لكن زر التبديل لن يظهر لأن تصميمًا واحدًا فقط متاح.
+                        } @else {
+                          مفتوح: يختار المدير من {{ d.themes.allowed.length }} تصميمات في الصفحة
+                          الرئيسية.
+                        }
+                      </small>
+                    </span>
+                  </label>
+
+                  <div class="design-grid">
+                    @for (theme of allThemes; track theme.id) {
+                      <div
+                        class="design-card"
+                        [class.off]="!isAllowed(theme.id)"
+                        [attr.data-design]="theme.id"
+                      >
+                        <span
+                          class="theme-preview"
+                          [class.top]="theme.layout === 'topnav'"
+                          [attr.data-theme]="theme.id"
+                          aria-hidden="true"
+                        >
+                          <span class="tp-side"></span>
+                          <span class="tp-main">
+                            <span class="tp-head"><span class="tp-button"></span></span>
+                            <span class="tp-tiles"><span></span><span></span><span></span></span>
+                            <span class="tp-rows"><span></span><span></span><span></span></span>
+                          </span>
+                        </span>
+                        <div class="design-name">
+                          <strong>{{ theme.nameAr }}</strong>
+                          @if (d.themes.default === theme.id) {
+                            <span class="badge">
+                              <app-icon name="check" />
+                              الافتراضي
+                            </span>
+                          }
+                        </div>
+                        <label class="check">
+                          <input
+                            type="checkbox"
+                            [checked]="isAllowed(theme.id)"
+                            [disabled]="isAllowed(theme.id) && d.themes.allowed.length === 1"
+                            (change)="setAllowed(theme.id, $any($event.target).checked)"
+                          />
+                          متاح للسنتر
+                        </label>
+                        <label class="check">
+                          <input
+                            type="radio"
+                            name="default-design"
+                            [checked]="d.themes.default === theme.id"
+                            [disabled]="!isAllowed(theme.id)"
+                            (change)="patch('themes', { default: theme.id })"
+                          />
+                          التصميم الافتراضي
+                        </label>
+                      </div>
+                    }
+                  </div>
+                  <app-field-errors [errors]="tabErrors()" field="allowedThemes" />
+                  <app-field-errors [errors]="tabErrors()" field="defaultTheme" />
+                }
               }
+
+              @if (savedTab() === current()) {
+                <p class="status success" role="status">تم الحفظ.</p>
+              }
+              @if (tabGeneralError(); as message) {
+                <p class="status error" role="alert">{{ message }}</p>
+              }
+              <div class="actions save-row">
+                <button type="button" [disabled]="busy() || !isDirty(current())" (click)="save()">
+                  {{ saveLabel() }}
+                </button>
+                @if (isDirty(current())) {
+                  <button type="button" class="quiet" [disabled]="busy()" (click)="discard()">
+                    إلغاء التغييرات
+                  </button>
+                  <span class="muted">توجد تغييرات لم تُحفظ في هذا القسم</span>
+                }
+              </div>
+            </div>
+
+            <div class="branding-side">
+              <div class="preview-controls">
+                <span class="muted">معاينة بتصميم «{{ previewTheme().nameAr }}»</span>
+                <div class="segmented" role="group" aria-label="ماذا تعرض المعاينة">
+                  <button
+                    type="button"
+                    [attr.aria-pressed]="previewPage() === 'app'"
+                    (click)="previewPage.set('app')"
+                  >
+                    التطبيق
+                  </button>
+                  <button
+                    type="button"
+                    [attr.aria-pressed]="previewPage() === 'login'"
+                    (click)="previewPage.set('login')"
+                  >
+                    صفحة الدخول
+                  </button>
+                </div>
+              </div>
+              <app-branding-preview
+                [theme]="previewTheme().id"
+                [styles]="previewStyles()"
+                [mode]="previewPage()"
+                [layout]="d.general.layout"
+                [topDesign]="previewTheme().layout === 'topnav'"
+                [density]="d.shape.density"
+                [loginStyle]="d.general.loginStyle"
+                [logoUrl]="stagedLogoUrl()"
+                [loginImageUrl]="loginImageUrl()"
+                [name]="centreName()"
+              />
             </div>
           </div>
-        </div>
+        }
       }
     </section>
   `,
 })
-export class BrandingEditorComponent implements OnInit {
+export class BrandingEditorComponent implements OnInit, OnDestroy {
   private readonly api = inject(BrandingApi);
+  private readonly features = inject(FeaturesApi);
   private readonly centres = inject(CentreService);
 
   /** A centre on the platform site; leave out for the signed-in manager's own centre. */
@@ -399,63 +772,146 @@ export class BrandingEditorComponent implements OnInit {
   /** The name shown in the preview on the platform site. */
   readonly name = input<string | null>(null);
 
-  protected readonly defaultColor = defaultPrimaryColor;
   protected readonly footerMaxLength = receiptFooterMaxLength;
-  protected readonly lowContrast = errorMessage('low_contrast');
+  protected readonly messages = { lowContrast: errorMessage('low_contrast') };
+  protected readonly presets = colourPresets;
+  protected readonly allThemes = themes;
+  protected readonly isReadable = isReadable;
+  protected readonly textFields: { key: TextField; label: string }[] = [
+    { key: 'textColor', label: 'لون النص' },
+    { key: 'mutedTextColor', label: 'لون النص الثانوي' },
+    { key: 'pageColor', label: 'خلفية الصفحة' },
+    { key: 'cardColor', label: 'خلفية البطاقات' },
+    { key: 'borderColor', label: 'لون الحدود' },
+  ];
+  protected readonly fontOptions: { value: BrandingFont | null; label: string; hint: string }[] = [
+    { value: null, label: 'خط التصميم', hint: 'كما اختاره التصميم' },
+    { value: 1, label: 'IBM Plex Sans Arabic', hint: 'واضح ومتناسق في العربية' },
+    { value: 2, label: 'خط الجهاز', hint: 'Segoe UI أو Tahoma' },
+  ];
+  protected readonly densityOptions: { value: BrandingDensity; label: string; hint: string }[] = [
+    { value: 1, label: 'مريحة', hint: 'مسافات أوسع وقراءة أسهل' },
+    { value: 2, label: 'مضغوطة', hint: 'صفوف أكثر في الشاشة' },
+  ];
+  protected readonly shadowOptions: {
+    value: BrandingShadow | null;
+    label: string;
+    hint: string;
+  }[] = [
+    { value: null, label: 'ظل التصميم', hint: 'كما اختاره التصميم' },
+    { value: 1, label: 'بدون', hint: 'حدود فقط' },
+    { value: 2, label: 'خفيف', hint: 'بروز بسيط للبطاقات' },
+    { value: 3, label: 'متوسط', hint: 'بروز أوضح' },
+  ];
 
   protected readonly settings = signal<BrandingSettings | null>(null);
-  protected readonly color = signal<string | null>(null);
-  protected readonly layout = signal<BrandingLayout>(1);
-  protected readonly density = signal<BrandingDensity>(1);
-  protected readonly loginStyle = signal<LoginStyle>(1);
-  protected readonly footer = signal('');
-  protected readonly errors = signal<FieldErrors>({});
+  protected readonly draft = signal<Drafts | null>(null);
+  protected readonly current = signal<BrandingTab>('colors');
+  protected readonly errors = signal<Partial<Record<BrandingTab, FieldErrors>>>({});
+  protected readonly generalErrors = signal<Partial<Record<BrandingTab, string>>>({});
   protected readonly imageError = signal<Partial<Record<BrandingImage, string>>>({});
   protected readonly loadError = signal<string | null>(null);
   protected readonly busy = signal(false);
-  protected readonly saved = signal(false);
+  protected readonly savedTab = signal<BrandingTab | null>(null);
   protected readonly previewPage = signal<'app' | 'login'>('app');
-  protected readonly previewTheme = signal<'light' | 'dark'>('light');
-  protected readonly presets = colourPresets;
-  protected readonly sampleRows = [
-    { name: 'مريم أحمد', grade: 'الثالث الثانوي', amount: '300 ج.م' },
-    { name: 'يوسف خالد', grade: 'الثاني الثانوي', amount: '250 ج.م' },
-    { name: 'سلمى محمود', grade: 'الثالث الإعدادي', amount: '200 ج.م' },
-  ];
+  /** A logo waiting for its save: a new file, or file null to remove the current one. */
+  protected readonly logoStage = signal<{ file: File | null; url: string | null } | null>(null);
 
-  protected readonly readable = computed(() => {
-    const color = this.color();
-    return color === null || isReadable(color);
+  protected readonly tabs = computed(() => {
+    const tabs: { id: BrandingTab; label: string }[] = [
+      { id: 'colors', label: 'الألوان الأساسية' },
+      { id: 'text', label: 'ألوان النصوص والخلفيات' },
+      { id: 'logo', label: 'الشعار' },
+      { id: 'fonts', label: 'الخطوط' },
+      { id: 'shape', label: 'الشكل والحواف' },
+      { id: 'general', label: 'التخطيط والدخول' },
+    ];
+    if (this.centreId() !== null) {
+      tabs.push({ id: 'themes', label: 'التصميمات المتاحة' });
+    }
+    return tabs;
   });
-  /** The colour as the page will show it: the server's lighter shade on dark screens. */
-  private readonly palette = computed(() => paletteOf(this.color() ?? defaultPrimaryColor));
-  protected readonly previewColor = computed(() =>
-    this.previewTheme() === 'dark' ? this.palette().primaryDark : this.palette().primary,
-  );
-  protected readonly previewText = computed(() =>
-    this.previewTheme() === 'dark' ? this.palette().primaryDarkText : textOn(this.previewColor()),
-  );
-  protected readonly initial = computed(() => centreInitial(this.centreName()));
+
+  private readonly saved = computed(() => {
+    const s = this.settings();
+    return s ? draftsOf(s) : null;
+  });
+
+  /** The design the preview and the "design's value" defaults come from: the centre's default. */
+  protected readonly previewTheme = computed<Theme>(() => {
+    const id = this.draft()?.themes.default ?? this.settings()?.themes.default;
+    return themes.find((t) => t.id === (isThemeId(id) ? id : 'tabler'))!;
+  });
+  protected readonly defaults = computed(() => this.previewTheme().defaults);
+
+  protected readonly tokens = computed<BrandingTokens | null>(() => {
+    const d = this.draft();
+    return d
+      ? {
+          primaryHoverColor: d.colors.primaryHoverColor,
+          accentColor: d.colors.accentColor,
+          ...d.text,
+          ...d.fonts,
+          radius: d.shape.radius,
+          shadow: d.shape.shadow,
+        }
+      : null;
+  });
+
+  /**
+   * The unsaved look as inline properties. The brand variables are reset first so the page's own
+   * saved colour (set on <html>) does not show through when the draft has none.
+   */
+  protected readonly previewStyles = computed(() => {
+    const tokens = this.tokens();
+    if (!tokens) {
+      return '';
+    }
+    return styleText({
+      '--brand-accent': 'initial',
+      '--brand-accent-text': 'initial',
+      '--brand-accent-hover': 'initial',
+      '--brand-highlight': 'initial',
+      ...tokenVariables(tokens, this.draft()!.colors.primaryColor),
+    });
+  });
+
+  protected readonly autoHover = computed(() => {
+    const primary = this.draft()?.colors.primaryColor;
+    return primary ? darken(primary) : this.defaults().primaryHover;
+  });
+
+  protected readonly hoverUnreadable = computed(() => {
+    const c = this.draft()?.colors;
+    return (
+      !!c?.primaryColor &&
+      !!c.primaryHoverColor &&
+      contrast(textOn(c.primaryColor), c.primaryHoverColor) < 4.5
+    );
+  });
+
+  protected readonly tabErrors = computed(() => this.errors()[this.current()] ?? {});
+  protected readonly tabGeneralError = computed(() => this.generalErrors()[this.current()] ?? null);
+
+  protected readonly saveLabel = computed(() => {
+    const label = this.tabs().find((t) => t.id === this.current())?.label ?? '';
+    return `حفظ ${label}`;
+  });
+
+  protected readonly centreName = computed(() => this.name() ?? this.centres.centre()?.name ?? '');
+
+  private readonly logoUrl = computed(() => {
+    const version = this.settings()?.effective.logoVersion;
+    return version ? this.api.imageUrl(this.centreId(), 'logo', version) : null;
+  });
+  /** The logo as it will look after saving: the staged file, nothing, or the current one. */
+  protected readonly stagedLogoUrl = computed(() => {
+    const stage = this.logoStage();
+    return stage ? stage.url : this.logoUrl();
+  });
   protected readonly loginImageUrl = computed(() => {
     const version = this.settings()?.effective.loginImageVersion;
     return version ? this.api.imageUrl(this.centreId(), 'login-image', version) : null;
-  });
-  /** Whether the form differs from what is saved (pictures save on their own). */
-  protected readonly dirty = computed(() => {
-    const s = this.settings();
-    return (
-      s !== null &&
-      (s.primaryColor !== this.color() ||
-        s.layout !== this.layout() ||
-        s.density !== this.density() ||
-        s.loginStyle !== this.loginStyle() ||
-        (s.receiptFooter ?? '') !== this.footer().trim())
-    );
-  });
-  protected readonly centreName = computed(() => this.name() ?? this.centres.centre()?.name ?? '');
-  protected readonly logoUrl = computed(() => {
-    const version = this.settings()?.effective.logoVersion;
-    return version ? this.api.imageUrl(this.centreId(), 'logo', version) : null;
   });
 
   ngOnInit(): void {
@@ -465,78 +921,294 @@ export class BrandingEditorComponent implements OnInit {
     });
   }
 
-  protected setLoginStyle(style: LoginStyle): void {
-    this.loginStyle.set(style);
-    this.previewPage.set('login');
+  ngOnDestroy(): void {
+    this.revokeStagedLogo();
   }
 
-  protected setColor(value: string | null): void {
-    this.color.set(value ? value.toLowerCase() : null);
-    this.saved.set(false);
+  /** For the page's leave guard and the browser's own warning. */
+  hasUnsavedChanges(): boolean {
+    return this.tabs().some((t) => this.isDirty(t.id));
   }
 
-  protected save(): void {
-    if (this.busy()) {
+  protected beforeUnload(event: BeforeUnloadEvent): void {
+    if (this.hasUnsavedChanges()) {
+      event.preventDefault();
+    }
+  }
+
+  protected isDirty(tab: BrandingTab): boolean {
+    if (tab === 'logo') {
+      return this.logoStage() !== null;
+    }
+    const draft = this.draft();
+    const saved = this.saved();
+    return !!draft && !!saved && !same(draft[tab], saved[tab]);
+  }
+
+  /** Arrow keys move between tabs (left is "next" in a right-to-left row). */
+  protected moveTab(event: KeyboardEvent): void {
+    const step = event.key === 'ArrowLeft' ? 1 : event.key === 'ArrowRight' ? -1 : 0;
+    if (!step) {
       return;
     }
-    const input: BrandingInput = {
-      primaryColor: this.color(),
-      layout: this.layout(),
-      density: this.density(),
-      loginStyle: this.loginStyle(),
-      receiptFooter: this.footer().trim() || null,
-    };
-    this.busy.set(true);
-    this.errors.set({});
-    this.saved.set(false);
-    this.api.update(this.centreId(), input).subscribe({
-      next: (settings) => {
-        this.busy.set(false);
-        this.show(settings);
-        this.saved.set(true);
-        this.applied();
-      },
-      error: (error: unknown) => {
-        this.busy.set(false);
-        const failure = readApiFailure(error);
-        this.errors.set(failure.fields);
-        this.loadError.set(failure.general);
-      },
+    event.preventDefault();
+    const tabs = this.tabs();
+    const index = tabs.findIndex((t) => t.id === this.current());
+    const next = tabs[(index + step + tabs.length) % tabs.length];
+    this.current.set(next.id);
+    (event.currentTarget as HTMLElement)?.parentElement
+      ?.querySelector<HTMLElement>(`#branding-tab-${next.id}`)
+      ?.focus();
+  }
+
+  protected patch<K extends keyof Drafts>(key: K, value: Partial<Drafts[K]>): void {
+    this.draft.update((d) => (d ? { ...d, [key]: { ...d[key], ...value } } : d));
+    this.savedTab.set(null);
+  }
+
+  protected setColor(field: keyof ColorsInput, value: string | null): void {
+    const color = value ? value.toLowerCase() : null;
+    this.patch('colors', {
+      [field]: color,
+      // A hover shade belongs to a centre colour; without one it goes too.
+      ...(field === 'primaryColor' && color === null ? { primaryHoverColor: null } : {}),
     });
   }
 
-  protected upload(image: BrandingImage, box: HTMLInputElement): void {
+  protected defaultText(field: TextField): string {
+    const d = this.defaults();
+    const map: Record<TextField, string> = {
+      textColor: d.text,
+      mutedTextColor: d.muted,
+      pageColor: d.page,
+      cardColor: d.card,
+      borderColor: d.border,
+    };
+    return map[field];
+  }
+
+  /** The five colours go together: the first change fills the rest from the design. */
+  protected setText(field: TextField, value: string): void {
+    const text = this.draft()!.text;
+    const filled = Object.fromEntries(
+      this.textFields.map(({ key }) => [key, text[key] ?? this.defaultText(key)]),
+    ) as unknown as TextColorsInput;
+    this.patch('text', { ...filled, [field]: value.toLowerCase() });
+  }
+
+  protected clearText(): void {
+    this.patch('text', {
+      textColor: null,
+      mutedTextColor: null,
+      pageColor: null,
+      cardColor: null,
+      borderColor: null,
+    });
+  }
+
+  protected setLayout(layout: BrandingLayout): void {
+    this.patch('general', { layout });
+    this.previewPage.set('app');
+  }
+
+  protected setLoginStyle(loginStyle: LoginStyle): void {
+    this.patch('general', { loginStyle });
+    this.previewPage.set('login');
+  }
+
+  protected isAllowed(id: string): boolean {
+    return this.draft()?.themes.allowed.includes(id) ?? false;
+  }
+
+  /** Allowed designs keep the list's order; turning off the default moves it to the first left. */
+  protected setAllowed(id: string, allowed: boolean): void {
+    const current = this.draft()!.themes;
+    const next = themes
+      .map((t): string => t.id)
+      .filter((t) => (t === id ? allowed : current.allowed.includes(t)));
+    if (next.length === 0) {
+      return;
+    }
+    this.patch('themes', {
+      allowed: next,
+      default: next.includes(current.default) ? current.default : next[0],
+    });
+  }
+
+  protected discard(): void {
+    const tab = this.current();
+    if (tab === 'logo') {
+      this.clearLogoStage();
+      return;
+    }
+    const saved = this.saved();
+    if (saved) {
+      this.draft.update((d) => (d ? { ...d, [tab]: saved[tab] } : d));
+    }
+    this.clearErrors(tab);
+  }
+
+  protected save(): void {
+    const tab = this.current();
+    const d = this.draft();
+    if (this.busy() || !d || !this.isDirty(tab)) {
+      return;
+    }
+    if (tab === 'logo') {
+      this.saveLogo();
+      return;
+    }
+    const input: BrandingInput = {};
+    switch (tab) {
+      case 'colors':
+        input.colors = d.colors;
+        break;
+      case 'text':
+        input.textColors = d.text;
+        break;
+      case 'fonts':
+        input.fonts = d.fonts;
+        break;
+      case 'shape':
+        input.shape = d.shape;
+        break;
+      case 'general':
+        input.general = { ...d.general, receiptFooter: d.general.receiptFooter?.trim() || null };
+        break;
+      case 'themes':
+        input.themes = { allowed: d.themes.allowed, default: d.themes.default };
+        break;
+    }
+    this.busy.set(true);
+    this.clearErrors(tab);
+    this.api.update(this.centreId(), input).subscribe({
+      next: (settings) => {
+        if (tab === 'themes' && d.themes.switcher !== settings.themeSwitcherEnabled) {
+          this.saveSwitcher(d.themes.switcher);
+          return;
+        }
+        this.done(tab, settings);
+      },
+      error: (error: unknown) => this.failed(tab, error),
+    });
+  }
+
+  private saveSwitcher(enabled: boolean): void {
+    this.features.set(Feature.themeSwitcher, enabled, this.centreId()).subscribe({
+      next: () =>
+        this.api.settings(this.centreId()).subscribe({
+          next: (settings) => this.done('themes', settings),
+          error: (error: unknown) => this.failed('themes', error),
+        }),
+      error: (error: unknown) => this.failed('themes', error),
+    });
+  }
+
+  /** Keeps the other tabs' unsaved values; only the saved tab takes the server's answer. */
+  private done(tab: BrandingTab, settings: BrandingSettings): void {
+    this.busy.set(false);
+    this.settings.set(settings);
+    const fresh = draftsOf(settings);
+    if (tab !== 'logo') {
+      this.draft.update((d) => (d ? { ...d, [tab]: fresh[tab] } : fresh));
+    }
+    this.savedTab.set(tab);
+    this.applied();
+  }
+
+  private failed(tab: BrandingTab, error: unknown): void {
+    this.busy.set(false);
+    const failure = readApiFailure(error);
+    this.errors.update((e) => ({ ...e, [tab]: failure.fields }));
+    this.generalErrors.update((e) => ({ ...e, [tab]: failure.general ?? undefined }));
+  }
+
+  private clearErrors(tab: BrandingTab): void {
+    this.errors.update((e) => ({ ...e, [tab]: {} }));
+    this.generalErrors.update((e) => ({ ...e, [tab]: undefined }));
+    this.savedTab.set(null);
+  }
+
+  protected stageLogo(box: HTMLInputElement): void {
+    const file = box.files?.[0];
+    box.value = '';
+    if (!file) {
+      return;
+    }
+    if (!logoTypes.includes(file.type)) {
+      this.imageError.set({ logo: errorMessage('invalid_image') });
+      return;
+    }
+    if (file.size > imageMaxBytes.logo) {
+      this.imageError.set({ logo: errorMessage('too_large') });
+      return;
+    }
+    this.imageError.set({});
+    this.revokeStagedLogo();
+    this.logoStage.set({ file, url: URL.createObjectURL(file) });
+    this.savedTab.set(null);
+  }
+
+  protected stageLogoRemoval(): void {
+    this.revokeStagedLogo();
+    this.logoStage.set({ file: null, url: null });
+    this.savedTab.set(null);
+  }
+
+  protected clearLogoStage(): void {
+    this.revokeStagedLogo();
+    this.logoStage.set(null);
+    this.imageError.set({});
+  }
+
+  private saveLogo(): void {
+    const stage = this.logoStage();
+    if (!stage) {
+      return;
+    }
+    const request = stage.file
+      ? this.api.setImage(this.centreId(), 'logo', stage.file)
+      : this.api.removeImage(this.centreId(), 'logo');
+    this.imageRequest('logo', request, () => this.clearLogoStage());
+  }
+
+  protected uploadLoginImage(box: HTMLInputElement): void {
     const file = box.files?.[0];
     box.value = '';
     if (!file || this.busy()) {
       return;
     }
-    if (file.size > imageMaxBytes[image]) {
-      this.imageError.set({ [image]: errorMessage('too_large') });
+    if (file.size > imageMaxBytes['login-image']) {
+      this.imageError.set({ 'login-image': errorMessage('too_large') });
       return;
     }
-    this.imageRequest(image, this.api.setImage(this.centreId(), image, file));
+    this.imageRequest('login-image', this.api.setImage(this.centreId(), 'login-image', file));
   }
 
-  protected remove(image: BrandingImage): void {
+  protected removeLoginImage(): void {
     if (!this.busy()) {
-      this.imageRequest(image, this.api.removeImage(this.centreId(), image));
+      this.imageRequest('login-image', this.api.removeImage(this.centreId(), 'login-image'));
     }
   }
 
   private imageRequest(
     image: BrandingImage,
-    request: ReturnType<BrandingApi['removeImage']>,
+    request: Observable<BrandingSettings>,
+    after?: () => void,
   ): void {
     this.busy.set(true);
     this.imageError.set({});
     request.subscribe({
       next: (settings) => {
         this.busy.set(false);
-        // Pictures change on their own; unsaved form choices stay as they are.
+        // Pictures save on their own; unsaved values in the tabs stay as they are.
         this.settings.set(settings);
-        if (settings.loginStyle !== 3 && this.loginStyle() === 3) {
-          this.loginStyle.set(settings.loginStyle);
+        if (settings.loginStyle !== 3 && this.draft()?.general.loginStyle === 3) {
+          this.patch('general', { loginStyle: settings.loginStyle });
+        }
+        after?.();
+        if (image === 'logo') {
+          this.savedTab.set('logo');
         }
         this.applied();
       },
@@ -549,13 +1221,16 @@ export class BrandingEditorComponent implements OnInit {
     });
   }
 
+  private revokeStagedLogo(): void {
+    const url = this.logoStage()?.url;
+    if (url) {
+      URL.revokeObjectURL(url);
+    }
+  }
+
   private show(settings: BrandingSettings): void {
     this.settings.set(settings);
-    this.color.set(settings.primaryColor);
-    this.layout.set(settings.layout);
-    this.density.set(settings.density);
-    this.loginStyle.set(settings.loginStyle);
-    this.footer.set(settings.receiptFooter ?? '');
+    this.draft.set(draftsOf(settings));
   }
 
   /** On the centre's own site, reload the centre so the new look applies at once. */
@@ -564,4 +1239,10 @@ export class BrandingEditorComponent implements OnInit {
       this.centres.refresh().subscribe();
     }
   }
+}
+
+/** The automatic hover shade (branding.ts mixes 15% toward black). */
+function darken(hex: string): string {
+  const channel = (i: number) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.85);
+  return `#${[1, 3, 5].map((i) => channel(i).toString(16).padStart(2, '0')).join('')}`;
 }

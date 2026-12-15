@@ -1,7 +1,15 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { BrandingDensity, BrandingLayout, LoginStyle } from '../branding';
+import {
+  BrandingDensity,
+  BrandingFont,
+  BrandingLayout,
+  BrandingShadow,
+  BrandingTokens,
+  LoginStyle,
+  ThemeChoice,
+} from '../branding';
 
 export type BrandingImage = 'logo' | 'login-image';
 
@@ -16,14 +24,60 @@ export interface BrandingSettings {
   hasLoginImage: boolean;
   advancedEnabled: boolean;
   effective: { logoVersion: number | null; loginImageVersion: number | null };
+  /** The fine tuning the centre saved; null fields use the design's own value. */
+  tokens: BrandingTokens;
+  /** The designs the platform allows the centre, and the one it opens in. */
+  themes: ThemeChoice;
+  themeSwitcherEnabled: boolean;
 }
 
-export interface BrandingInput {
-  primaryColor: string | null;
+export interface GeneralInput {
   layout: BrandingLayout;
-  density: BrandingDensity;
   loginStyle: LoginStyle;
   receiptFooter: string | null;
+}
+
+export interface ColorsInput {
+  primaryColor: string | null;
+  primaryHoverColor: string | null;
+  accentColor: string | null;
+}
+
+/** All five or none. */
+export interface TextColorsInput {
+  textColor: string | null;
+  mutedTextColor: string | null;
+  pageColor: string | null;
+  cardColor: string | null;
+  borderColor: string | null;
+}
+
+export interface FontsInput {
+  font: BrandingFont | null;
+  fontSize: number | null;
+  lineHeight: number | null;
+}
+
+export interface ShapeInput {
+  radius: number | null;
+  density: BrandingDensity;
+  shadow: BrandingShadow | null;
+}
+
+/** Platform only. */
+export interface ThemesInput {
+  allowed: string[];
+  default: string;
+}
+
+/** One save per section: a section that is sent replaces that section, the others stay. */
+export interface BrandingInput {
+  general?: GeneralInput;
+  colors?: ColorsInput;
+  textColors?: TextColorsInput;
+  fonts?: FontsInput;
+  shape?: ShapeInput;
+  themes?: ThemesInput;
 }
 
 /** Limits the server enforces; checked here first so a large file is not sent for nothing. */

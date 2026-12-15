@@ -6,6 +6,7 @@ import { applyBranding } from './core/branding';
 import { CentreLookup, CentreService } from './core/centre.service';
 import { platformTitle } from './core/site';
 import { ThemeService } from './core/theme.service';
+import { Feature } from './core/features';
 
 @Component({
   imports: [RouterOutlet],
@@ -22,9 +23,19 @@ export class App implements OnInit {
   constructor() {
     // The centre's colours, density and tab icon follow the loaded centre (defaults without one).
     const doc = inject(DOCUMENT);
-    // The chosen look (data-theme on <html>) is set as soon as the app starts.
-    inject(ThemeService);
     effect(() => applyBranding(doc, this.centres.centre()?.branding ?? null));
+    // The designs the platform allows this centre; the platform site keeps the default design.
+    const theme = inject(ThemeService);
+    effect(() => {
+      const centre = this.centres.isPlatform() ? null : this.centres.centre();
+      const choice = centre?.branding?.themes;
+      theme.configure({
+        scope: centre?.slug ?? null,
+        allowed: choice?.allowed ?? [],
+        default: choice?.default ?? 'tabler',
+        switcher: centre?.features?.includes(Feature.themeSwitcher) ?? false,
+      });
+    });
   }
 
   ngOnInit(): void {

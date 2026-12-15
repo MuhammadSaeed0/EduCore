@@ -8,7 +8,8 @@ using Microsoft.EntityFrameworkCore;
 namespace EduCore.Infrastructure.Branding;
 
 /// <summary>What the client applies: the effective look of the centre (defaults filled in, advanced
-/// choices dropped while advanced branding is off). Colours are null for the default colours.</summary>
+/// choices dropped while advanced branding is off). Colours are null for the default colours.
+/// Designs: only the default while the theme_switcher feature is off.</summary>
 public sealed record BrandingView(
     BrandingPalette? Palette,
     BrandingLayout Layout,
@@ -16,7 +17,9 @@ public sealed record BrandingView(
     LoginStyle LoginStyle,
     int? LogoVersion,
     int? LoginImageVersion,
-    string? ReceiptFooter);
+    string? ReceiptFooter,
+    BrandingTokens Tokens,
+    BrandingThemeChoice Themes);
 
 /// <summary>What the centre chose, for the settings form, plus what currently applies.</summary>
 public sealed record BrandingSettings(
@@ -28,16 +31,10 @@ public sealed record BrandingSettings(
     bool HasLogo,
     bool HasLoginImage,
     bool AdvancedEnabled,
-    BrandingView Effective);
-
-/// <param name="PrimaryColor">"#rrggbb", or empty for the default colour.</param>
-/// <param name="Layout">Null keeps the default (sidebar).</param>
-public sealed record BrandingInput(
-    string? PrimaryColor,
-    BrandingLayout? Layout,
-    BrandingDensity? Density,
-    LoginStyle? LoginStyle,
-    string? ReceiptFooter);
+    BrandingView Effective,
+    BrandingTokens Tokens,
+    BrandingThemeChoice Themes,
+    bool ThemeSwitcherEnabled);
 
 public sealed record StoredImage(string ContentType, byte[] Data, int Version);
 
@@ -57,13 +54,17 @@ public sealed class BrandingService(EduCoreDbContext db, FeatureService features
     public async Task<BrandingView> GetViewAsync(CancellationToken cancellationToken = default)
     {
         var branding = await db.CentreBrandings.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
-        return Effective(branding, await features.IsEnabledAsync(FeatureKeys.AdvancedBranding, cancellationToken));
+        return Effective(
+            branding,
+            await features.IsEnabledAsync(FeatureKeys.AdvancedBranding, cancellationToken),
+            await features.IsEnabledAsync(FeatureKeys.ThemeSwitcher, cancellationToken));
     }
 
     public async Task<BrandingSettings> GetSettingsAsync(CancellationToken cancellationToken = default)
     {
         var branding = await db.CentreBrandings.AsNoTracking().FirstOrDefaultAsync(cancellationToken) ?? new CentreBranding();
         var advanced = await features.IsEnabledAsync(FeatureKeys.AdvancedBranding, cancellationToken);
+        var switcher = await features.IsEnabledAsync(FeatureKeys.ThemeSwitcher, cancellationToken);
         return new BrandingSettings(
             branding.PrimaryColor,
             branding.Layout,
@@ -73,44 +74,77 @@ public sealed class BrandingService(EduCoreDbContext db, FeatureService features
             branding.LogoVersion is not null,
             branding.LoginImageVersion is not null,
             advanced,
-            Effective(branding, advanced));
+            Effective(branding, advanced, switcher),
+            BrandingTokens.From(branding),
+            BrandingThemeChoice.Stored(branding),
+            switcher);
     }
 
-    public async Task<Result<BrandingSettings>> UpdateAsync(BrandingInput input, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Saves the sections present in <paramref name="input"/>; the others keep what is stored.
+    /// The designs section is for platform admins only (<paramref name="byPlatform"/>).
+    /// </summary>
+    public async Task<Result<BrandingSettings>> UpdateAsync(BrandingInput input, bool byPlatform = false, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
         var errors = new ValidationErrors();
-        string? color = null;
-        if (!string.IsNullOrWhiteSpace(input.PrimaryColor))
-        {
-            color = BrandingColors.Normalize(input.PrimaryColor);
-            if (color is null)
-            {
-                errors.Add("primaryColor", ErrorCodes.InvalidColor);
-            }
-            else if (!BrandingColors.IsReadable(color))
-            {
-                errors.Add("primaryColor", ErrorCodes.LowContrast);
-            }
-        }
-
-        var layout = input.Layout ?? BrandingLayout.Sidebar;
-        var density = input.Density ?? BrandingDensity.Comfortable;
-        var loginStyle = input.LoginStyle ?? LoginStyle.Plain;
-        CheckDefined(layout, "layout", errors);
-        CheckDefined(density, "density", errors);
-        CheckDefined(loginStyle, "loginStyle", errors);
-        var footer = Input.OptionalText(input.ReceiptFooter, CentreBranding.ReceiptFooterMaxLength, "receiptFooter", errors);
-
         var advanced = await features.IsEnabledAsync(FeatureKeys.AdvancedBranding, cancellationToken);
-        if (!advanced && layout == BrandingLayout.TopNav)
+
+        (BrandingLayout Layout, LoginStyle LoginStyle, string? Footer)? general = null;
+        if (input.General is { } g)
         {
-            errors.Add("layout", ErrorCodes.NotInPlan);
+            var layout = g.Layout ?? BrandingLayout.Sidebar;
+            var loginStyle = g.LoginStyle ?? LoginStyle.Plain;
+            CheckDefined(layout, "layout", errors);
+            CheckDefined(loginStyle, "loginStyle", errors);
+            var footer = Input.OptionalText(g.ReceiptFooter, CentreBranding.ReceiptFooterMaxLength, "receiptFooter", errors);
+            if (!advanced && layout == BrandingLayout.TopNav)
+            {
+                errors.Add("layout", ErrorCodes.NotInPlan);
+            }
+
+            if (!advanced && loginStyle == LoginStyle.Image)
+            {
+                errors.Add("loginStyle", ErrorCodes.NotInPlan);
+            }
+
+            general = (layout, loginStyle, footer);
         }
 
-        if (!advanced && loginStyle == LoginStyle.Image)
+        (string? Primary, string? Hover, string? Accent)? colors = null;
+        if (input.Colors is { } c)
         {
-            errors.Add("loginStyle", ErrorCodes.NotInPlan);
+            colors = Section(errors, e => BrandingRules.Colors(c, e));
+        }
+
+        var textColorsGiven = input.TextColors is not null;
+        TextColorsInput? textColors = null;
+        if (input.TextColors is { } t)
+        {
+            textColors = Section(errors, e => BrandingRules.TextColors(t, e));
+        }
+
+        if (input.Fonts is { } f)
+        {
+            Section(errors, e => { BrandingRules.Fonts(f, e); return 0; });
+        }
+
+        if (input.Shape is { } sh)
+        {
+            Section(errors, e => { BrandingRules.Shape(sh, e); return 0; });
+        }
+
+        BrandingThemeChoice? themes = null;
+        if (input.Themes is { } th)
+        {
+            if (!byPlatform)
+            {
+                errors.Add("themes", ErrorCodes.PlatformOnly);
+            }
+            else
+            {
+                themes = Section(errors, e => BrandingRules.Themes(th, e));
+            }
         }
 
         if (errors.Any)
@@ -120,26 +154,84 @@ public sealed class BrandingService(EduCoreDbContext db, FeatureService features
 
         return await ChangeAsync(branding =>
         {
-            if (loginStyle == LoginStyle.Image && branding.LoginImageVersion is null)
+            var changed = new Dictionary<string, object?>();
+            if (general is { } gen)
             {
-                return new ValidationErrors().Add("loginStyle", ErrorCodes.MissingImage);
+                if (gen.LoginStyle == LoginStyle.Image && branding.LoginImageVersion is null)
+                {
+                    return new ValidationErrors().Add("loginStyle", ErrorCodes.MissingImage);
+                }
+
+                branding.Layout = gen.Layout;
+                branding.LoginStyle = gen.LoginStyle;
+                branding.ReceiptFooter = gen.Footer;
+                changed["General"] = new { Layout = gen.Layout.ToString(), LoginStyle = gen.LoginStyle.ToString(), ReceiptFooter = gen.Footer };
             }
 
-            branding.PrimaryColor = color;
-            branding.Layout = layout;
-            branding.Density = density;
-            branding.LoginStyle = loginStyle;
-            branding.ReceiptFooter = footer;
-            audit.Record(AuditActions.BrandingSet, "branding", null, new
+            if (colors is { } col)
             {
-                PrimaryColor = color,
-                Layout = layout.ToString(),
-                Density = density.ToString(),
-                LoginStyle = loginStyle.ToString(),
-                ReceiptFooter = footer,
-            });
+                branding.PrimaryColor = col.Primary;
+                branding.PrimaryHoverColor = col.Hover;
+                branding.AccentColor = col.Accent;
+                changed["Colors"] = new { PrimaryColor = col.Primary, PrimaryHoverColor = col.Hover, AccentColor = col.Accent };
+            }
+
+            if (textColorsGiven)
+            {
+                branding.TextColor = textColors?.TextColor;
+                branding.MutedTextColor = textColors?.MutedTextColor;
+                branding.PageColor = textColors?.PageColor;
+                branding.CardColor = textColors?.CardColor;
+                branding.BorderColor = textColors?.BorderColor;
+                changed["TextColors"] = textColors;
+            }
+
+            if (input.Fonts is { } fonts)
+            {
+                branding.Font = fonts.Font;
+                branding.FontSize = fonts.FontSize;
+                branding.LineHeight = fonts.LineHeight;
+                changed["Fonts"] = new { Font = fonts.Font?.ToString(), fonts.FontSize, fonts.LineHeight };
+            }
+
+            if (input.Shape is { } shape)
+            {
+                branding.Radius = shape.Radius;
+                branding.Density = shape.Density ?? BrandingDensity.Comfortable;
+                branding.Shadow = shape.Shadow;
+                changed["Shape"] = new { shape.Radius, Density = branding.Density.ToString(), Shadow = shape.Shadow?.ToString() };
+            }
+
+            if (themes is { } choice)
+            {
+                branding.AllowedThemes = string.Join(',', choice.Allowed);
+                branding.DefaultTheme = choice.Default;
+                changed["Themes"] = choice;
+            }
+
+            if (changed.Count > 0)
+            {
+                audit.Record(AuditActions.BrandingSet, "branding", null, changed);
+            }
+
             return null;
         }, cancellationToken);
+    }
+
+    /// <summary>Runs one section's checks on its own error list, then adds what it found.</summary>
+    private static T Section<T>(ValidationErrors errors, Func<ValidationErrors, T> check)
+    {
+        var own = new ValidationErrors();
+        var result = check(own);
+        foreach (var (field, codes) in own.ToDictionary())
+        {
+            foreach (var code in codes)
+            {
+                errors.Add(field, code);
+            }
+        }
+
+        return result;
     }
 
     /// <summary>Stores a new logo or sign-in picture. The format is read from the bytes themselves.</summary>
@@ -246,7 +338,7 @@ public sealed class BrandingService(EduCoreDbContext db, FeatureService features
     public static int MaxBytes(CentreImageKind kind) =>
         kind == CentreImageKind.Logo ? CentreImage.LogoMaxBytes : CentreImage.LoginImageMaxBytes;
 
-    private static BrandingView Effective(CentreBranding? branding, bool advanced)
+    private static BrandingView Effective(CentreBranding? branding, bool advanced, bool switcher)
     {
         branding ??= new CentreBranding();
         var loginStyle = branding.LoginStyle;
@@ -262,7 +354,16 @@ public sealed class BrandingService(EduCoreDbContext db, FeatureService features
             loginStyle,
             branding.LogoVersion,
             loginStyle == LoginStyle.Image ? branding.LoginImageVersion : null,
-            branding.ReceiptFooter);
+            branding.ReceiptFooter,
+            BrandingTokens.From(branding),
+            Themes(branding, switcher));
+    }
+
+    /// <summary>The designs the centre sees: the stored list while the switcher is on, else only the default.</summary>
+    private static BrandingThemeChoice Themes(CentreBranding branding, bool switcher)
+    {
+        var stored = BrandingThemeChoice.Stored(branding);
+        return switcher ? stored : new BrandingThemeChoice([stored.Default], stored.Default);
     }
 
     private static void CheckDefined<T>(T value, string field, ValidationErrors errors)

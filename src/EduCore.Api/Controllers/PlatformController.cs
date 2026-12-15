@@ -54,7 +54,7 @@ public sealed class PlatformController(PlatformCentreService centres, AuditLog a
     {
         var actor = CurrentActor();
         return FromResult(await centres.InCentreAsync(id, services =>
-            services.GetRequiredService<FeatureService>().SetAsync(key, request, actor, cancellationToken), cancellationToken));
+            services.GetRequiredService<FeatureService>().SetAsync(key, request, actor, byPlatform: true, cancellationToken), cancellationToken));
     }
 
     // ---- Branding: the same service the centre's managers use, run for the given centre ----
@@ -67,7 +67,7 @@ public sealed class PlatformController(PlatformCentreService centres, AuditLog a
     [HttpPut("centres/{id:int}/branding")]
     public async Task<ActionResult<BrandingSettings>> UpdateBranding(int id, BrandingInput request, CancellationToken cancellationToken) =>
         FromResult(await centres.InCentreAsync(id, services =>
-            services.GetRequiredService<BrandingService>().UpdateAsync(request, cancellationToken), cancellationToken));
+            services.GetRequiredService<BrandingService>().UpdateAsync(request, byPlatform: true, cancellationToken), cancellationToken));
 
     [HttpPut("centres/{id:int}/branding/{image}")]
     [RequestSizeLimit(BrandingHttp.RequestLimit)]

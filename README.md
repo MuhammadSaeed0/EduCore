@@ -128,6 +128,11 @@ it off; full-plan features start off. Switching on a key outside the plan answer
 | `audit_log` | basic | the centre's view of its audit trail (`/audit`); entries are recorded either way and the platform admin still sees them |
 | `exams`, `expenses`, `teacher_payroll` | full | exams and results, expenses and profit, teacher payroll |
 | `advanced_branding` | full | top navigation layout and a sign-in picture |
+| `theme_switcher` | basic | managers may switch among the designs the platform allows (platform only, off by default) |
+
+`theme_switcher` is in every plan but only the platform administration switches it (a manager
+gets `409 platform_only`); it is switched from the designs tab of the appearance editor, so the
+features list leaves it out.
 
 Controllers or actions marked `[RequireFeature(key)]` answer `403 feature_disabled` when the
 feature is off. A test requires every endpoint to carry a feature or to be in the short list of
@@ -228,14 +233,21 @@ Each centre has its own look (`CentreBrandings`, one row per centre, tenant-filt
 `CentreImages`). `GET /api/centre` returns the effective look under `branding`, for every visitor
 of the centre's domains, including the sign-in page.
 
-| Choice | Rule |
-| --- | --- |
-| Primary colour | `#rrggbb`, at least 3:1 contrast on the white page (`low_contrast`); empty for the default. The server derives the text colour on it and a lighter variant for dark screens (4.5:1 on the dark surface). |
-| Logo | PNG, JPEG or WebP up to 200 KB, recognised by its first bytes (SVG and anything else: `invalid_image`) |
-| Density | comfortable (`1`) or compact (`2`) |
-| Layout | sidebar (`1`); top navigation (`2`) needs `advanced_branding` |
-| Sign-in page | plain (`1`), colour band (`2`); a picture (`3`, up to 1 MB) needs `advanced_branding` and an uploaded picture (`missing_image`) |
-| Receipt footer | up to 150 characters |
+The look is saved in sections, each with its own save; `PUT` takes
+`{ general?, colors?, textColors?, fonts?, shape?, themes? }` and replaces only the sections sent.
+Every fine-tuning value is optional: empty means "the design's own value".
+
+| Section | Choice | Rule |
+| --- | --- | --- |
+| `colors` | Primary colour | `#rrggbb`, at least 3:1 on the softest card `#fbfbfc` (`low_contrast`); empty for the design's. The server derives the text on it and a lighter variant for dark screens. |
+| `colors` | Hover colour | needs a primary colour (`required`); the text on the button must keep 4.5:1 (`low_contrast`). Empty: the primary 15% darker. |
+| `colors` | Accent | the current-page marker and the selected tab line; 3:1 on the card |
+| `textColors` | Text, muted text, page, card, border | all five or none (`required`); page and card at most 97% luminance (`too_bright`, no glaring white); text and muted text 4.5:1 on both; the border 1.25:1 on the card and darker than the page |
+| `fonts` | Font, base size, line height | IBM Plex Sans Arabic (`1`) or the device's font (`2`); 13–18 px; 1.30–1.90 (`out_of_range`) |
+| `shape` | Radius, density, shadow | 0–16 px; comfortable (`1`) or compact (`2`); none, soft or medium shadow |
+| `general` | Layout, sign-in page, receipt footer | top navigation (`2`) and a sign-in picture (`3`) need `advanced_branding`; footer up to 150 characters |
+| `themes` | Allowed designs and the default | platform only (`platform_only`); 1–5 known ids (`too_many`, `out_of_range`, `duplicate`); the default must be allowed |
+| — | Logo | PNG, JPEG or WebP up to 200 KB, recognised by its first bytes (`invalid_image`) |
 
 `advanced_branding` is a full-plan feature, off until the centre switches it on. While it is off
 the advanced choices are kept but not applied, and the sign-in picture is not served.
@@ -256,13 +268,16 @@ initial on its colour (`centreInitial`: the first letter of the first word that 
 "مركز" and the like, without "ال"). None of it applies on the platform site.
 
 Managers edit the look under Settings, tab "شكل السنتر"; platform admins use the same editor on the
-centre's page (the "الشكل" shortcut at the top jumps to it). The editor offers ready colours (each
-passes the contrast rule), a colour picker, the choices as cards with a line on what each changes,
-and a live preview of the app (menu and spacing as chosen) or the sign-in page (in its style), on a
-light or a dark screen. The dark preview uses `paletteOf`, a copy of the server's
-`BrandingColors.Palette`; both sides are tested against the same colours, so the preview matches
-what the server applies. Unsaved choices are pointed out; pictures save as soon as they are
-uploaded.
+centre's page. The editor (`shared/branding-editor.ts`) has one row of tabs (scrolling sideways on
+a phone): primary colours, text and surface colours, logo, fonts, shape, layout and sign-in, and on
+the platform site the available designs. Each tab saves only its own section; unsaved values stay
+when switching tabs, the tab shows a dot, and leaving the page (or the Settings tab, or closing the
+browser tab) asks first. Every control has a label and a "الافتراضي" reset to the design's value.
+The live preview (`shared/branding-preview.ts`) is drawn with the real design stylesheet
+(`data-theme`) plus the unsaved values as inline variables (`tokenVariables`), and shows a hovered
+menu item, a hovered row and a selected row. A new logo is checked for type and size in the
+browser, previewed on a light and a dark surface, and replaces the old one only on save; the
+sign-in picture still saves as soon as it is uploaded.
 
 The screens share one set of tokens (see Themes below): the page surface (kept equal to
 `BrandingColors.LightSurface`, since centre colours are checked against it), a
@@ -286,10 +301,17 @@ a "showing 1–50 of N" footer, and on a phone each student becomes a small labe
 
 ### Themes
 
-The app has five looks, chosen by a manager on the home page (section "التصميم"). The choice
-applies at once and is kept in this browser (`localStorage` key `educore.theme`); with nothing
-stored, `?theme=<id>` in the address picks one, else `tabler`. Presentation only: no server,
-route or data change.
+The app has five looks. The platform decides per centre which are allowed (up to five) and which
+is the default (`CentreBranding.AllowedThemes`/`DefaultTheme`, returned in `branding.themes`):
+
+- `theme_switcher` off: the default design only, no picker.
+- On with one allowed design: that design, no picker.
+- On with two or more: a picker on the home page (section "التصميم") lists only the allowed designs.
+  The choice applies at once and is kept per centre in this browser (`localStorage` key
+  `educore.theme.<slug>`); a stored design that is no longer allowed falls back to the default.
+
+`ThemeService.configure` applies these rules from `GET /api/centre`; the platform site keeps the
+default design. Presentation only: no route or data change.
 
 | Id | Name | Look |
 | --- | --- | --- |
@@ -306,8 +328,14 @@ the defaults (equal to Tabler); `styles.css` uses only `var(--token)` values, an
 `ThemeService` (`core/theme.service.ts`) sets `data-theme` on `<html>`. A centre's own colour
 replaces the theme's primary (`--primary: var(--brand-accent, …)`, hover from
 `--brand-accent-hover`), and `shams` lays out the top navigation whatever the centre's layout. The
-platform site always keeps the side menu. All themes are light; each passes WCAG AA for body text,
-muted text, menu items and buttons.
+platform site always keeps the side menu. All themes are light and avoid large pure-white areas:
+the page is a soft grey (`--surface-sunken`, e.g. `#F5F6F8`), cards are `#FBFBFC` (`#FBF9F4` in
+Brightleaf) with a 1 px border darker than the page and a soft shadow (`--surface-raised`), and
+inputs stay white for contrast. Table headers sit on a stronger line (`--border-strong`). Hover and
+state colours come only from tokens (`--row-hover-bg`, `--row-selected-bg`, `--nav-hover-bg`,
+`--nav-active-bg`, `--text-on-hover`, `--text-on-selected`, `--text-on-primary`, `--focus-ring`);
+disabled controls use opacity. Each theme passes WCAG AA for body text, muted text, menu items,
+buttons and their hover states.
 
 ### Receipts
 

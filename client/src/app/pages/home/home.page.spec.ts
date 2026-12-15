@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { ThemeService } from '../../core/theme.service';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Group } from '../../core/api/models';
@@ -171,14 +172,36 @@ describe('home page', () => {
     return harness.routeNativeElement!;
   }
 
-  it('lets managers choose the look of the app', async () => {
+  const allow = (allowed: string[], switcher: boolean) =>
+    TestBed.inject(ThemeService).configure({
+      scope: 'alnoor',
+      allowed,
+      default: allowed[0],
+      switcher,
+    });
+
+  it('lets managers choose among the designs the platform allows', async () => {
+    allow(['tabler', 'urbix', 'sneat'], true);
     await signInAs('Manager');
     const page = await renderHome();
     expect(page.querySelector('app-theme-picker')).not.toBeNull();
-    expect(page.querySelectorAll('button.theme-option').length).toBe(5);
+    expect(page.querySelectorAll('button.theme-option').length).toBe(3);
+  });
+
+  it('has no picker when the switcher is off', async () => {
+    allow(['tabler', 'urbix', 'sneat'], false);
+    await signInAs('Manager');
+    expect((await renderHome()).querySelector('app-theme-picker')).toBeNull();
+  });
+
+  it('has no picker when only one design is allowed', async () => {
+    allow(['urbix'], true);
+    await signInAs('Manager');
+    expect((await renderHome()).querySelector('app-theme-picker')).toBeNull();
   });
 
   it('does not offer the looks to employees', async () => {
+    allow(['tabler', 'urbix'], true);
     await signInAs('Employee');
     const page = await renderHome();
     expect(page.querySelector('app-theme-picker')).toBeNull();

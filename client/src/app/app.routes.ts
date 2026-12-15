@@ -32,6 +32,7 @@ export const routes: Routes = [
       },
       {
         path: 'centres/:id',
+        canDeactivate: [unsavedChangesGuard],
         loadComponent: () =>
           import('./features/platform/centre-detail.page').then((m) => m.PlatformCentreDetailPage),
       },
@@ -196,6 +197,7 @@ export const routes: Routes = [
       {
         path: 'settings',
         canActivate: [managerGuard],
+        canDeactivate: [unsavedChangesGuard],
         loadComponent: () =>
           import('./features/settings/settings.page').then((m) => m.SettingsPage),
       },

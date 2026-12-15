@@ -3,10 +3,18 @@ import { ThemeService, themeStorageKey } from '../core/theme.service';
 import { ThemePickerComponent } from './theme-picker';
 
 describe('ThemePickerComponent', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    TestBed.inject(ThemeService).configure({
+      scope: 'alnoor',
+      allowed: ['tabler', 'brightleaf', 'shams'],
+      default: 'tabler',
+      switcher: true,
+    });
+  });
   afterEach(() => localStorage.clear());
 
-  it('draws each look in its own colours and marks the one in use', async () => {
+  it('draws only the allowed looks in their own colours and marks the one in use', async () => {
     const fixture = TestBed.createComponent(ThemePickerComponent);
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
@@ -14,20 +22,12 @@ describe('ThemePickerComponent', () => {
     expect(options.map((b) => b.querySelector('.theme-name')!.textContent!.trim())).toEqual([
       'منظم',
       'ورقة خضراء',
-      'مربعات ملونة',
-      'ناعم',
       'شمس',
     ]);
     expect(
       options.map((b) => b.querySelector<HTMLElement>('.theme-preview')!.dataset['theme']),
-    ).toEqual(['tabler', 'brightleaf', 'urbix', 'sneat', 'shams']);
-    expect(options.map((b) => b.getAttribute('aria-pressed'))).toEqual([
-      'true',
-      'false',
-      'false',
-      'false',
-      'false',
-    ]);
+    ).toEqual(['tabler', 'brightleaf', 'shams']);
+    expect(options.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
     expect(el.querySelector('h2')!.textContent).toBe('التصميم');
   });
 
@@ -39,7 +39,7 @@ describe('ThemePickerComponent', () => {
     await fixture.whenStable();
     expect(TestBed.inject(ThemeService).current()).toBe('brightleaf');
     expect(document.documentElement.dataset['theme']).toBe('brightleaf');
-    expect(localStorage.getItem(themeStorageKey)).toBe('brightleaf');
+    expect(localStorage.getItem(`${themeStorageKey}.alnoor`)).toBe('brightleaf');
     const pressed = el.querySelector('button[aria-pressed="true"] .theme-name')!;
     expect(pressed.textContent!.trim()).toBe('ورقة خضراء');
   });

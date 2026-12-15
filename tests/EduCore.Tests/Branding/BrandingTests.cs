@@ -86,12 +86,12 @@ public sealed class BrandingTests(ApiFixture fixture)
         }
     }
 
-    private static async Task<string[]> ErrorsAsync(HttpResponseMessage response, string field)
+    private static async Task<string[]> ErrorsAsync(HttpResponseMessage response, string field, HttpStatusCode expected = HttpStatusCode.BadRequest)
     {
         using (response)
         {
             var body = await response.Content.ReadAsStringAsync();
-            Assert.True(response.StatusCode == HttpStatusCode.BadRequest, $"Expected 400, got {response.StatusCode}: {body}");
+            Assert.True(response.StatusCode == expected, $"Expected {expected}, got {response.StatusCode}: {body}");
             using var json = JsonDocument.Parse(body);
             return json.RootElement.GetProperty("errors").TryGetProperty(field, out var codes)
                 ? codes.EnumerateArray().Select(c => c.GetString()!).ToArray()
@@ -118,7 +118,12 @@ public sealed class BrandingTests(ApiFixture fixture)
         int density = 1,
         int loginStyle = 1,
         string? receiptFooter = null) =>
-        new { primaryColor, layout, density, loginStyle, receiptFooter };
+        new
+        {
+            general = new { layout, loginStyle, receiptFooter },
+            colors = new { primaryColor },
+            shape = new { density },
+        };
 
     // ---- Colour, density, footer ------------------------------------------------------------
 
@@ -180,9 +185,13 @@ public sealed class BrandingTests(ApiFixture fixture)
         var centre = await CentreAsync(admin);
         using var manager = centre.Manager;
 
-        var body = field == "primaryColor"
-            ? Look(primaryColor: value)
-            : new Dictionary<string, object> { [field] = int.Parse(value, System.Globalization.CultureInfo.InvariantCulture) };
+        var number = field == "primaryColor" ? 0 : int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+        object body = field switch
+        {
+            "primaryColor" => Look(primaryColor: value),
+            "density" => new { shape = new { density = number } },
+            _ => new { general = new Dictionary<string, object> { [field] = number } },
+        };
         Assert.Equal([code], await ErrorsAsync(await manager.SendAsync(HttpMethod.Put, "/api/branding", body), field));
 
         Assert.Equal(["too_long"], await ErrorsAsync(
@@ -392,5 +401,170 @@ public sealed class BrandingTests(ApiFixture fixture)
         Assert.Equal([false, true, true], trail.Select(e => e.ByPlatform));
         Assert.Equal("Platform Admin", trail[1].ActorName);
         Assert.Contains("#b45309", trail[2].Details, StringComparison.Ordinal);
+    }
+
+    // ---- Designs (theme_switcher) and the fine-tuning sections ---------------------------------
+
+    private static readonly string[] OnlyTabler = ["tabler"];
+
+    private static readonly string[] ThreeDesigns = ["urbix", "sneat", "shams"];
+
+    private sealed record ThemesLook(string[] Allowed, string Default);
+
+    private sealed record TokensLook(string? PrimaryHoverColor, string? AccentColor, string? TextColor, string? PageColor, int? FontSize, int? Radius);
+
+    private sealed record CentreThemes(ThemesLook Themes, TokensLook Tokens);
+
+    private sealed record CentreWithThemes(string[] Features, CentreThemes Branding);
+
+    private async Task<CentreWithThemes> CentreViewAsync(string host)
+    {
+        using var visitor = new BrowserSession(fixture.Factory, host);
+        return await ReadAsync<CentreWithThemes>(await visitor.GetAsync("/api/centre"));
+    }
+
+    [Fact]
+    public async Task Only_the_platform_switches_the_design_switcher_and_picks_the_designs()
+    {
+        using var admin = await AdminAsync();
+        var centre = await CentreAsync(admin);
+        using var manager = centre.Manager;
+        var url = $"/api/platform/centres/{centre.Id}";
+
+        // A new centre has one design and no switcher.
+        var fresh = await CentreViewAsync(centre.Host);
+        Assert.DoesNotContain("theme_switcher", fresh.Features);
+        Assert.Equal(["tabler"], fresh.Branding.Themes.Allowed);
+        Assert.Equal("tabler", fresh.Branding.Themes.Default);
+
+        // Managers can neither switch the feature nor choose the designs.
+        Assert.Contains("platform_only", await ErrorsAsync(
+            await manager.SendAsync(HttpMethod.Put, "/api/features/theme_switcher", new { enabled = true }), "key", HttpStatusCode.Conflict));
+        Assert.Equal(["platform_only"], await ErrorsAsync(await manager.SendAsync(HttpMethod.Put, "/api/branding",
+            new { themes = new { allowed = OnlyTabler, @default = "tabler" } }), "themes"));
+
+        // The platform picks three designs; while the switcher is off the centre sees only the default.
+        await ReadAsync<BrandingSettings>(await admin.SendAsync(HttpMethod.Put, url + "/branding",
+            new { themes = new { allowed = ThreeDesigns, @default = "sneat" } }));
+        var off = await CentreViewAsync(centre.Host);
+        Assert.Equal(["sneat"], off.Branding.Themes.Allowed);
+        Assert.Equal("sneat", off.Branding.Themes.Default);
+
+        await ReadAsync<EduCore.Infrastructure.Features.FeatureState>(await admin.SendAsync(HttpMethod.Put, url + "/features/theme_switcher", new { enabled = true }));
+        var on = await CentreViewAsync(centre.Host);
+        Assert.Contains("theme_switcher", on.Features);
+        Assert.Equal(["urbix", "sneat", "shams"], on.Branding.Themes.Allowed);
+        Assert.Equal("sneat", on.Branding.Themes.Default);
+
+        var settings = await ReadAsync<BrandingSettings>(await admin.GetAsync(url + "/branding"));
+        Assert.True(settings.ThemeSwitcherEnabled);
+        Assert.Equal(["urbix", "sneat", "shams"], settings.Themes.Allowed);
+    }
+
+    [Theory]
+    [InlineData(new string[0], "tabler", "allowedThemes", "required")]
+    [InlineData(new[] { "tabler", "neon" }, "tabler", "allowedThemes", "out_of_range")]
+    [InlineData(new[] { "tabler", "tabler" }, "tabler", "allowedThemes", "duplicate")]
+    [InlineData(new[] { "tabler", "brightleaf", "urbix", "sneat", "shams", "tabler" }, "tabler", "allowedThemes", "too_many")]
+    [InlineData(new[] { "tabler", "urbix" }, "shams", "defaultTheme", "out_of_range")]
+    [InlineData(new[] { "tabler" }, "", "defaultTheme", "required")]
+    public async Task Design_choices_are_checked(string[] allowed, string chosen, string field, string code)
+    {
+        using var admin = await AdminAsync();
+        var centre = await CentreAsync(admin);
+        centre.Manager.Dispose();
+        Assert.Contains(code, await ErrorsAsync(await admin.SendAsync(HttpMethod.Put, $"/api/platform/centres/{centre.Id}/branding",
+            new { themes = new { allowed, @default = chosen } }), field));
+    }
+
+    [Fact]
+    public async Task Saving_one_section_keeps_the_others()
+    {
+        using var admin = await AdminAsync();
+        var centre = await CentreAsync(admin);
+        using var manager = centre.Manager;
+
+        await ReadAsync<BrandingSettings>(await manager.SendAsync(HttpMethod.Put, "/api/branding",
+            new { colors = new { primaryColor = "#0e7c66", primaryHoverColor = "#0a5c4c", accentColor = "#b45309" } }));
+        await ReadAsync<BrandingSettings>(await manager.SendAsync(HttpMethod.Put, "/api/branding",
+            new { fonts = new { font = 2, fontSize = 15, lineHeight = 160 } }));
+        var saved = await ReadAsync<BrandingSettings>(await manager.SendAsync(HttpMethod.Put, "/api/branding",
+            new { shape = new { radius = 4, density = 2, shadow = 1 } }));
+
+        Assert.Equal("#0e7c66", saved.PrimaryColor);
+        Assert.Equal("#0a5c4c", saved.Tokens.PrimaryHoverColor);
+        Assert.Equal(BrandingFont.System, saved.Tokens.Font);
+        Assert.Equal(15, saved.Tokens.FontSize);
+        Assert.Equal(4, saved.Tokens.Radius);
+        Assert.Equal(BrandingDensity.Compact, saved.Density);
+        Assert.Equal(BrandingShadow.None, saved.Tokens.Shadow);
+
+        var view = await CentreViewAsync(centre.Host);
+        Assert.Equal("#b45309", view.Branding.Tokens.AccentColor);
+        Assert.Equal(15, view.Branding.Tokens.FontSize);
+
+        // An empty section goes back to the design's own values.
+        saved = await ReadAsync<BrandingSettings>(await manager.SendAsync(HttpMethod.Put, "/api/branding", new { fonts = new { } }));
+        Assert.Null(saved.Tokens.FontSize);
+        Assert.Equal(4, saved.Tokens.Radius);
+    }
+
+    [Theory]
+    [InlineData("colors", "primaryHoverColor", "#e6f0ff", "primaryHoverColor", "low_contrast")]
+    [InlineData("colors", "accentColor", "#fff3b0", "accentColor", "low_contrast")]
+    [InlineData("fonts", "fontSize", "40", "fontSize", "out_of_range")]
+    [InlineData("fonts", "lineHeight", "100", "lineHeight", "out_of_range")]
+    [InlineData("shape", "radius", "30", "radius", "out_of_range")]
+    [InlineData("shape", "shadow", "9", "shadow", "out_of_range")]
+    public async Task Fine_tuning_is_checked(string section, string key, string value, string field, string code)
+    {
+        using var admin = await AdminAsync();
+        var centre = await CentreAsync(admin);
+        using var manager = centre.Manager;
+
+        object parsed = value.StartsWith('#') ? value : int.Parse(value, System.Globalization.CultureInfo.InvariantCulture);
+        var fields = new Dictionary<string, object> { [key] = parsed };
+        if (section == "colors")
+        {
+            fields["primaryColor"] = "#1d4ed8";
+        }
+
+        Assert.Equal([code], await ErrorsAsync(await manager.SendAsync(HttpMethod.Put, "/api/branding",
+            new Dictionary<string, object> { [section] = fields }), field));
+    }
+
+    [Fact]
+    public async Task A_hover_shade_needs_the_centre_colour()
+    {
+        using var admin = await AdminAsync();
+        var centre = await CentreAsync(admin);
+        using var manager = centre.Manager;
+        Assert.Equal(["required"], await ErrorsAsync(await manager.SendAsync(HttpMethod.Put, "/api/branding",
+            new { colors = new { primaryHoverColor = "#0a5c4c" } }), "primaryColor"));
+    }
+
+    [Fact]
+    public async Task Text_and_surface_colours_are_set_together_and_must_read_without_glare()
+    {
+        using var admin = await AdminAsync();
+        var centre = await CentreAsync(admin);
+        using var manager = centre.Manager;
+
+        object Set(string text = "#1f2430", string muted = "#5b6472", string page = "#f5f6f8", string card = "#fbfbfc", string border = "#d5dae1") =>
+            new { textColors = new { textColor = text, mutedTextColor = muted, pageColor = page, cardColor = card, borderColor = border } };
+
+        Assert.Equal(["required"], await ErrorsAsync(await manager.SendAsync(HttpMethod.Put, "/api/branding",
+            new { textColors = new { textColor = "#1f2430" } }), "pageColor"));
+        Assert.Equal(["too_bright"], await ErrorsAsync(await manager.SendAsync(HttpMethod.Put, "/api/branding", Set(card: "#ffffff")), "cardColor"));
+        Assert.Equal(["low_contrast"], await ErrorsAsync(await manager.SendAsync(HttpMethod.Put, "/api/branding", Set(muted: "#a0a8b3")), "mutedTextColor"));
+        Assert.Equal(["low_contrast"], await ErrorsAsync(await manager.SendAsync(HttpMethod.Put, "/api/branding", Set(border: "#f3f4f6")), "borderColor"));
+
+        var saved = await ReadAsync<BrandingSettings>(await manager.SendAsync(HttpMethod.Put, "/api/branding", Set()));
+        Assert.Equal("#f5f6f8", saved.Tokens.PageColor);
+        Assert.Equal("#1f2430", (await CentreViewAsync(centre.Host)).Branding.Tokens.TextColor);
+
+        // An empty set goes back to the design's colours.
+        saved = await ReadAsync<BrandingSettings>(await manager.SendAsync(HttpMethod.Put, "/api/branding", new { textColors = new { } }));
+        Assert.Null(saved.Tokens.TextColor);
     }
 }
