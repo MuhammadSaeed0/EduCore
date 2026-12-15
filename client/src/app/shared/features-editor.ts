@@ -4,6 +4,7 @@ import { CentreFeatures, FeatureState } from '../core/api/models';
 import { CentreService } from '../core/centre.service';
 import { featureNames } from '../core/features';
 import { failureText } from './errors';
+import { planName } from './format';
 
 /**
  * The centre's plan and its features, switched on or off within the plan: by the signed-in
@@ -16,7 +17,7 @@ import { failureText } from './errors';
       <h2 id="features-title">المميزات</h2>
       @if (plan(); as p) {
         <p>
-          خطة السنتر: <strong>{{ p.planName }}</strong>
+          خطة السنتر: <strong>{{ planLabel(p.planCode) }}</strong>
         </p>
       }
       @if (error(); as message) {
@@ -67,6 +68,7 @@ export class FeaturesEditorComponent {
   readonly planCode = input<string | null>(null);
 
   protected readonly plan = signal<CentreFeatures | null>(null);
+  protected readonly planLabel = planName;
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 

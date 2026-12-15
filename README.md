@@ -267,7 +267,10 @@ The screens share one set of tokens in `styles.css`: the page surface (kept equa
 `BrandingColors.LightSurface`/`DarkSurface`, since centre colours are checked against it), a
 hairline border, 8 px controls, rounded cards on a light grey page, tabular figures, and quiet
 secondary buttons so that the centre's colour marks the main action. Phone numbers, dates and
-codes (`dir="ltr"`) line up on the right like the text around them.
+codes (`dir="ltr"`) line up on the right like the text around them. Text in the centre's colour
+uses `--link`, the colour mixed toward the text colour, so a light colour such as yellow stays
+readable; names in lists use the text colour, buttons repeated on every row are quiet, fields
+get a focus halo in the centre's colour, and the sign-in card sits centred with the centre's mark.
 
 The shell is a full-height side menu with line icons (`shared/icon.ts`), the centre's mark and
 name at the top and the signed-in user, password and sign-out at the bottom. The top-navigation

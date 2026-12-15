@@ -60,12 +60,14 @@ describe('LoginPage', () => {
     expect(page.classList).not.toContain('accent');
     expect(page.classList).not.toContain('image');
     expect(el.querySelector('img')).toBeNull();
+    expect(el.querySelector('.brand-mark')!.textContent).toBe('ن');
   });
 
   it('shows the logo and the colour band the centre chose', async () => {
     const el = await renderWith({ loginStyle: 2, logoUrl: '/api/centre/logo?v=1' });
     expect(el.querySelector('.login-page')!.classList).toContain('accent');
     expect(el.querySelector('img.logo')!.getAttribute('src')).toBe('/api/centre/logo?v=1');
+    expect(el.querySelector('.brand-mark')).toBeNull();
     expect(el.querySelector('img.login-picture')).toBeNull();
   });
 
@@ -91,6 +93,7 @@ describe('LoginPage', () => {
     el = await renderWith({ loginStyle: 2, logoUrl: '/api/centre/logo?v=1' }, true);
     expect(el.querySelector('.login-page')!.classList).not.toContain('accent');
     expect(el.querySelector('img')).toBeNull();
+    expect(el.querySelector('.brand-mark')).toBeNull();
   });
 
   it('labels the field as phone number or e-mail', async () => {

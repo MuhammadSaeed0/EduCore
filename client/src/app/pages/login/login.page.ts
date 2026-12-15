@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { AuthService, LoginFailure } from '../../core/auth.service';
 import { platformTitle } from '../../core/site';
 import { CentreService } from '../../core/centre.service';
+import { centreInitial } from '../../core/branding';
 
 const messages: Record<LoginFailure, string> = {
   invalid: 'بيانات الدخول غير صحيحة.',
@@ -28,6 +29,8 @@ const messages: Record<LoginFailure, string> = {
       <form class="card login" [formGroup]="form" (ngSubmit)="submit()" novalidate>
         @if (branding()?.logoUrl; as logo) {
           <img class="logo" [src]="logo" alt="" />
+        } @else if (initial(); as mark) {
+          <span class="brand-mark" aria-hidden="true">{{ mark }}</span>
         }
         <h1>{{ centres.isPlatform() ? platformTitle : centres.centre()?.name }}</h1>
         <h2>تسجيل الدخول</h2>
@@ -65,6 +68,11 @@ export class LoginPage {
   );
   protected readonly style = computed(() => this.branding()?.loginStyle ?? 1);
   protected readonly platformTitle = platformTitle;
+  /** The centre's first letter, shown when it has no logo (not on the platform site). */
+  protected readonly initial = computed(() => {
+    const name = this.centres.isPlatform() ? null : this.centres.centre()?.name;
+    return name ? centreInitial(name) : null;
+  });
   protected readonly busy = signal(false);
   protected readonly error = signal<LoginFailure | null>(null);
   protected readonly form = inject(NonNullableFormBuilder).group({
