@@ -5,6 +5,7 @@ import { RouterOutlet } from '@angular/router';
 import { applyBranding } from './core/branding';
 import { CentreLookup, CentreService } from './core/centre.service';
 import { platformTitle } from './core/site';
+import { ThemeService } from './core/theme.service';
 
 @Component({
   imports: [RouterOutlet],
@@ -21,6 +22,8 @@ export class App implements OnInit {
   constructor() {
     // The centre's colours, density and tab icon follow the loaded centre (defaults without one).
     const doc = inject(DOCUMENT);
+    // The chosen look (data-theme on <html>) is set as soon as the app starts.
+    inject(ThemeService);
     effect(() => applyBranding(doc, this.centres.centre()?.branding ?? null));
   }
 

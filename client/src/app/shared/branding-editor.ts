@@ -320,7 +320,7 @@ export const colourPresets: { name: string; color: string | null }[] = [
             <div
               class="branding-preview"
               aria-hidden="true"
-              [attr.data-theme]="previewTheme()"
+              [attr.data-scheme]="previewTheme()"
               [style.--preview-accent]="previewColor()"
               [style.--preview-text]="previewText()"
             >

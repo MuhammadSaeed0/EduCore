@@ -8,6 +8,7 @@ import { roleName } from '../shared/format';
 import { platformTitle } from '../core/site';
 import { centreInitial } from '../core/branding';
 import { IconComponent, IconName } from '../shared/icon';
+import { ThemeService } from '../core/theme.service';
 
 interface NavItem {
   path: string;
@@ -152,6 +153,7 @@ export class ShellComponent {
   protected readonly auth = inject(AuthService);
   protected readonly centres = inject(CentreService);
   private readonly router = inject(Router);
+  private readonly theme = inject(ThemeService);
 
   protected readonly platformTitle = platformTitle;
 
@@ -163,9 +165,15 @@ export class ShellComponent {
     return centreInitial(this.centres.centre()?.name ?? '');
   }
 
-  /** Top navigation instead of the sidebar (the centre's layout; never on the platform site). */
+  /**
+   * Top navigation instead of the sidebar: the centre's layout, or a theme laid out that way.
+   * Never on the platform site.
+   */
   protected topNav(): boolean {
-    return !this.centres.isPlatform() && this.centres.centre()?.branding?.layout === 2;
+    if (this.centres.isPlatform()) {
+      return false;
+    }
+    return this.theme.topNav() || this.centres.centre()?.branding?.layout === 2;
   }
 
   protected items(): NavItem[] {

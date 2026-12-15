@@ -39,6 +39,7 @@ describe('applyBranding', () => {
     expect(root().style.getPropertyValue('--brand-accent-text')).toBe('#ffffff');
     expect(root().style.getPropertyValue('--brand-accent-dark')).toBe('#d68fbf');
     expect(root().style.getPropertyValue('--brand-accent-dark-text')).toBe('#111827');
+    expect(root().style.getPropertyValue('--brand-accent-hover')).toBe('#681a4e');
     expect(root().dataset['density']).toBe('compact');
     expect(icon.getAttribute('href')).toBe('/api/centre/logo?v=4');
   });
@@ -47,6 +48,7 @@ describe('applyBranding', () => {
     applyBranding(document, { ...defaultBranding, primaryColor: '#7a1f5c', density: 2 });
     applyBranding(document, defaultBranding);
     expect(root().style.getPropertyValue('--brand-accent')).toBe('');
+    expect(root().style.getPropertyValue('--brand-accent-hover')).toBe('');
     expect(root().dataset['density']).toBe('comfortable');
     expect(icon.getAttribute('href')).toBe('favicon.ico');
 

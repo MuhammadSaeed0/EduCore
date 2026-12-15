@@ -264,8 +264,8 @@ light or a dark screen. The dark preview uses `paletteOf`, a copy of the server'
 what the server applies. Unsaved choices are pointed out; pictures save as soon as they are
 uploaded.
 
-The screens share one set of tokens in `styles.css`: the page surface (kept equal to
-`BrandingColors.LightSurface`/`DarkSurface`, since centre colours are checked against it), a
+The screens share one set of tokens (see Themes below): the page surface (kept equal to
+`BrandingColors.LightSurface`, since centre colours are checked against it), a
 hairline border, 8 px controls, rounded cards on a light grey page, tabular figures, and quiet
 secondary buttons so that the centre's colour marks the main action. Phone numbers, dates and
 codes (`dir="ltr"`) line up on the right like the text around them. Text in the centre's colour
@@ -283,6 +283,31 @@ name at the top and the signed-in user, password and sign-out at the bottom. The
 layout turns it into a bar across the top. On a phone the menu becomes a tab bar along the bottom
 edge. Lists sit in cards; the students list adds group filter chips, two-line rows, status pills,
 a "showing 1–50 of N" footer, and on a phone each student becomes a small labelled card.
+
+### Themes
+
+The app has five looks, chosen by a manager on the home page (section "التصميم"). The choice
+applies at once and is kept in this browser (`localStorage` key `educore.theme`); with nothing
+stored, `?theme=<id>` in the address picks one, else `tabler`. Presentation only: no server,
+route or data change.
+
+| Id | Name | Look |
+| --- | --- | --- |
+| `tabler` | منظم | Thin lines, small corners, dense tables (the default) |
+| `brightleaf` | ورقة خضراء | Dark green side menu, orange current page, warm page |
+| `urbix` | مربعات ملونة | Tinted number tiles with solid icon squares |
+| `sneat` | ناعم | Round corners, soft shadows, violet |
+| `shams` | شمس | Header band in the centre's colour with the menu on a second row (top navigation) |
+
+Each theme is a plain CSS file in `client/src/themes` that defines every token of the contract
+in `tokens.css` (surfaces, side menu, top bar, text, status colours with soft and text shades,
+radii, shadows, row height and cell padding, card padding, type, stat tiles). `tokens.css` holds
+the defaults (equal to Tabler); `styles.css` uses only `var(--token)` values, and
+`ThemeService` (`core/theme.service.ts`) sets `data-theme` on `<html>`. A centre's own colour
+replaces the theme's primary (`--primary: var(--brand-accent, …)`, hover from
+`--brand-accent-hover`), and `shams` lays out the top navigation whatever the centre's layout. The
+platform site always keeps the side menu. All themes are light; each passes WCAG AA for body text,
+muted text, menu items and buttons.
 
 ### Receipts
 

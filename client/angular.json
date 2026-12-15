@@ -25,6 +25,12 @@
               }
             ],
             "styles": [
+              "src/themes/tokens.css",
+              "src/themes/tabler.css",
+              "src/themes/brightleaf.css",
+              "src/themes/urbix.css",
+              "src/themes/sneat.css",
+              "src/themes/shams.css",
               "src/styles.css"
             ],
             "outputPath": {
