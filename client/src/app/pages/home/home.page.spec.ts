@@ -159,4 +159,28 @@ describe('home page', () => {
       'لا توجد مجموعات اليوم.',
     );
   });
+
+  async function renderHome() {
+    const harness = await RouterTestingHarness.create('/');
+    http
+      .expectOne((r) => r.url === '/api/students')
+      .flush({ items: [], total: 0, page: 1, pageSize: 1 });
+    http.expectOne('/api/teachers').flush([]);
+    http.expectOne('/api/groups').flush([]);
+    await harness.fixture.whenStable();
+    return harness.routeNativeElement!;
+  }
+
+  it('lets managers choose the look of the app', async () => {
+    await signInAs('Manager');
+    const page = await renderHome();
+    expect(page.querySelector('app-theme-picker')).not.toBeNull();
+    expect(page.querySelectorAll('button.theme-option').length).toBe(5);
+  });
+
+  it('does not offer the looks to employees', async () => {
+    await signInAs('Employee');
+    const page = await renderHome();
+    expect(page.querySelector('app-theme-picker')).toBeNull();
+  });
 });

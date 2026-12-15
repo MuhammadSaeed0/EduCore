@@ -57,6 +57,13 @@ export function applyBranding(doc: Document, branding: CentreBranding | null): v
       root.style.removeProperty(variable);
     }
   }
+  // Hover shade of the centre's colour: the theme's own hover is for the theme's own primary.
+  const primary = branding?.primaryColor;
+  if (typeof primary === 'string' && /^#[0-9a-f]{6}$/i.test(primary)) {
+    root.style.setProperty('--brand-accent-hover', mix(primary, '#000000', 0.15));
+  } else {
+    root.style.removeProperty('--brand-accent-hover');
+  }
   root.dataset['density'] = branding?.density === 2 ? 'compact' : 'comfortable';
 
   const icon = doc.querySelector<HTMLLinkElement>('link[rel="icon"]');

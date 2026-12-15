@@ -7,6 +7,7 @@ import { signInAs } from '../testing/test-helpers';
 import { CentreService } from '../core/centre.service';
 import { ShellComponent } from './shell';
 import { useCentre, usePlatform } from '../testing/centre';
+import { ThemeService } from '../core/theme.service';
 
 describe('ShellComponent', () => {
   beforeEach(() => {
@@ -50,6 +51,23 @@ describe('ShellComponent', () => {
     expect(el.querySelector('img.logo')).toBeNull();
     expect(el.querySelector('.brand-mark')!.textContent).toBe('ن');
     expect(el.querySelector('.layout')!.classList).not.toContain('topnav');
+  });
+
+  it('lays the menu across the top in the Shams look', async () => {
+    TestBed.inject(ThemeService).setTheme('shams');
+    await signInAs('Employee');
+    const el = await render();
+    expect(el.querySelector('.layout')!.classList).toContain('topnav');
+    localStorage.clear();
+  });
+
+  it('keeps the side menu on the platform site whatever the look', async () => {
+    TestBed.inject(ThemeService).setTheme('shams');
+    usePlatform();
+    await signInAs('Manager');
+    const el = await render();
+    expect(el.querySelector('.layout')!.classList).not.toContain('topnav');
+    localStorage.clear();
   });
 
   it('never applies a centre’s look on the platform site', async () => {

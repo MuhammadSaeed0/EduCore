@@ -7,12 +7,15 @@ import { Group, Schedule } from '../../core/api/models';
 import { StudentsApi } from '../../core/api/students.api';
 import { TeachersApi } from '../../core/api/teachers.api';
 import { Clock, weekdayOf } from '../../shared/clock';
+import { IconComponent } from '../../shared/icon';
+import { ThemePickerComponent } from '../../shared/theme-picker';
+import { AuthService } from '../../core/auth.service';
 import { formatLongDate, formatTime } from '../../shared/format';
 
 /** Landing page after sign-in: a greeting, a few counts, quick links and today's groups. */
 @Component({
   selector: 'app-home-page',
-  imports: [RouterLink],
+  imports: [RouterLink, IconComponent, ThemePickerComponent],
   template: `
     <div class="page-header">
       <h1>{{ title }}</h1>
@@ -26,14 +29,17 @@ import { formatLongDate, formatTime } from '../../shared/format';
 
     <div class="stats">
       <a class="stat card" routerLink="/students">
+        <span class="stat-icon"><app-icon name="students" /></span>
         <span class="stat-label">الطلاب النشطون</span>
         <span class="stat-value">{{ students() ?? '—' }}</span>
       </a>
       <a class="stat card" routerLink="/groups">
+        <span class="stat-icon"><app-icon name="groups" /></span>
         <span class="stat-label">المجموعات النشطة</span>
         <span class="stat-value">{{ groups() ?? '—' }}</span>
       </a>
       <a class="stat card" routerLink="/teachers">
+        <span class="stat-icon"><app-icon name="teacher" /></span>
         <span class="stat-label">المدرسون</span>
         <span class="stat-value">{{ teachers() ?? '—' }}</span>
       </a>
@@ -72,6 +78,10 @@ import { formatLongDate, formatTime } from '../../shared/format';
         </tbody>
       </table>
     </section>
+
+    @if (manager()) {
+      <app-theme-picker />
+    }
   `,
 })
 export class HomePage implements OnInit {
@@ -79,6 +89,8 @@ export class HomePage implements OnInit {
   private readonly teachersApi = inject(TeachersApi);
   private readonly studentsApi = inject(StudentsApi);
   private readonly centres = inject(CentreService);
+  /** Only managers choose how the app looks. */
+  protected readonly manager = inject(AuthService).isManager;
   protected readonly attendanceOn = computed(() => this.centres.hasFeature(Feature.attendance));
   protected readonly billingOn = computed(() => this.centres.hasFeature(Feature.billing));
 

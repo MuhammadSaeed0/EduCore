@@ -246,7 +246,7 @@ describe('BrandingEditorComponent', () => {
     button(fixture, 'غامق')!.click();
     await fixture.whenStable();
     const preview = el(fixture).querySelector<HTMLElement>('.branding-preview')!;
-    expect(preview.dataset['theme']).toBe('dark');
+    expect(preview.dataset['scheme']).toBe('dark');
     expect(preview.style.getPropertyValue('--preview-accent')).toBe('#5787c2');
     expect(preview.style.getPropertyValue('--preview-text')).toBe('#0b1220');
   });
