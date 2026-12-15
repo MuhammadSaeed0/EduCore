@@ -128,11 +128,10 @@ jobs:
           set net:max-retries 3
           set net:timeout 30
           open --env-password -u "$user" "$host"
-          put app_offline.htm -o app_offline.htm
+          put app_offline.htm -o wwwroot/app_offline.htm
           !sleep 8
-          mirror -R --no-perms --parallel=4 --exclude-glob appsettings.Production.json --exclude-glob app_offline.htm --exclude ^logs/ --exclude ^wwwroot/ publish/ /
-          mirror -R --delete --no-perms --parallel=4 publish/wwwroot/ /wwwroot/
-          rm -f app_offline.htm
+          mirror -R --no-perms --parallel=4 --exclude-glob appsettings.Production.json --exclude-glob app_offline.htm publish/ wwwroot/
+          rm -f wwwroot/app_offline.htm
           bye
           LFTP
           lftp -f site.lftp
