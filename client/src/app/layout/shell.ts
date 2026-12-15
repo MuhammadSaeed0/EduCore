@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { CentreService } from '../core/centre.service';
@@ -7,9 +7,11 @@ import { ConfirmDialogComponent } from '../shared/confirm';
 import { roleName } from '../shared/format';
 import { platformTitle } from '../core/site';
 import { centreInitial } from '../core/branding';
+import { IconComponent, IconName } from '../shared/icon';
 
 interface NavItem {
   path: string;
+  icon: IconName;
   label: string;
   managerOnly: boolean;
   exact: boolean;
@@ -18,16 +20,17 @@ interface NavItem {
 }
 
 const platformNavItems: NavItem[] = [
-  { path: '/centres', label: 'السناتر', managerOnly: false, exact: false },
+  { path: '/centres', icon: 'centres', label: 'السناتر', managerOnly: false, exact: false },
 ];
 
 const navItems: NavItem[] = [
-  { path: '/', label: 'الرئيسية', managerOnly: false, exact: true },
-  { path: '/students', label: 'الطلاب', managerOnly: false, exact: false },
-  { path: '/groups', label: 'المجموعات', managerOnly: false, exact: false },
-  { path: '/teachers', label: 'المدرسون', managerOnly: false, exact: false },
+  { path: '/', icon: 'home', label: 'الرئيسية', managerOnly: false, exact: true },
+  { path: '/students', icon: 'students', label: 'الطلاب', managerOnly: false, exact: false },
+  { path: '/groups', icon: 'groups', label: 'المجموعات', managerOnly: false, exact: false },
+  { path: '/teachers', icon: 'teacher', label: 'المدرسون', managerOnly: false, exact: false },
   {
     path: '/charges',
+    icon: 'charges',
     label: 'الاشتراكات',
     managerOnly: false,
     exact: false,
@@ -35,6 +38,7 @@ const navItems: NavItem[] = [
   },
   {
     path: '/payments',
+    icon: 'payments',
     label: 'المدفوعات',
     managerOnly: false,
     exact: false,
@@ -42,6 +46,7 @@ const navItems: NavItem[] = [
   },
   {
     path: '/reports',
+    icon: 'reports',
     label: 'التقارير',
     managerOnly: false,
     exact: false,
@@ -49,6 +54,7 @@ const navItems: NavItem[] = [
   },
   {
     path: '/exams',
+    icon: 'exams',
     label: 'الامتحانات',
     managerOnly: false,
     exact: false,
@@ -56,6 +62,7 @@ const navItems: NavItem[] = [
   },
   {
     path: '/payroll',
+    icon: 'payroll',
     label: 'مرتبات المدرسين',
     managerOnly: true,
     exact: false,
@@ -63,64 +70,69 @@ const navItems: NavItem[] = [
   },
   {
     path: '/expenses',
+    icon: 'expenses',
     label: 'المصروفات',
     managerOnly: true,
     exact: false,
     feature: Feature.expenses,
   },
-  { path: '/staff', label: 'الحسابات', managerOnly: true, exact: false },
-  { path: '/audit', label: 'سجل العمليات', managerOnly: true, exact: false },
-  { path: '/settings', label: 'الإعدادات', managerOnly: true, exact: false },
+  { path: '/staff', icon: 'staff', label: 'الحسابات', managerOnly: true, exact: false },
+  { path: '/audit', icon: 'audit', label: 'سجل العمليات', managerOnly: true, exact: false },
+  { path: '/settings', icon: 'settings', label: 'الإعدادات', managerOnly: true, exact: false },
 ];
 
 /** Frame of the signed-in app: centre name, navigation, user and sign-out. */
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, ConfirmDialogComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, ConfirmDialogComponent, IconComponent],
   template: `
-    <header class="topbar">
-      <button
-        type="button"
-        class="menu-toggle quiet"
-        [attr.aria-expanded]="menuOpen()"
-        aria-controls="main-nav"
-        (click)="menuOpen.set(!menuOpen())"
-      >
-        القائمة
-      </button>
-      <span class="brand">
-        @if (!centres.isPlatform() && centres.centre()?.branding?.logoUrl; as logo) {
-          <img class="logo" [src]="logo" alt="" />
-        } @else if (!centres.isPlatform()) {
-          <span class="brand-mark" aria-hidden="true">{{ initial() }}</span>
-        }
-        <span class="brand-name">{{ title() }}</span>
-      </span>
-      @if (auth.user(); as user) {
-        <span class="who">{{ user.fullName }} · {{ roles(user.roles) }}</span>
-      }
-      <span class="account">
-        <a routerLink="/password" class="button quiet">تغيير كلمة المرور</a>
-        <button type="button" class="quiet" (click)="logout()">تسجيل الخروج</button>
-      </span>
-    </header>
-
     <div class="layout" [class.topnav]="topNav()">
-      <nav id="main-nav" class="sidenav" [class.open]="menuOpen()" aria-label="القائمة الرئيسية">
-        <ul>
-          @for (item of items(); track item.path) {
-            <li>
-              <a
-                [routerLink]="item.path"
-                routerLinkActive="active"
-                [routerLinkActiveOptions]="{ exact: item.exact }"
-                (click)="menuOpen.set(false)"
-                >{{ item.label }}</a
-              >
-            </li>
+      <header class="sidebar">
+        <div class="brand">
+          @if (!centres.isPlatform() && centres.centre()?.branding?.logoUrl; as logo) {
+            <img class="logo" [src]="logo" alt="" />
+          } @else if (!centres.isPlatform()) {
+            <span class="brand-mark" aria-hidden="true">{{ initial() }}</span>
           }
-        </ul>
-      </nav>
+          <span class="brand-text">
+            <span class="brand-name">{{ title() }}</span>
+            <small>{{
+              centres.isPlatform() ? 'كل السناتر على المنصة' : 'نظام إدارة السنتر'
+            }}</small>
+          </span>
+        </div>
+
+        <nav id="main-nav" class="sidenav" aria-label="القائمة الرئيسية">
+          <ul>
+            @for (item of items(); track item.path) {
+              <li>
+                <a
+                  [routerLink]="item.path"
+                  routerLinkActive="active"
+                  [routerLinkActiveOptions]="{ exact: item.exact }"
+                  ><app-icon [name]="item.icon" /><span>{{ item.label }}</span></a
+                >
+              </li>
+            }
+          </ul>
+        </nav>
+
+        <div class="account">
+          @if (auth.user(); as user) {
+            <span class="who">
+              <span class="who-name">{{ user.fullName }}</span>
+              <small>{{ roles(user.roles) }}</small>
+            </span>
+          }
+          <a routerLink="/password" class="button quiet" title="تغيير كلمة المرور"
+            ><app-icon name="key" /><span class="label">تغيير كلمة المرور</span></a
+          >
+          <button type="button" class="quiet" title="تسجيل الخروج" (click)="logout()">
+            <app-icon name="logout" /><span class="label">تسجيل الخروج</span>
+          </button>
+        </div>
+      </header>
+
       <main class="content">
         <router-outlet />
       </main>
@@ -134,7 +146,6 @@ export class ShellComponent {
   protected readonly centres = inject(CentreService);
   private readonly router = inject(Router);
 
-  protected readonly menuOpen = signal(false);
   protected readonly platformTitle = platformTitle;
 
   protected title(): string {

@@ -140,7 +140,7 @@ only for display. Plans are assigned to centres by the platform administration (
 either site. A wrong current password answers `wrong_password`, a weak new one `weak_password`.
 The security stamp changes, so the user's other sessions end at their next stamp check
 (within 2 minutes); the current session is signed in again and stays open. The client page is
-`/password`, linked from the top bar. Platform admins give a new manager a temporary password;
+`/password`, linked from the account block under the menu. Platform admins give a new manager a temporary password;
 the manager changes it there.
 
 ## Staff accounts
@@ -264,9 +264,15 @@ uploaded. Only system fonts are used.
 
 The screens share one set of tokens in `styles.css`: the page surface (kept equal to
 `BrandingColors.LightSurface`/`DarkSurface`, since centre colours are checked against it), a
-hairline border, 8 px controls, 12 px cards, tabular figures, and quiet secondary buttons so that
-the centre's colour marks the main action. Phone numbers, dates and codes (`dir="ltr"`) line up
-on the right like the text around them.
+hairline border, 8 px controls, rounded cards on a light grey page, tabular figures, and quiet
+secondary buttons so that the centre's colour marks the main action. Phone numbers, dates and
+codes (`dir="ltr"`) line up on the right like the text around them.
+
+The shell is a full-height side menu with line icons (`shared/icon.ts`), the centre's mark and
+name at the top and the signed-in user, password and sign-out at the bottom. The top-navigation
+layout turns it into a bar across the top. On a phone the menu becomes a tab bar along the bottom
+edge. Lists sit in cards; the students list adds group filter chips, two-line rows, status pills,
+a "showing 1–50 of N" footer, and on a phone each student becomes a small labelled card.
 
 ### Receipts
 

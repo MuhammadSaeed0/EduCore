@@ -7,7 +7,8 @@
   --surface: #ffffff;
   --surface-muted: #f3f5f7;
   --border: #dde2e7;
-  --shadow: 0 1px 2px rgb(16 24 32 / 0.05);
+  --page: #f5f6f8;
+  --shadow: 0 1px 2px rgb(16 24 32 / 0.04), 0 4px 14px rgb(16 24 32 / 0.04);
   /* A centre's colour arrives as --brand-* variables on <html> (core/branding.ts). */
   --accent: var(--brand-accent, #1f5fae);
   --accent-text: var(--brand-accent-text, #ffffff);
@@ -15,7 +16,7 @@
   --danger: #b42318;
   --danger-text: #ffffff;
   --radius: 0.5rem;
-  --radius-card: 0.75rem;
+  --radius-card: 0.9rem;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   font-family: system-ui, 'Segoe UI', Tahoma, sans-serif;
 }
@@ -27,6 +28,7 @@
     --surface: #12161b;
     --surface-muted: #1c2228;
     --border: #2b323a;
+    --page: #0c0f13;
     --shadow: none;
     --accent: var(--brand-accent-dark, #6ea8ec);
     --accent-text: var(--brand-accent-dark-text, #0b1220);
@@ -276,28 +278,52 @@ fieldset.schedules > button {
 
 /* ---- Layout ----------------------------------------------------------- */
 
-.topbar {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  min-height: 3.5rem;
-  padding: 0.5rem 1.25rem;
-  border-bottom: 1px solid var(--border);
+/* A full-height sidebar (centre, menu, account) beside the page; on phones the menu becomes a
+   tab bar at the bottom. */
+.layout {
+  display: grid;
+  grid-template-columns: 15.5rem minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--page);
 }
 
-.topbar .brand {
+.sidebar {
   display: flex;
-  gap: 0.6rem;
+  flex-direction: column;
+  gap: 1rem;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  padding: 1.25rem 0.75rem 1rem;
+  border-inline-end: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.sidebar .brand {
+  display: flex;
+  gap: 0.65rem;
   align-items: center;
   min-width: 0;
-  font-size: 1.05rem;
-  font-weight: 600;
+  padding: 0 0.5rem 0.75rem;
 }
 
-.topbar .brand-name {
+.brand-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.brand-name {
   overflow: hidden;
+  font-size: 1rem;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.brand-text small {
+  color: var(--text-muted);
+  font-size: 0.8rem;
 }
 
 /* The centre's mark when it has no logo: its initial on its own colour. */
@@ -305,12 +331,12 @@ fieldset.schedules > button {
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: var(--radius);
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.6rem;
   background: var(--accent);
   color: var(--accent-text);
-  font-size: 1rem;
+  font-size: 1.15rem;
   font-weight: 600;
   line-height: 1;
 }
@@ -322,32 +348,26 @@ fieldset.schedules > button {
   object-fit: contain;
 }
 
-.topbar .who {
-  margin-inline: auto 0.5rem;
-  color: var(--text-muted);
-  font-size: 0.9rem;
-  white-space: nowrap;
+.sidebar .logo {
+  max-width: 7rem;
 }
 
-.topbar .account {
-  display: flex;
+.icon {
+  display: inline-flex;
   flex: none;
-  gap: 0.25rem;
+  width: 1.15rem;
+  height: 1.15rem;
 }
 
-.menu-toggle {
-  display: none;
-}
-
-.layout {
-  display: grid;
-  grid-template-columns: 14rem 1fr;
-  min-height: calc(100vh - 3.5rem);
+.icon svg {
+  width: 100%;
+  height: 100%;
 }
 
 .sidenav {
-  padding: 0.75rem;
-  border-inline-end: 1px solid var(--border);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .sidenav ul {
@@ -360,13 +380,18 @@ fieldset.schedules > button {
 
 .sidenav a {
   display: flex;
+  gap: 0.7rem;
   align-items: center;
-  min-height: 2.25rem;
+  min-height: 2.5rem;
   padding: 0.25rem 0.75rem;
-  border-radius: var(--radius);
+  border-radius: 0.6rem;
   color: var(--text);
   text-decoration: none;
   transition: background-color 150ms var(--ease);
+}
+
+.sidenav a .icon {
+  color: var(--text-muted);
 }
 
 .sidenav a:hover {
@@ -374,33 +399,99 @@ fieldset.schedules > button {
 }
 
 .sidenav a.active {
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
-  color: var(--accent);
+  background: var(--surface-muted);
   font-weight: 600;
+}
+
+.sidenav a.active .icon {
+  color: var(--accent);
+}
+
+.sidebar .account {
+  display: grid;
+  gap: 0.125rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.sidebar .who {
+  display: grid;
+  padding: 0 0.75rem 0.4rem;
+  line-height: 1.4;
+}
+
+.who-name {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.sidebar .who small {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.sidebar .account .button,
+.sidebar .account button {
+  justify-content: flex-start;
+  gap: 0.7rem;
+  min-height: 2.25rem;
+  padding-inline: 0.75rem;
 }
 
 .content {
   width: 100%;
   max-width: 90rem;
   min-width: 0;
-  padding: 1.5rem 2rem 3rem;
+  padding: 1.75rem 2rem 3rem;
 }
 
-/* Top navigation layout (advanced branding). */
+/* Top navigation layout (advanced branding): the same bar laid out across the top. */
 .layout.topnav {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto 1fr;
 }
 
-.layout.topnav .sidenav {
-  padding: 0.25rem 1.25rem;
+.layout.topnav .sidebar {
+  flex-direction: row;
+  align-items: center;
+  height: auto;
+  padding: 0.5rem 1.25rem;
   border-inline-end: 0;
   border-bottom: 1px solid var(--border);
+  z-index: 2;
+}
+
+.layout.topnav .sidebar .brand {
+  padding: 0;
+}
+
+.layout.topnav .brand-text small,
+.layout.topnav .who {
+  display: none;
 }
 
 .layout.topnav .sidenav ul {
   display: flex;
   flex-wrap: wrap;
+}
+
+.layout.topnav .sidenav a {
+  min-height: 2.25rem;
+}
+
+.layout.topnav .account {
+  display: flex;
+  padding: 0;
+  border: 0;
+}
+
+.layout.topnav .account .label,
+.layout.topnav .sidenav a .icon {
+  display: none;
+}
+
+.layout.topnav .content {
+  margin-inline: auto;
 }
 
 /* Compact density: tighter lists and forms. */
@@ -425,49 +516,103 @@ fieldset.schedules > button {
 }
 
 :root[data-density='compact'] .sidenav a {
-  min-height: 2rem;
+  min-height: 2.1rem;
 }
 
 @media (max-width: 48rem) {
-  .menu-toggle {
+  .layout,
+  .layout.topnav {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  /* The bar shrinks to the centre and the account; the menu moves to the bottom. */
+  .sidebar,
+  .layout.topnav .sidebar {
+    flex-direction: row;
+    align-items: center;
+    height: auto;
+    padding: 0.5rem 0.75rem;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--border);
+    z-index: 2;
+  }
+
+  .sidebar .brand {
+    flex: 1;
+    padding: 0;
+  }
+
+  .brand-mark {
+    width: 2rem;
+    height: 2rem;
+    font-size: 1rem;
+  }
+
+  .brand-text small,
+  .sidebar .who,
+  .sidebar .account .label {
+    display: none;
+  }
+
+  .sidebar .account,
+  .layout.topnav .account {
+    display: flex;
+    padding: 0;
+    border: 0;
+  }
+
+  .sidebar .account .button,
+  .sidebar .account button {
+    width: 2.5rem;
+    min-height: 2.5rem;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .sidenav,
+  .layout.topnav .sidenav {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 3;
+    flex: none;
+    overflow-x: auto;
+    padding: 0.25rem 0.5rem calc(0.25rem + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  .sidenav ul,
+  .layout.topnav .sidenav ul {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+
+  .sidenav a,
+  .layout.topnav .sidenav a {
+    flex-direction: column;
+    gap: 0.15rem;
+    min-width: 4.25rem;
+    min-height: 3.25rem;
+    padding: 0.35rem 0.25rem;
+    font-size: 0.72rem;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .layout.topnav .sidenav a .icon {
     display: inline-flex;
   }
 
-  .topbar {
-    flex-wrap: wrap;
-    padding-inline: 1rem;
+  .sidenav a.active {
+    background: none;
+    color: var(--accent);
   }
 
-  .topbar .brand {
-    flex: 1;
-  }
-
-  .topbar .who {
-    display: none;
-  }
-
-  /* Account actions get their own row instead of squeezing the centre's name. */
-  .topbar .account {
-    width: 100%;
-    margin-inline-start: -0.75rem;
-  }
-
-  .layout {
-    grid-template-columns: 1fr;
-  }
-
-  .sidenav {
-    display: none;
-    border-inline-end: 0;
-    border-bottom: 1px solid var(--border);
-  }
-
-  .sidenav.open {
-    display: block;
-  }
-
-  .content {
-    padding: 1rem;
+  .content,
+  :root[data-density='compact'] .content {
+    padding: 1rem 1rem 5.5rem;
   }
 }
 
@@ -605,7 +750,19 @@ fieldset.schedules > button {
 
 table.data {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+/* A list that stands on its own in a page sits in a card, like the students list. */
+:is(.content > * > table.data, table.data.card) {
+  display: table;
+  margin-block: 1rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: var(--shadow);
 }
 
 table.data th,
@@ -669,6 +826,10 @@ table.data tr.archived td {
     display: block;
     padding: 0.15rem 0;
     border: 0;
+  }
+
+  table.data tbody tr:last-child {
+    border-bottom: 0;
   }
 }
 
@@ -999,8 +1160,7 @@ tr.inline-edit td {
 }
 
 @media print {
-  .topbar,
-  .sidenav,
+  .sidebar,
   .no-print,
   app-confirm-dialog {
     display: none !important;
@@ -1024,10 +1184,16 @@ tr.inline-edit td {
   .layout,
   .layout.topnav {
     display: block;
+    background: none;
   }
 
   .content {
     padding: 0;
+  }
+
+  .card,
+  table.data {
+    box-shadow: none;
   }
 }
 
@@ -1507,4 +1673,162 @@ button.swatch[aria-pressed='true'] {
 
 .card h2[id] {
   scroll-margin-top: 4.5rem;
+}
+
+/* ---- Lists in a card (students) ---------------------------------------- */
+
+.card-head {
+  display: grid;
+  gap: 0.15rem;
+}
+
+.card-head .muted {
+  font-size: 0.875rem;
+}
+
+.list-card .toolbar {
+  margin-bottom: 0;
+}
+
+.list-card table.data {
+  margin-top: 0.25rem;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+button.chip {
+  min-height: 2.1rem;
+  padding: 0.2rem 0.9rem;
+  border-color: var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 400;
+}
+
+button.chip:hover:not(:disabled) {
+  background: var(--surface-muted);
+}
+
+button.chip[aria-pressed='true'] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--surface);
+  font-weight: 500;
+}
+
+table.data td .strong {
+  font-weight: 600;
+}
+
+table.data td a.strong {
+  color: var(--text);
+  text-decoration: none;
+}
+
+table.data td a.strong:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+table.data td .sub {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+table.data td {
+  vertical-align: middle;
+}
+
+/* Status as a small tinted label. */
+.pill {
+  display: inline-block;
+  padding: 0.05rem 0.6rem;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pill.positive {
+  background: color-mix(in srgb, var(--success) 14%, var(--surface));
+  color: var(--success);
+}
+
+.pill.warning {
+  background: color-mix(in srgb, #b7791f 16%, var(--surface));
+  color: #9a5b00;
+}
+
+.pill.negative {
+  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+  color: var(--danger);
+}
+
+.list-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.list-footer .pager {
+  margin: 0;
+}
+
+.list-footer .pager span {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+/* On phones each row becomes a small card, every value beside its column name. */
+@media (max-width: 48rem) {
+  table.cards-on-phone tbody tr:not(.empty) {
+    display: grid;
+    gap: 0.35rem;
+    margin-bottom: 0.75rem;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+  }
+
+  table.cards-on-phone tbody td[data-label] {
+    display: grid;
+    grid-template-columns: 7rem 1fr;
+    gap: 0.5rem;
+    align-items: baseline;
+  }
+
+  table.cards-on-phone tbody td[data-label]::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+    font-size: 0.82rem;
+  }
+
+  :root[dir='rtl'] table.cards-on-phone td[dir='ltr'] {
+    direction: rtl;
+    text-align: right;
+  }
+
+  table.cards-on-phone td .sub {
+    grid-column: 2;
+  }
+
+  table.cards-on-phone td .sub[dir='ltr'] {
+    text-align: right;
+  }
+
+  table.cards-on-phone td .pill {
+    justify-self: start;
+  }
 }

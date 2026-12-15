@@ -7,6 +7,9 @@ import { GroupsApi } from '../../core/api/groups.api';
 import { Grade, Group, PagedResult, StudentListItem, StudentQuery } from '../../core/api/models';
 import { StudentsApi } from '../../core/api/students.api';
 import { readApiFailure } from '../../shared/errors';
+import { CentreService } from '../../core/centre.service';
+import { Clock } from '../../shared/clock';
+import { formatLongDate } from '../../shared/format';
 
 const pageSize = 50;
 
@@ -19,104 +22,142 @@ type Loaded =
   imports: [RouterLink],
   template: `
     <div class="page-header">
-      <h1>الطلاب</h1>
+      <div>
+        <h1>الطلاب</h1>
+        <p class="subtitle">{{ centreName() }} · {{ today }}</p>
+      </div>
       <a class="button" routerLink="/students/new">طالب جديد</a>
     </div>
 
-    <div class="toolbar">
-      <label class="search">
-        <span class="visually-hidden">بحث</span>
-        <input
-          type="search"
-          placeholder="بحث بالاسم أو موبايل الطالب أو ولي الأمر"
-          [value]="searchText()"
-          (input)="onSearch($any($event.target).value)"
-        />
-      </label>
-      <label>
-        الصف
-        <select
-          [value]="query().gradeId ?? ''"
-          (change)="setFilter('gradeId', $any($event.target).value)"
-        >
-          <option value="">الكل</option>
-          @for (grade of grades(); track grade.id) {
-            <option [value]="grade.id">{{ grade.name }}</option>
-          }
-        </select>
-      </label>
-      <label>
-        المجموعة
-        <select
-          [value]="query().groupId ?? ''"
-          (change)="setFilter('groupId', $any($event.target).value)"
-        >
-          <option value="">الكل</option>
-          @for (group of groups(); track group.id) {
-            <option [value]="group.id">{{ group.name }}</option>
-          }
-        </select>
-      </label>
-      <label class="toggle">
-        <input type="checkbox" [checked]="query().includeArchived" (change)="toggleArchived()" />
-        عرض المؤرشفين
-      </label>
-    </div>
+    <section class="card list-card" aria-labelledby="students-title">
+      <div class="card-head">
+        <h2 id="students-title">كل الطلاب</h2>
+        <p class="muted">اضغط على أي طالب تشوف حسابه وحضوره</p>
+      </div>
 
-    @if (error(); as message) {
-      <p class="status error" role="alert">{{ message }}</p>
-    }
+      <div class="toolbar">
+        <label class="search">
+          <span class="visually-hidden">بحث</span>
+          <input
+            type="search"
+            placeholder="دوّر بالاسم أو موبايل الطالب أو ولي الأمر"
+            [value]="searchText()"
+            (input)="onSearch($any($event.target).value)"
+          />
+        </label>
+        <label>
+          الصف
+          <select
+            [value]="query().gradeId ?? ''"
+            (change)="setFilter('gradeId', $any($event.target).value)"
+          >
+            <option value="">الكل</option>
+            @for (grade of grades(); track grade.id) {
+              <option [value]="grade.id">{{ grade.name }}</option>
+            }
+          </select>
+        </label>
+        <label class="toggle">
+          <input type="checkbox" [checked]="query().includeArchived" (change)="toggleArchived()" />
+          عرض المؤرشفين
+        </label>
+      </div>
 
-    <table class="data">
-      <thead>
-        <tr>
-          <th scope="col">الطالب</th>
-          <th scope="col">الموبايل</th>
-          <th scope="col">الصف</th>
-          <th scope="col">ولي الأمر</th>
-          <th scope="col">موبايل ولي الأمر</th>
-          <th scope="col">المجموعات الحالية</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (student of page()?.items ?? []; track student.id) {
-          <tr [class.archived]="!student.isActive">
-            <td>
-              <a [routerLink]="['/students', student.id]">{{ student.fullName }}</a>
-              @if (!student.isActive) {
-                <span class="badge">مؤرشف</span>
-              }
-            </td>
-            <td dir="ltr">{{ student.phone }}</td>
-            <td>{{ student.gradeName }}</td>
-            <td>{{ student.guardianName }}</td>
-            <td dir="ltr">{{ student.guardianPhone }}</td>
-            <td>{{ student.activeGroups }}</td>
-          </tr>
-        } @empty {
+      @if (activeGroups().length) {
+        <div class="chips" role="group" aria-label="المجموعة">
+          <button
+            type="button"
+            class="chip"
+            [attr.aria-pressed]="!query().groupId"
+            (click)="setFilter('groupId', '')"
+          >
+            كل المجموعات
+          </button>
+          @for (group of activeGroups(); track group.id) {
+            <button
+              type="button"
+              class="chip"
+              [attr.aria-pressed]="query().groupId === group.id"
+              (click)="setFilter('groupId', '' + group.id)"
+            >
+              {{ group.name }}
+            </button>
+          }
+        </div>
+      }
+
+      @if (error(); as message) {
+        <p class="status error" role="alert">{{ message }}</p>
+      }
+
+      <table class="data cards-on-phone">
+        <thead>
           <tr>
-            <td colspan="6">{{ page() === null ? 'جاري التحميل…' : 'لا يوجد طلاب.' }}</td>
+            <th scope="col">الطالب</th>
+            <th scope="col">ولي الأمر</th>
+            <th scope="col">موبايل الطالب</th>
+            <th scope="col">المجموعات الحالية</th>
+            <th scope="col">الحالة</th>
           </tr>
-        }
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          @for (student of page()?.items ?? []; track student.id) {
+            <tr [class.archived]="!student.isActive">
+              <td data-label="الطالب">
+                <a class="strong" [routerLink]="['/students', student.id]">{{
+                  student.fullName
+                }}</a>
+                <small class="sub">{{ student.gradeName }}</small>
+              </td>
+              <td data-label="ولي الأمر">
+                {{ student.guardianName || '—' }}
+                @if (student.guardianPhone) {
+                  <small class="sub" dir="ltr">{{ student.guardianPhone }}</small>
+                }
+              </td>
+              <td data-label="موبايل الطالب" dir="ltr">{{ student.phone || '—' }}</td>
+              <td data-label="المجموعات الحالية">{{ groupCount(student.activeGroups) }}</td>
+              <td data-label="الحالة">
+                @if (student.isActive) {
+                  <span class="pill positive">نشط</span>
+                } @else {
+                  <span class="pill">مؤرشف</span>
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr class="empty">
+              <td colspan="5">{{ page() === null ? 'جاري التحميل…' : 'لا يوجد طلاب.' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
 
-    @if (page(); as p) {
-      <nav class="pager" aria-label="صفحات الطلاب">
-        <button type="button" class="secondary" [disabled]="p.page <= 1" (click)="goTo(p.page - 1)">
-          السابق
-        </button>
-        <span>صفحة {{ p.page }} من {{ pageCount() }} · {{ p.total }} طالب</span>
-        <button
-          type="button"
-          class="secondary"
-          [disabled]="p.page >= pageCount()"
-          (click)="goTo(p.page + 1)"
-        >
-          التالي
-        </button>
-      </nav>
-    }
+      @if (page(); as p) {
+        <div class="list-footer">
+          <span class="muted">{{ range() }}</span>
+          <nav class="pager" aria-label="صفحات الطلاب">
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="p.page <= 1"
+              (click)="goTo(p.page - 1)"
+            >
+              السابق
+            </button>
+            <span>صفحة {{ p.page }} من {{ pageCount() }}</span>
+            <button
+              type="button"
+              class="secondary"
+              [disabled]="p.page >= pageCount()"
+              (click)="goTo(p.page + 1)"
+            >
+              التالي
+            </button>
+          </nav>
+        </div>
+      }
+    </section>
   `,
 })
 export class StudentsPage implements OnInit {
@@ -124,6 +165,7 @@ export class StudentsPage implements OnInit {
   private readonly catalog = inject(CatalogApi);
   private readonly groupsApi = inject(GroupsApi);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly centres = inject(CentreService);
 
   private readonly requests = new Subject<StudentQuery>();
   private readonly searches = new Subject<string>();
@@ -134,6 +176,19 @@ export class StudentsPage implements OnInit {
   protected readonly query = signal<StudentQuery>({ includeArchived: false, page: 1, pageSize });
   protected readonly page = signal<PagedResult<StudentListItem> | null>(null);
   protected readonly error = signal<string | null>(null);
+  protected readonly activeGroups = computed(() => this.groups().filter((g) => g.isActive));
+  protected readonly centreName = computed(() => this.centres.centre()?.name ?? '');
+  protected readonly today = formatLongDate(inject(Clock).today());
+  /** "يعرض 1–50 من 120". */
+  protected readonly range = computed(() => {
+    const p = this.page();
+    if (!p || p.total === 0) {
+      return 'لا يوجد طلاب';
+    }
+    const first = (p.page - 1) * p.pageSize + 1;
+    const last = Math.min(p.total, p.page * p.pageSize);
+    return `يعرض ${first}–${last} من ${p.total} طالب`;
+  });
   protected readonly pageCount = computed(() => {
     const p = this.page();
     return p ? Math.max(1, Math.ceil(p.total / p.pageSize)) : 1;
@@ -186,6 +241,16 @@ export class StudentsPage implements OnInit {
 
   toggleArchived(): void {
     this.update({ includeArchived: !this.query().includeArchived, page: 1 });
+  }
+
+  protected groupCount(count: number): string {
+    return count === 0
+      ? '—'
+      : count === 1
+        ? 'مجموعة واحدة'
+        : count === 2
+          ? 'مجموعتان'
+          : `${count} مجموعات`;
   }
 
   goTo(page: number): void {

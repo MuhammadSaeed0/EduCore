@@ -122,11 +122,21 @@ describe('ShellComponent', () => {
     expect(el.querySelector('.brand')!.textContent).toContain('إدارة المنصة');
   });
 
+  it('puts each menu item’s icon beside its label, and the user under the menu', async () => {
+    await signInAs('Employee');
+    const el = await render();
+    const first = el.querySelector('nav a')!;
+    expect(first.querySelector('app-icon svg')).not.toBeNull();
+    expect(first.textContent!.trim()).toBe('الرئيسية');
+    expect(el.querySelector('.sidebar .account .who')).not.toBeNull();
+    expect(el.querySelector('.brand small')!.textContent).toBe('نظام إدارة السنتر');
+  });
+
   it('links every user to changing their password', async () => {
     await signInAs('Employee');
     const harness = await RouterTestingHarness.create('/');
     harness.detectChanges();
-    const link = Array.from(harness.routeNativeElement!.querySelectorAll('header a')).find(
+    const link = Array.from(harness.routeNativeElement!.querySelectorAll('.account a')).find(
       (a) => a.textContent!.trim() === 'تغيير كلمة المرور',
     )!;
     expect(link.getAttribute('href')).toBe('/password');

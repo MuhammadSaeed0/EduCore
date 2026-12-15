@@ -159,7 +159,19 @@ describe('student pages', () => {
       const el = fixture.nativeElement as HTMLElement;
 
       expect(el.querySelector('tbody td a')!.textContent).toBe('أحمد');
-      expect(el.querySelector('.pager span')!.textContent).toContain('صفحة 1 من 3 · 120 طالب');
+      const cells = Array.from(el.querySelectorAll('tbody tr:first-child td'));
+      expect(cells[0].querySelector('.sub')!.textContent).toBe('الصف الأول الثانوي');
+      expect(cells[1].textContent!.replace(/\s+/g, ' ').trim()).toBe('محمود 01222222222');
+      expect(cells[4].querySelector('.pill')!.textContent).toBe('نشط');
+      expect(cells.map((c) => c.getAttribute('data-label'))).toEqual([
+        'الطالب',
+        'ولي الأمر',
+        'موبايل الطالب',
+        'المجموعات الحالية',
+        'الحالة',
+      ]);
+      expect(el.querySelector('.pager span')!.textContent).toContain('صفحة 1 من 3');
+      expect(el.querySelector('.list-footer')!.textContent).toContain('يعرض 1–50 من 120 طالب');
       const [previous, next] = Array.from(el.querySelectorAll<HTMLButtonElement>('.pager button'));
       expect(previous.disabled).toBe(true);
 
@@ -208,8 +220,16 @@ describe('student pages', () => {
       await fixture.whenStable();
       const el = fixture.nativeElement as HTMLElement;
 
-      choose(el.querySelectorAll('select')[1], 'فيزياء أولى');
+      const chip = (text: string) =>
+        Array.from(el.querySelectorAll<HTMLButtonElement>('.chips button')).find(
+          (b) => b.textContent!.trim() === text,
+        )!;
+      expect(chip('كل المجموعات').getAttribute('aria-pressed')).toBe('true');
+      chip('فيزياء أولى').click();
       studentsRequest('groupId=6&page=1&pageSize=50').flush(page([]));
+      await fixture.whenStable();
+      expect(chip('فيزياء أولى').getAttribute('aria-pressed')).toBe('true');
+      expect(chip('كل المجموعات').getAttribute('aria-pressed')).toBe('false');
       el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
       studentsRequest('groupId=6&page=1&pageSize=50&includeArchived=true').flush(page([]));
     });
