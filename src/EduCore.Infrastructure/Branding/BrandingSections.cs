@@ -61,7 +61,7 @@ public sealed record BrandingTokens(
     int? Radius,
     BrandingShadow? Shadow)
 {
-    public static BrandingTokens From(CentreBranding branding) => new(
+    public static BrandingTokens From(BrandingLook branding) => new(
         branding.PrimaryHoverColor,
         branding.AccentColor,
         branding.TextColor,
@@ -80,7 +80,7 @@ public sealed record BrandingTokens(
 public sealed record BrandingThemeChoice(IReadOnlyList<string> Allowed, string Default)
 {
     /// <summary>What is stored. Without a choice the centre has only the default design.</summary>
-    public static BrandingThemeChoice Stored(CentreBranding branding)
+    public static BrandingThemeChoice Stored(BrandingLook branding)
     {
         var fallback = branding.DefaultTheme ?? BrandingThemes.Default;
         var allowed = BrandingThemes.Parse(branding.AllowedThemes);

@@ -1,3 +1,4 @@
+using EduCore.Infrastructure.Limits;
 using EduCore.Domain.Attendance;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Persistence;
@@ -29,7 +30,7 @@ public sealed record StudentAttendanceItem(int SessionId, int GroupId, string Gr
 /// Attendance per group and day. Only students who were in the group on that day
 /// (<see cref="Membership.OnDay"/>) can be recorded, and only up to today.
 /// </summary>
-public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock)
+public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock, LimitService limits)
 {
     public const int MaxListed = 200;
 
@@ -148,6 +149,11 @@ public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock)
 
         if (session is null)
         {
+            if (await limits.RefusalAsync(LimitKeys.AttendanceSessions, 1, cancellationToken) is { } refusal)
+            {
+                return Result<SessionView>.LimitReached(refusal);
+            }
+
             session = new GroupSession { GroupId = groupId, Date = date };
             db.GroupSessions.Add(session);
         }

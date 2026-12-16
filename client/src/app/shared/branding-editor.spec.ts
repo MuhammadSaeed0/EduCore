@@ -366,4 +366,64 @@ describe('BrandingEditorComponent', () => {
       expect(isReadable(preset.color!)).toBe(true);
     }
   });
+
+  describe('on the platform’s own settings', () => {
+    async function renderPlatform(): Promise<ComponentFixture<BrandingEditorComponent>> {
+      const fixture = TestBed.createComponent(BrandingEditorComponent);
+      fixture.componentRef.setInput('platform', true);
+      fixture.componentRef.setInput('name', 'إدارة المنصة');
+      fixture.detectChanges();
+      http
+        .expectOne('/api/platform/branding')
+        .flush({ ...settings, advancedEnabled: true, themeSwitcherEnabled: true });
+      await fixture.whenStable();
+      return fixture;
+    }
+
+    it('has the platform’s tabs, without the centre-only ones', async () => {
+      const fixture = await renderPlatform();
+      expect(tabs(fixture).map((t) => t.textContent!.trim())).toEqual([
+        'الألوان الأساسية',
+        'ألوان النصوص والخلفيات',
+        'الشعار',
+        'الخطوط',
+        'الحواف والكثافة',
+        'التصميم الافتراضي',
+      ]);
+    });
+
+    it('saves to the platform, never to a centre', async () => {
+      const fixture = await renderPlatform();
+      el(fixture).querySelectorAll<HTMLButtonElement>('button.swatch')[1].click();
+      fixture.detectChanges();
+      save(fixture).click();
+      const put = http.expectOne('/api/platform/branding');
+      expect(put.request.method).toBe('PUT');
+      expect(Object.keys(put.request.body as object)).toEqual(['colors']);
+      put.flush(settings);
+      await fixture.whenStable();
+      http.expectOne('/api/platform/branding/view').flush({});
+    });
+
+    it('picks only the default design, keeping every design available', async () => {
+      const fixture = await renderPlatform();
+      await openTab(fixture, 'التصميم الافتراضي');
+      expect(el(fixture).textContent).not.toContain('متاح للسنتر');
+      expect(el(fixture).textContent).not.toContain('السماح بالتبديل');
+      const sneat = el(fixture).querySelector<HTMLInputElement>(
+        '[data-design="sneat"] input[type=radio]',
+      )!;
+      expect(sneat.disabled).toBe(false);
+      sneat.click();
+      fixture.detectChanges();
+      save(fixture).click();
+      const put = http.expectOne('/api/platform/branding');
+      expect(put.request.body).toEqual({
+        themes: { allowed: themes.map((t) => t.id), default: 'sneat' },
+      });
+      put.flush({ ...settings, themes: { allowed: themes.map((t) => t.id), default: 'sneat' } });
+      await fixture.whenStable();
+      http.expectOne('/api/platform/branding/view').flush({});
+    });
+  });
 });

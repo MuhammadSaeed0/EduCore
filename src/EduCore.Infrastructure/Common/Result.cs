@@ -19,12 +19,16 @@ public sealed class Result<T>
 {
     private static readonly IReadOnlyDictionary<string, string[]> NoErrors = new Dictionary<string, string[]>();
 
-    private Result(ResultStatus status, T? value, IReadOnlyDictionary<string, string[]> errors)
+    private Result(ResultStatus status, T? value, IReadOnlyDictionary<string, string[]> errors, string? message = null)
     {
         Status = status;
         Value = value;
         Errors = errors;
+        Message = message;
     }
+
+    /// <summary>A ready message in Arabic for the whole request (a reached limit), shown as-is.</summary>
+    public string? Message { get; }
 
     public ResultStatus Status { get; }
 
@@ -49,9 +53,16 @@ public sealed class Result<T>
     public static Result<T> Conflict(string field, string code) =>
         new(ResultStatus.Conflict, default, new ValidationErrors().Add(field, code).ToDictionary());
 
+    /// <summary>A create refused by one of the centre's limits (409 limit_reached with the message).</summary>
+    public static Result<T> LimitReached(string message) =>
+        new(ResultStatus.Conflict, default, new ValidationErrors().Add("limit", ErrorCodes.LimitReached).ToDictionary(), message);
+
     /// <summary>Same failure, different value type.</summary>
     public Result<TOther> As<TOther>() =>
-        Succeeded ? throw new InvalidOperationException("A successful result has a value.") : new(Status, default, Errors);
+        Succeeded ? throw new InvalidOperationException("A successful result has a value.") : Result<TOther>.Failure(Status, Errors, Message);
+
+    private static Result<T> Failure(ResultStatus status, IReadOnlyDictionary<string, string[]> errors, string? message) =>
+        new(status, default, errors, message);
 }
 
 public sealed class ValidationErrors
@@ -78,6 +89,9 @@ public sealed class ValidationErrors
 public static class ErrorCodes
 {
     public const string Required = "required";
+
+    /// <summary>The centre reached a limit set by the platform; the result carries the message.</summary>
+    public const string LimitReached = "limit_reached";
 
     /// <summary>The signed-in person is no longer an active manager of the centre (changed meanwhile).</summary>
     public const string NotManager = "not_manager";

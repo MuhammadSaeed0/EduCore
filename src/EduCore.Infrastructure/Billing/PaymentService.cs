@@ -1,3 +1,4 @@
+using EduCore.Infrastructure.Limits;
 using EduCore.Domain.Billing;
 using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
@@ -102,7 +103,7 @@ public sealed record FamilyStatement(
 /// wait their turn instead of racing for it. Two payments for the same charge make the database
 /// refuse one of them (row version); that one is re-checked from scratch.
 /// </summary>
-public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, AuditLog audit, BooksService books, CentreLocks locks)
+public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, AuditLog audit, BooksService books, CentreLocks locks, LimitService limits)
 {
     public const int MaxAllocations = 50;
     public const int RecentPayments = 20;
@@ -209,6 +210,11 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
         if (errors.Any)
         {
             return (Result<PaymentView>.Invalid(errors), null);
+        }
+
+        if (await limits.RefusalAsync(LimitKeys.Payments, 1, cancellationToken) is { } refusal)
+        {
+            return (Result<PaymentView>.LimitReached(refusal), null);
         }
 
         // Held until the payment is saved: the next one reads the number after this one.

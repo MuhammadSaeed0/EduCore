@@ -6,6 +6,7 @@ using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Identity;
+using EduCore.Infrastructure.Limits;
 using EduCore.Infrastructure.Platform;
 using EduCore.Infrastructure.Students;
 using Microsoft.AspNetCore.Authorization;
@@ -57,6 +58,21 @@ public sealed class PlatformController(PlatformCentreService centres, AuditLog a
             services.GetRequiredService<FeatureService>().SetAsync(key, request, actor, byPlatform: true, cancellationToken), cancellationToken));
     }
 
+    // ---- Limits: only the platform sets them; the count runs in the centre's scope ----
+
+    [HttpGet("centres/{id:int}/limits")]
+    public async Task<ActionResult<IReadOnlyList<LimitState>>> Limits(int id, CancellationToken cancellationToken) =>
+        FromResult(await centres.InCentreAsync(id, async services =>
+            Result<IReadOnlyList<LimitState>>.Ok(await services.GetRequiredService<LimitService>().ListAsync(cancellationToken)), cancellationToken));
+
+    [HttpPut("centres/{id:int}/limits")]
+    public async Task<ActionResult<IReadOnlyList<LimitState>>> SetLimits(int id, LimitsInput request, CancellationToken cancellationToken)
+    {
+        var actor = CurrentActor();
+        return FromResult(await centres.InCentreAsync(id, services =>
+            services.GetRequiredService<LimitService>().SetAsync(request, actor.UserId, cancellationToken), cancellationToken));
+    }
+
     // ---- Branding: the same service the centre's managers use, run for the given centre ----
 
     [HttpGet("centres/{id:int}/branding")]
@@ -103,12 +119,7 @@ public sealed class PlatformController(PlatformCentreService centres, AuditLog a
         return BrandingHttp.Serve(Response, stored.Value, v);
     }
 
-    private static CentreImageKind? ImageKind(string image) => image switch
-    {
-        "logo" => CentreImageKind.Logo,
-        "login-image" => CentreImageKind.LoginImage,
-        _ => null,
-    };
+    private static CentreImageKind? ImageKind(string image) => BrandingHttp.ImageKind(image);
 
     [HttpPut("centres/{id:int}")]
     public async Task<ActionResult<CentreDetail>> Update(int id, CentreInput request, CancellationToken cancellationToken) =>

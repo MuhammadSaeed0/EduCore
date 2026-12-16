@@ -23,7 +23,7 @@ public sealed record CentreBrandingResponse(
 internal static class BrandingHttp
 {
     /// <summary>Uploads larger than this are refused before they are read.</summary>
-    public const long RequestLimit = CentreImage.LoginImageMaxBytes + (64 * 1024);
+    public const long RequestLimit = BrandingImage.LoginImageMaxBytes + (64 * 1024);
 
     public static CentreBrandingResponse ToResponse(BrandingView view, string imageBase) => new(
         view.Palette?.Primary,
@@ -86,6 +86,13 @@ internal static class BrandingHttp
             : "no-cache";
         return new FileContentResult(image.Data, image.ContentType);
     }
+
+    public static CentreImageKind? ImageKind(string image) => image switch
+    {
+        "logo" => CentreImageKind.Logo,
+        "login-image" => CentreImageKind.LoginImage,
+        _ => null,
+    };
 
     private static string Url(string imageBase, string name, int version) =>
         string.Create(CultureInfo.InvariantCulture, $"{imageBase}/{name}?v={version}");

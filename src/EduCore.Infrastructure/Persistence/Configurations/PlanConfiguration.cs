@@ -68,3 +68,18 @@ internal static class CentrePlanMapping
         builder.Property(c => c.PlanId).HasDefaultValue(Plan.BasicId);
     }
 }
+
+internal sealed class CentreLimitConfiguration : IEntityTypeConfiguration<Domain.Limits.CentreLimit>
+{
+    public void Configure(EntityTypeBuilder<Domain.Limits.CentreLimit> builder)
+    {
+        builder.ConfigureTenantTable("CentreLimits");
+        builder.Property(l => l.Key).HasMaxLength(Domain.Limits.CentreLimit.KeyMaxLength).IsUnicode(false).IsRequired();
+        builder.Property(l => l.UpdatedAtUtc).HasColumnType("datetime2(0)");
+        builder.HasIndex(l => new { l.CentreId, l.Key }).IsUnique();
+        builder.HasOne<ApplicationUser>()
+            .WithMany()
+            .HasForeignKey(l => l.UpdatedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

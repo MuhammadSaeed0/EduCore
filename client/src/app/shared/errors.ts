@@ -47,6 +47,7 @@ const messages: Record<string, string> = {
   invalid_image: 'الصورة لازم تكون PNG أو JPEG أو WebP.',
   too_large: 'حجم الملف أكبر من المسموح.',
   self: 'لا يمكنك تغيير حسابك من هنا. لتغيير كلمة مرورك استخدم صفحة كلمة المرور.',
+  limit_reached: 'وصلت للحد المسموح لهذا العنصر في خطة السنتر.',
   not_manager: 'لم يعد حسابك حساب مدير نشط في السنتر، فلا يمكنك تعديل الحسابات.',
 };
 
@@ -67,7 +68,11 @@ export function readApiFailure(error: unknown): ApiFailure {
     return { fields: {}, general: 'حدث خطأ غير متوقع.' };
   }
 
-  const body = error.error as { errors?: FieldErrors } | null;
+  const body = error.error as { errors?: FieldErrors; code?: string; message?: string } | null;
+  if (error.status === 409 && body?.code === 'limit_reached' && body.message) {
+    // The server writes the whole sentence, with the limit and the unit.
+    return { fields: {}, general: body.message };
+  }
   if (
     (error.status === 400 || error.status === 409) &&
     body?.errors &&

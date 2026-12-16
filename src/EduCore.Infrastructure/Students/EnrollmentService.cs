@@ -1,3 +1,4 @@
+using EduCore.Infrastructure.Limits;
 using EduCore.Domain.Students;
 using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
@@ -8,7 +9,7 @@ namespace EduCore.Infrastructure.Students;
 
 public sealed record EnrollmentView(int Id, int StudentId, string StudentName, string? StudentPhone, DateOnly EnrolledOn, DateOnly? LeftOn);
 
-public sealed class EnrollmentService(EduCoreDbContext db, CentreClock clock, AuditLog audit)
+public sealed class EnrollmentService(EduCoreDbContext db, CentreClock clock, AuditLog audit, LimitService limits)
 {
     public async Task<Result<IReadOnlyList<EnrollmentView>>> ListForGroupAsync(int groupId, bool includeEnded, CancellationToken cancellationToken = default)
     {
@@ -61,6 +62,11 @@ public sealed class EnrollmentService(EduCoreDbContext db, CentreClock clock, Au
         if (await db.Enrollments.AnyAsync(e => e.GroupId == groupId && e.StudentId == studentId && e.LeftOn == null, cancellationToken))
         {
             return Result<EnrollmentView>.Conflict("studentId", ErrorCodes.AlreadyEnrolled);
+        }
+
+        if (await limits.RefusalAsync(LimitKeys.Enrollments, 1, cancellationToken) is { } refusal)
+        {
+            return Result<EnrollmentView>.LimitReached(refusal);
         }
 
         var enrollment = new Enrollment { GroupId = groupId, StudentId = studentId, EnrolledOn = enrolledOn ?? clock.Today };

@@ -1,3 +1,4 @@
+using EduCore.Infrastructure.Limits;
 using EduCore.Domain.Academics;
 using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
@@ -34,7 +35,7 @@ public sealed record GroupView(
 
 public sealed record GroupFilter(int? SubjectId = null, int? GradeId = null, int? TeacherId = null, bool IncludeArchived = false);
 
-public sealed class GroupService(EduCoreDbContext db, AuditLog audit)
+public sealed class GroupService(EduCoreDbContext db, AuditLog audit, LimitService limits)
 {
     public async Task<IReadOnlyList<GroupView>> ListAsync(GroupFilter filter, CancellationToken cancellationToken = default)
     {
@@ -113,6 +114,11 @@ public sealed class GroupService(EduCoreDbContext db, AuditLog audit)
 
         if (group is null)
         {
+            if (await limits.RefusalAsync(LimitKeys.Groups, 1, cancellationToken) is { } refusal)
+            {
+                return Result<GroupView>.LimitReached(refusal);
+            }
+
             group = new Group();
             db.Groups.Add(group);
         }

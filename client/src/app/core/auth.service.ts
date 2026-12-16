@@ -32,6 +32,10 @@ export class AuthService {
 
   readonly user = this.current.asReadonly();
   readonly isManager = computed(() => this.current()?.roles.includes('Manager') ?? false);
+  /** May change the platform's own settings. Other platform admins are operators. */
+  readonly isPlatformSuperAdmin = computed(
+    () => this.current()?.roles.includes('PlatformSuperAdmin') ?? false,
+  );
 
   /** Loads the session once; also makes the server issue the XSRF-TOKEN cookie. */
   session(): Observable<CurrentUser | null> {

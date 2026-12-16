@@ -1,3 +1,4 @@
+using EduCore.Infrastructure.Limits;
 using EduCore.Infrastructure.Exams;
 using EduCore.Infrastructure.Expenses;
 using EduCore.Infrastructure.Payroll;
@@ -52,6 +53,7 @@ public static class DependencyInjection
         services.AddSingleton<CentreClock>();
         services.AddSingleton(new CentreLockOptions(configuration.GetValue("Locks:TimeoutMilliseconds", 10_000)));
         services.AddScoped<CentreLocks>();
+        services.AddScoped<LimitService>();
         services.AddScoped<CatalogService>();
         services.AddScoped<TeacherService>();
         services.AddScoped<GroupService>();
@@ -67,6 +69,8 @@ public static class DependencyInjection
         services.AddScoped<PlatformCentreService>();
         services.AddScoped<AuditLog>();
         services.AddScoped<BrandingService>();
+        services.AddKeyedScoped(BrandingKeys.Platform, (sp, _) => BrandingService.ForPlatform(
+            sp.GetRequiredService<EduCoreDbContext>(), sp.GetRequiredService<FeatureService>(), sp.GetRequiredService<AuditLog>()));
         services.AddScoped<ExpenseService>();
         services.AddScoped<PayrollService>();
         services.AddScoped<ExamService>();

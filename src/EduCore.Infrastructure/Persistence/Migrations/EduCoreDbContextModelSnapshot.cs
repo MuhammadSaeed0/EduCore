@@ -739,6 +739,151 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EduCore.Domain.Branding.PlatformBranding", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AccentColor")
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .IsFixedLength();
+
+                    b.Property<string>("AllowedThemes")
+                        .HasMaxLength(60)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(60)");
+
+                    b.Property<string>("BorderColor")
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .IsFixedLength();
+
+                    b.Property<string>("CardColor")
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<string>("DefaultTheme")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<byte>("Density")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte?>("Font")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("FontSize")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Layout")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("LineHeight")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("LoginImageVersion")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("LoginStyle")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("LogoVersion")
+                        .HasColumnType("int");
+
+                    b.Property<string>("MutedTextColor")
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .IsFixedLength();
+
+                    b.Property<string>("PageColor")
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .IsFixedLength();
+
+                    b.Property<string>("PrimaryColor")
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .IsFixedLength();
+
+                    b.Property<string>("PrimaryHoverColor")
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .IsFixedLength();
+
+                    b.Property<int?>("Radius")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReceiptFooter")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<byte?>("Shadow")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("TextColor")
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .IsFixedLength();
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PlatformBrandings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlatformBrandings_PrimaryColor", "[PrimaryColor] IS NULL OR [PrimaryColor] LIKE '#[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]'");
+
+                            t.HasCheckConstraint("CK_PlatformBrandings_Single", "[Id] = 1");
+                        });
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Branding.PlatformImage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Kind")
+                        .IsUnique();
+
+                    b.ToTable("PlatformImages", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlatformImages_Size", "DATALENGTH([Data]) <= 1048576");
+                        });
+                });
+
             modelBuilder.Entity("EduCore.Domain.Centres.Centre", b =>
                 {
                     b.Property<int>("Id")
@@ -1001,6 +1146,48 @@ namespace EduCore.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_Expenses_Void", "([VoidedAtUtc] IS NULL AND [VoidedByUserId] IS NULL AND [VoidReason] IS NULL) OR ([VoidedAtUtc] IS NOT NULL AND [VoidedByUserId] IS NOT NULL AND [VoidReason] IS NOT NULL)");
                         });
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Limits.CentreLimit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsUnlimited")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Value")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_CentreLimits_CentreId_Id");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("CentreId", "Key")
+                        .IsUnique();
+
+                    b.ToTable("CentreLimits", (string)null);
                 });
 
             modelBuilder.Entity("EduCore.Domain.Payroll.GroupPayRule", b =>
@@ -1583,6 +1770,13 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                             ConcurrencyStamp = "educore-role-3",
                             Name = "Employee",
                             NormalizedName = "EMPLOYEE"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            ConcurrencyStamp = "educore-role-4",
+                            Name = "PlatformSuperAdmin",
+                            NormalizedName = "PLATFORMSUPERADMIN"
                         });
                 });
 
@@ -2023,6 +2217,20 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.HasOne("EduCore.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("VoidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Limits.CentreLimit", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 

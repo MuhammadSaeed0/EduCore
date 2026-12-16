@@ -1,3 +1,4 @@
+using EduCore.Infrastructure.Limits;
 using EduCore.Domain.Exams;
 using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
@@ -57,7 +58,7 @@ public sealed record StudentExamItem(
 /// Exams per group and their results. Students who were in the group on the exam day
 /// (<see cref="Membership.OnDay"/>) can have a result, and only once the day has come.
 /// </summary>
-public sealed class ExamService(EduCoreDbContext db, CentreClock clock, AuditLog audit)
+public sealed class ExamService(EduCoreDbContext db, CentreClock clock, AuditLog audit, LimitService limits)
 {
     public const int MaxListed = 200;
     private const int Attempts = 3;
@@ -159,6 +160,11 @@ public sealed class ExamService(EduCoreDbContext db, CentreClock clock, AuditLog
         if (errors.Any)
         {
             return Result<ExamSheet>.Invalid(errors);
+        }
+
+        if (await limits.RefusalAsync(LimitKeys.Exams, 1, cancellationToken) is { } refusal)
+        {
+            return Result<ExamSheet>.LimitReached(refusal);
         }
 
         // The audit entry names the exam by its id, so the exam is saved first, in the same transaction.

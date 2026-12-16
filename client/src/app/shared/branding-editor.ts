@@ -5,6 +5,7 @@ import {
   BrandingImage,
   BrandingInput,
   BrandingSettings,
+  BrandingTarget,
   ColorsInput,
   FontsInput,
   GeneralInput,
@@ -27,6 +28,7 @@ import {
   tokenVariables,
 } from '../core/branding';
 import { CentreService } from '../core/centre.service';
+import { PlatformBrandingService } from '../core/platform-branding.service';
 import { Feature } from '../core/features';
 import { Theme, isThemeId, themes } from '../core/theme.service';
 import { BrandingPreviewComponent } from './branding-preview';
@@ -626,27 +628,33 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                 }
 
                 @case ('themes') {
-                  <label class="switch-row">
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      [checked]="d.themes.switcher"
-                      (change)="patch('themes', { switcher: $any($event.target).checked })"
-                    />
-                    <span>
-                      <strong>السماح بالتبديل بين التصميمات</strong>
-                      <small class="muted">
-                        @if (!d.themes.switcher) {
-                          مغلق: يظهر للسنتر التصميم الافتراضي فقط.
-                        } @else if (d.themes.allowed.length < 2) {
-                          مفتوح، لكن زر التبديل لن يظهر لأن تصميمًا واحدًا فقط متاح.
-                        } @else {
-                          مفتوح: يختار المدير من {{ d.themes.allowed.length }} تصميمات في الصفحة
-                          الرئيسية.
-                        }
-                      </small>
-                    </span>
-                  </label>
+                  @if (platform()) {
+                    <p class="muted">
+                      التصميم الذي يفتح به موقع إدارة المنصة. لا يغيّر تصميم أي سنتر.
+                    </p>
+                  } @else {
+                    <label class="switch-row">
+                      <input
+                        type="checkbox"
+                        role="switch"
+                        [checked]="d.themes.switcher"
+                        (change)="patch('themes', { switcher: $any($event.target).checked })"
+                      />
+                      <span>
+                        <strong>السماح بالتبديل بين التصميمات</strong>
+                        <small class="muted">
+                          @if (!d.themes.switcher) {
+                            مغلق: يظهر للسنتر التصميم الافتراضي فقط.
+                          } @else if (d.themes.allowed.length < 2) {
+                            مفتوح، لكن زر التبديل لن يظهر لأن تصميمًا واحدًا فقط متاح.
+                          } @else {
+                            مفتوح: يختار المدير من {{ d.themes.allowed.length }} تصميمات في الصفحة
+                            الرئيسية.
+                          }
+                        </small>
+                      </span>
+                    </label>
+                  }
 
                   <div class="design-grid">
                     @for (theme of allThemes; track theme.id) {
@@ -677,21 +685,23 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                             </span>
                           }
                         </div>
-                        <label class="check">
-                          <input
-                            type="checkbox"
-                            [checked]="isAllowed(theme.id)"
-                            [disabled]="isAllowed(theme.id) && d.themes.allowed.length === 1"
-                            (change)="setAllowed(theme.id, $any($event.target).checked)"
-                          />
-                          متاح للسنتر
-                        </label>
+                        @if (!platform()) {
+                          <label class="check">
+                            <input
+                              type="checkbox"
+                              [checked]="isAllowed(theme.id)"
+                              [disabled]="isAllowed(theme.id) && d.themes.allowed.length === 1"
+                              (change)="setAllowed(theme.id, $any($event.target).checked)"
+                            />
+                            متاح للسنتر
+                          </label>
+                        }
                         <label class="check">
                           <input
                             type="radio"
                             name="default-design"
                             [checked]="d.themes.default === theme.id"
-                            [disabled]="!isAllowed(theme.id)"
+                            [disabled]="!platform() && !isAllowed(theme.id)"
                             (change)="patch('themes', { default: theme.id })"
                           />
                           التصميم الافتراضي
@@ -766,11 +776,18 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
   private readonly api = inject(BrandingApi);
   private readonly features = inject(FeaturesApi);
   private readonly centres = inject(CentreService);
+  private readonly platformLook = inject(PlatformBrandingService);
 
   /** A centre on the platform site; leave out for the signed-in manager's own centre. */
   readonly centreId = input<number | null>(null);
   /** The name shown in the preview on the platform site. */
   readonly name = input<string | null>(null);
+  /** The platform site's own look instead of a centre's (platform super admins only). */
+  readonly platform = input(false);
+
+  protected readonly target = computed((): BrandingTarget =>
+    this.platform() ? 'platform' : this.centreId(),
+  );
 
   protected readonly footerMaxLength = receiptFooterMaxLength;
   protected readonly messages = { lowContrast: errorMessage('low_contrast') };
@@ -818,6 +835,17 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
   protected readonly logoStage = signal<{ file: File | null; url: string | null } | null>(null);
 
   protected readonly tabs = computed(() => {
+    if (this.platform()) {
+      // The platform site has no receipts, top navigation or centre sign-in styles.
+      return [
+        { id: 'colors', label: 'الألوان الأساسية' },
+        { id: 'text', label: 'ألوان النصوص والخلفيات' },
+        { id: 'logo', label: 'الشعار' },
+        { id: 'fonts', label: 'الخطوط' },
+        { id: 'shape', label: 'الحواف والكثافة' },
+        { id: 'themes', label: 'التصميم الافتراضي' },
+      ] satisfies { id: BrandingTab; label: string }[];
+    }
     const tabs: { id: BrandingTab; label: string }[] = [
       { id: 'colors', label: 'الألوان الأساسية' },
       { id: 'text', label: 'ألوان النصوص والخلفيات' },
@@ -902,7 +930,7 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
 
   private readonly logoUrl = computed(() => {
     const version = this.settings()?.effective.logoVersion;
-    return version ? this.api.imageUrl(this.centreId(), 'logo', version) : null;
+    return version ? this.api.imageUrl(this.target(), 'logo', version) : null;
   });
   /** The logo as it will look after saving: the staged file, nothing, or the current one. */
   protected readonly stagedLogoUrl = computed(() => {
@@ -911,11 +939,11 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
   });
   protected readonly loginImageUrl = computed(() => {
     const version = this.settings()?.effective.loginImageVersion;
-    return version ? this.api.imageUrl(this.centreId(), 'login-image', version) : null;
+    return version ? this.api.imageUrl(this.target(), 'login-image', version) : null;
   });
 
   ngOnInit(): void {
-    this.api.settings(this.centreId()).subscribe({
+    this.api.settings(this.target()).subscribe({
       next: (settings) => this.show(settings),
       error: (error: unknown) => this.loadError.set(readApiFailure(error).general),
     });
@@ -1076,14 +1104,22 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
         input.general = { ...d.general, receiptFooter: d.general.receiptFooter?.trim() || null };
         break;
       case 'themes':
-        input.themes = { allowed: d.themes.allowed, default: d.themes.default };
+        // The platform picks only its default design; every design stays available to it.
+        input.themes = this.platform()
+          ? { allowed: themes.map((t): string => t.id), default: d.themes.default }
+          : { allowed: d.themes.allowed, default: d.themes.default };
         break;
     }
     this.busy.set(true);
     this.clearErrors(tab);
-    this.api.update(this.centreId(), input).subscribe({
+    this.api.update(this.target(), input).subscribe({
       next: (settings) => {
-        if (tab === 'themes' && d.themes.switcher !== settings.themeSwitcherEnabled) {
+        // The platform site has no switcher to turn on; only centres do.
+        if (
+          tab === 'themes' &&
+          !this.platform() &&
+          d.themes.switcher !== settings.themeSwitcherEnabled
+        ) {
           this.saveSwitcher(d.themes.switcher);
           return;
         }
@@ -1096,7 +1132,7 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
   private saveSwitcher(enabled: boolean): void {
     this.features.set(Feature.themeSwitcher, enabled, this.centreId()).subscribe({
       next: () =>
-        this.api.settings(this.centreId()).subscribe({
+        this.api.settings(this.target()).subscribe({
           next: (settings) => this.done('themes', settings),
           error: (error: unknown) => this.failed('themes', error),
         }),
@@ -1167,8 +1203,8 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
       return;
     }
     const request = stage.file
-      ? this.api.setImage(this.centreId(), 'logo', stage.file)
-      : this.api.removeImage(this.centreId(), 'logo');
+      ? this.api.setImage(this.target(), 'logo', stage.file)
+      : this.api.removeImage(this.target(), 'logo');
     this.imageRequest('logo', request, () => this.clearLogoStage());
   }
 
@@ -1182,12 +1218,12 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
       this.imageError.set({ 'login-image': errorMessage('too_large') });
       return;
     }
-    this.imageRequest('login-image', this.api.setImage(this.centreId(), 'login-image', file));
+    this.imageRequest('login-image', this.api.setImage(this.target(), 'login-image', file));
   }
 
   protected removeLoginImage(): void {
     if (!this.busy()) {
-      this.imageRequest('login-image', this.api.removeImage(this.centreId(), 'login-image'));
+      this.imageRequest('login-image', this.api.removeImage(this.target(), 'login-image'));
     }
   }
 
@@ -1235,7 +1271,9 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
 
   /** On the centre's own site, reload the centre so the new look applies at once. */
   private applied(): void {
-    if (this.centreId() === null) {
+    if (this.platform()) {
+      this.platformLook.refresh();
+    } else if (this.centreId() === null) {
       this.centres.refresh().subscribe();
     }
   }

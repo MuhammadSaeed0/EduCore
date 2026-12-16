@@ -41,30 +41,80 @@ public sealed record StoredImage(string ContentType, byte[] Data, int Version);
 /// <summary>How to reach the centre, as printed on receipts.</summary>
 public sealed record CentreContact(string? Phone, string? Address);
 
+/// <summary>Service keys for <see cref="BrandingService"/>.</summary>
+public static class BrandingKeys
+{
+    /// <summary>The platform site's own look (<see cref="BrandingService.ForPlatform"/>).</summary>
+    public const string Platform = "platform";
+}
+
 /// <summary>
 /// The look of the request's centre. Every centre has a colour, a logo, a density and a receipt
 /// footer; the top navigation layout and the sign-in picture need the advanced branding feature.
 /// Choices outside the feature are kept but not applied while it is off, like features on a plan
 /// change. Platform admins use this service through a scope bound to the centre.
+/// <para>
+/// <see cref="ForPlatform"/> gives the same service over the platform site's own look instead,
+/// stored in its own tables: the same sections and rules, every choice available, and no centre
+/// reads or writes it.
+/// </para>
 /// </summary>
-public sealed class BrandingService(EduCoreDbContext db, FeatureService features, AuditLog audit)
+public sealed class BrandingService
 {
     private const int Attempts = 2;
 
+    private readonly EduCoreDbContext db;
+    private readonly FeatureService features;
+    private readonly AuditLog audit;
+    private readonly bool platform;
+
+    public BrandingService(EduCoreDbContext db, FeatureService features, AuditLog audit)
+        : this(db, features, audit, platform: false)
+    {
+    }
+
+    private BrandingService(EduCoreDbContext db, FeatureService features, AuditLog audit, bool platform)
+    {
+        this.db = db;
+        this.features = features;
+        this.audit = audit;
+        this.platform = platform;
+    }
+
+    /// <summary>The platform site's look, kept apart from every centre's.</summary>
+    public static BrandingService ForPlatform(EduCoreDbContext db, FeatureService features, AuditLog audit) =>
+        new(db, features, audit, platform: true);
+
+    /// <summary>Whether a feature applies: on the platform site every choice is available.</summary>
+    private async Task<bool> EnabledAsync(string key, CancellationToken cancellationToken) =>
+        platform || await features.IsEnabledAsync(key, cancellationToken);
+
+    private async Task<BrandingLook?> StoredAsync(CancellationToken cancellationToken) =>
+        platform
+            ? await db.PlatformBrandings.AsNoTracking().FirstOrDefaultAsync(cancellationToken)
+            : await db.CentreBrandings.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+
+    private BrandingLook Blank() => platform ? new PlatformBranding() : new CentreBranding();
+
+    private async Task<BrandingImage?> ImageRowAsync(CentreImageKind kind, CancellationToken cancellationToken) =>
+        platform
+            ? await db.PlatformImages.FirstOrDefaultAsync(i => i.Kind == kind, cancellationToken)
+            : await db.CentreImages.FirstOrDefaultAsync(i => i.Kind == kind, cancellationToken);
+
     public async Task<BrandingView> GetViewAsync(CancellationToken cancellationToken = default)
     {
-        var branding = await db.CentreBrandings.AsNoTracking().FirstOrDefaultAsync(cancellationToken);
+        var branding = await StoredAsync(cancellationToken) ?? Blank();
         return Effective(
             branding,
-            await features.IsEnabledAsync(FeatureKeys.AdvancedBranding, cancellationToken),
-            await features.IsEnabledAsync(FeatureKeys.ThemeSwitcher, cancellationToken));
+            await EnabledAsync(FeatureKeys.AdvancedBranding, cancellationToken),
+            await EnabledAsync(FeatureKeys.ThemeSwitcher, cancellationToken));
     }
 
     public async Task<BrandingSettings> GetSettingsAsync(CancellationToken cancellationToken = default)
     {
-        var branding = await db.CentreBrandings.AsNoTracking().FirstOrDefaultAsync(cancellationToken) ?? new CentreBranding();
-        var advanced = await features.IsEnabledAsync(FeatureKeys.AdvancedBranding, cancellationToken);
-        var switcher = await features.IsEnabledAsync(FeatureKeys.ThemeSwitcher, cancellationToken);
+        var branding = await StoredAsync(cancellationToken) ?? Blank();
+        var advanced = await EnabledAsync(FeatureKeys.AdvancedBranding, cancellationToken);
+        var switcher = await EnabledAsync(FeatureKeys.ThemeSwitcher, cancellationToken);
         return new BrandingSettings(
             branding.PrimaryColor,
             branding.Layout,
@@ -88,7 +138,7 @@ public sealed class BrandingService(EduCoreDbContext db, FeatureService features
     {
         ArgumentNullException.ThrowIfNull(input);
         var errors = new ValidationErrors();
-        var advanced = await features.IsEnabledAsync(FeatureKeys.AdvancedBranding, cancellationToken);
+        var advanced = await EnabledAsync(FeatureKeys.AdvancedBranding, cancellationToken);
 
         (BrandingLayout Layout, LoginStyle LoginStyle, string? Footer)? general = null;
         if (input.General is { } g)
@@ -97,7 +147,7 @@ public sealed class BrandingService(EduCoreDbContext db, FeatureService features
             var loginStyle = g.LoginStyle ?? LoginStyle.Plain;
             CheckDefined(layout, "layout", errors);
             CheckDefined(loginStyle, "loginStyle", errors);
-            var footer = Input.OptionalText(g.ReceiptFooter, CentreBranding.ReceiptFooterMaxLength, "receiptFooter", errors);
+            var footer = Input.OptionalText(g.ReceiptFooter, BrandingLook.ReceiptFooterMaxLength, "receiptFooter", errors);
             if (!advanced && layout == BrandingLayout.TopNav)
             {
                 errors.Add("layout", ErrorCodes.NotInPlan);
@@ -253,18 +303,18 @@ public sealed class BrandingService(EduCoreDbContext db, FeatureService features
             return Result<BrandingSettings>.Invalid("file", ErrorCodes.InvalidImage);
         }
 
-        if (kind == CentreImageKind.LoginImage && !await features.IsEnabledAsync(FeatureKeys.AdvancedBranding, cancellationToken))
+        if (kind == CentreImageKind.LoginImage && !await EnabledAsync(FeatureKeys.AdvancedBranding, cancellationToken))
         {
             return Result<BrandingSettings>.Invalid("file", ErrorCodes.NotInPlan);
         }
 
         return await ChangeAsync(async branding =>
         {
-            var image = await db.CentreImages.FirstOrDefaultAsync(i => i.Kind == kind, cancellationToken);
+            var image = await ImageRowAsync(kind, cancellationToken);
             if (image is null)
             {
-                image = new CentreImage { Kind = kind };
-                db.CentreImages.Add(image);
+                image = platform ? new PlatformImage { Kind = kind } : new CentreImage { Kind = kind };
+                db.Add(image);
             }
 
             image.ContentType = contentType;
@@ -288,13 +338,13 @@ public sealed class BrandingService(EduCoreDbContext db, FeatureService features
     public Task<Result<BrandingSettings>> RemoveImageAsync(CentreImageKind kind, CancellationToken cancellationToken = default) =>
         ChangeAsync(async branding =>
         {
-            var image = await db.CentreImages.FirstOrDefaultAsync(i => i.Kind == kind, cancellationToken);
+            var image = await ImageRowAsync(kind, cancellationToken);
             if (image is null)
             {
                 return null;
             }
 
-            db.CentreImages.Remove(image);
+            db.Remove(image);
             if (kind == CentreImageKind.Logo)
             {
                 branding.LogoVersion = null;
@@ -322,7 +372,8 @@ public sealed class BrandingService(EduCoreDbContext db, FeatureService features
             return null;
         }
 
-        var image = await db.CentreImages.AsNoTracking()
+        var images = platform ? db.PlatformImages.AsNoTracking().Cast<BrandingImage>() : db.CentreImages.AsNoTracking();
+        var image = await images
             .Where(i => i.Kind == kind)
             .Select(i => new { i.ContentType, i.Data })
             .FirstOrDefaultAsync(cancellationToken);
@@ -336,11 +387,10 @@ public sealed class BrandingService(EduCoreDbContext db, FeatureService features
             .FirstOrDefaultAsync(cancellationToken) ?? new CentreContact(null, null);
 
     public static int MaxBytes(CentreImageKind kind) =>
-        kind == CentreImageKind.Logo ? CentreImage.LogoMaxBytes : CentreImage.LoginImageMaxBytes;
+        kind == CentreImageKind.Logo ? BrandingImage.LogoMaxBytes : BrandingImage.LoginImageMaxBytes;
 
-    private static BrandingView Effective(CentreBranding? branding, bool advanced, bool switcher)
+    private static BrandingView Effective(BrandingLook branding, bool advanced, bool switcher)
     {
-        branding ??= new CentreBranding();
         var loginStyle = branding.LoginStyle;
         if (loginStyle == LoginStyle.Image && (!advanced || branding.LoginImageVersion is null))
         {
@@ -360,7 +410,7 @@ public sealed class BrandingService(EduCoreDbContext db, FeatureService features
     }
 
     /// <summary>The designs the centre sees: the stored list while the switcher is on, else only the default.</summary>
-    private static BrandingThemeChoice Themes(CentreBranding branding, bool switcher)
+    private static BrandingThemeChoice Themes(BrandingLook branding, bool switcher)
     {
         var stored = BrandingThemeChoice.Stored(branding);
         return switcher ? stored : new BrandingThemeChoice([stored.Default], stored.Default);
@@ -375,20 +425,22 @@ public sealed class BrandingService(EduCoreDbContext db, FeatureService features
         }
     }
 
-    private Task<Result<BrandingSettings>> ChangeAsync(Func<CentreBranding, ValidationErrors?> change, CancellationToken cancellationToken) =>
+    private Task<Result<BrandingSettings>> ChangeAsync(Func<BrandingLook, ValidationErrors?> change, CancellationToken cancellationToken) =>
         ChangeAsync(branding => Task.FromResult(change(branding)), cancellationToken);
 
     /// <summary>Loads (or starts) the centre's branding row, applies the change and saves. Two first
     /// saves racing to create the row trip the unique index; the loser runs again on the new row.</summary>
-    private async Task<Result<BrandingSettings>> ChangeAsync(Func<CentreBranding, Task<ValidationErrors?>> change, CancellationToken cancellationToken)
+    private async Task<Result<BrandingSettings>> ChangeAsync(Func<BrandingLook, Task<ValidationErrors?>> change, CancellationToken cancellationToken)
     {
         for (var attempt = 1; ; attempt++)
         {
-            var branding = await db.CentreBrandings.FirstOrDefaultAsync(cancellationToken);
+            BrandingLook? branding = platform
+                ? await db.PlatformBrandings.FirstOrDefaultAsync(cancellationToken)
+                : await db.CentreBrandings.FirstOrDefaultAsync(cancellationToken);
             if (branding is null)
             {
-                branding = new CentreBranding();
-                db.CentreBrandings.Add(branding);
+                branding = Blank();
+                db.Add(branding);
             }
 
             var errors = await change(branding);

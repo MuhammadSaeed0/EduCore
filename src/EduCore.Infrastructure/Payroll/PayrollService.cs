@@ -1,3 +1,4 @@
+using EduCore.Infrastructure.Limits;
 using EduCore.Domain.Payroll;
 using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Billing;
@@ -91,7 +92,7 @@ public sealed record PayoutQuery(DateOnly? Month = null, int? TeacherId = null, 
 /// rules, and payouts. The group's current teacher earns its lines; a payout keeps the teacher it
 /// was paid to. Each change is one SaveChanges with its audit entry.
 /// </summary>
-public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, AuditLog audit, BooksService books)
+public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, AuditLog audit, BooksService books, LimitService limits)
 {
     private const int Attempts = 3;
 
@@ -491,6 +492,11 @@ public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, Audit
         if (errors.Any)
         {
             return Result<PayoutView>.Invalid(errors);
+        }
+
+        if (await limits.RefusalAsync(LimitKeys.Payouts, 1, cancellationToken) is { } refusal)
+        {
+            return Result<PayoutView>.LimitReached(refusal);
         }
 
         var last = await db.TeacherPayouts.MaxAsync(p => (int?)p.Number, cancellationToken) ?? 0;

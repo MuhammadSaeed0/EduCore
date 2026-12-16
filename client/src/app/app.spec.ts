@@ -63,6 +63,10 @@ describe('App', () => {
     const el = await render((req) =>
       req.flush({ code: 'platform_site' }, { status: 404, statusText: 'Not Found' }),
     );
+    // The platform site reads its own look, never a centre's.
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/platform/branding/view')
+      .flush({ primaryColor: '#0e7c66' });
 
     expect(el.querySelector('router-outlet')).not.toBeNull();
     expect(TestBed.inject(CentreService).isPlatform()).toBe(true);

@@ -1,3 +1,4 @@
+using EduCore.Infrastructure.Limits;
 using EduCore.Domain.Academics;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Persistence;
@@ -10,7 +11,7 @@ public sealed record GradeView(int Id, string Name, int SortOrder, bool IsActive
 public sealed record SubjectView(int Id, string Name, bool IsActive);
 
 /// <summary>The centre's own lists of grades and subjects.</summary>
-public sealed class CatalogService(EduCoreDbContext db)
+public sealed class CatalogService(EduCoreDbContext db, LimitService limits)
 {
     public const int MaxSortOrder = 10_000;
 
@@ -38,6 +39,11 @@ public sealed class CatalogService(EduCoreDbContext db)
         Grade? grade;
         if (id is null)
         {
+            if (await limits.RefusalAsync(LimitKeys.Grades, 1, cancellationToken) is { } refusal)
+            {
+                return Result<GradeView>.LimitReached(refusal);
+            }
+
             grade = new Grade();
             db.Grades.Add(grade);
         }
@@ -97,6 +103,11 @@ public sealed class CatalogService(EduCoreDbContext db)
         Subject? subject;
         if (id is null)
         {
+            if (await limits.RefusalAsync(LimitKeys.Subjects, 1, cancellationToken) is { } refusal)
+            {
+                return Result<SubjectView>.LimitReached(refusal);
+            }
+
             subject = new Subject();
             db.Subjects.Add(subject);
         }

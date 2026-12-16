@@ -23,6 +23,7 @@ describe('SettingsPage', () => {
       'الميزات',
       'شكل السنتر',
       'الصفوف والمواد',
+      'الحدود والاستخدام',
     ]);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
     expect(el.querySelector('app-features-editor')).not.toBeNull();
@@ -37,6 +38,12 @@ describe('SettingsPage', () => {
     tabs[2].click();
     await fixture.whenStable();
     expect(el.querySelectorAll('app-catalog-editor').length).toBe(2);
+
+    // The centre's limits, read-only: only the platform sets them.
+    tabs[3].click();
+    await fixture.whenStable();
+    expect(el.querySelector('app-limits-editor')).not.toBeNull();
+    expect(el.querySelector('app-limits-editor input')).toBeNull();
     TestBed.inject(HttpTestingController).match(() => true);
   });
 });

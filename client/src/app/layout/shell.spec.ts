@@ -168,6 +168,38 @@ describe('ShellComponent', () => {
     expect(el.querySelector('.brand small')!.textContent).toBe('نظام إدارة السنتر');
   });
 
+  it('links the platform owner to the platform settings', async () => {
+    TestBed.inject(CentreService).centre.set(null);
+    usePlatform();
+    await signInAs('PlatformSuperAdmin');
+    const el = await render();
+    const link = Array.from(el.querySelectorAll('nav a')).find(
+      (a) => a.textContent!.trim() === 'إعدادات المنصة',
+    )!;
+    expect(link.getAttribute('href')).toBe('/platform-settings');
+    expect(el.querySelector('.nav-disabled')).toBeNull();
+  });
+
+  it('shows operators the platform settings disabled, with the reason', async () => {
+    TestBed.inject(CentreService).centre.set(null);
+    usePlatform();
+    await signInAs('PlatformOperator');
+    const el = await render();
+    expect(Array.from(el.querySelectorAll('nav a')).map((a) => a.textContent!.trim())).toEqual([
+      'السناتر',
+    ]);
+    const disabled = el.querySelector('.nav-disabled')!;
+    expect(disabled.getAttribute('aria-disabled')).toBe('true');
+    expect(disabled.textContent).toContain('إعدادات المنصة');
+    expect(disabled.textContent).toContain('متاحة لمالك المنصة فقط');
+  });
+
+  it('never shows the platform settings on a centre site', async () => {
+    await signInAs('Manager');
+    const el = await render();
+    expect(el.textContent).not.toContain('إعدادات المنصة');
+  });
+
   it('links every user to changing their password', async () => {
     await signInAs('Employee');
     const harness = await RouterTestingHarness.create('/');

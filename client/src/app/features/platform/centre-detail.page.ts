@@ -12,6 +12,7 @@ import { centreStatusNames, planName } from '../../shared/format';
 import { AuditTrailComponent } from '../../shared/audit-trail';
 import { BrandingEditorComponent } from '../../shared/branding-editor';
 import { FeaturesEditorComponent } from '../../shared/features-editor';
+import { LimitsEditorComponent } from '../../shared/limits-editor';
 import { HasUnsavedChanges } from '../../shared/unsaved-changes';
 
 /** One centre: its details, plan, status, domains and managers. */
@@ -24,6 +25,7 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
     AuditTrailComponent,
     BrandingEditorComponent,
     FeaturesEditorComponent,
+    LimitsEditorComponent,
   ],
   template: `
     <p><a routerLink="/centres">كل السناتر</a></p>
@@ -246,6 +248,8 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
 
       <app-features-editor [centreId]="c.id" [planCode]="c.planCode" />
 
+      <app-limits-editor [centreId]="c.id" />
+
       <app-branding-editor [centreId]="c.id" [name]="c.name" />
 
       <section class="card" aria-labelledby="audit-title">
@@ -257,9 +261,13 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
 })
 export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
   private readonly branding = viewChild(BrandingEditorComponent);
+  private readonly limits = viewChild(LimitsEditorComponent);
 
   hasUnsavedChanges(): boolean {
-    return this.branding()?.hasUnsavedChanges() ?? false;
+    return (
+      (this.branding()?.hasUnsavedChanges() ?? false) ||
+      (this.limits()?.hasUnsavedChanges() ?? false)
+    );
   }
 
   private readonly document = inject(DOCUMENT);
@@ -275,6 +283,7 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
     { id: 'domains-title', label: 'النطاقات' },
     { id: 'managers-title', label: 'المديرون' },
     { id: 'features-title', label: 'المميزات' },
+    { id: 'limits-title', label: 'الحدود' },
     { id: 'branding-title', label: 'الشكل' },
     { id: 'audit-title', label: 'سجل العمليات' },
   ];

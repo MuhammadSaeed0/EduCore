@@ -62,6 +62,7 @@ public static class AuditActions
     public const string DomainRemoved = "platform.domain_removed";
     public const string DomainPrimarySet = "platform.domain_primary_set";
     public const string ManagerAdded = "platform.manager_added";
+    public const string LimitSet = "platform.limit_set";
 
     /// <summary>The areas the trail can be filtered by.</summary>
     public static IReadOnlySet<string> Areas { get; } =
