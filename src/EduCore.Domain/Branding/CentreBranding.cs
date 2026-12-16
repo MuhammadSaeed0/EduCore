@@ -30,6 +30,24 @@ public enum LoginStyle
     Image = 3,
 }
 
+/// <summary>Typeface of the app. Null on the branding: the design's own.</summary>
+public enum BrandingFont
+{
+    /// <summary>IBM Plex Sans Arabic, served by the app.</summary>
+    PlexArabic = 1,
+
+    /// <summary>The device's own interface font (Segoe UI, Tahoma).</summary>
+    System = 2,
+}
+
+/// <summary>How strongly cards lift off the page. Null on the branding: the design's own.</summary>
+public enum BrandingShadow
+{
+    None = 1,
+    Soft = 2,
+    Medium = 3,
+}
+
 /// <summary>
 /// A centre's look: colour, layout, sign-in style and receipt footer. At most one row per centre;
 /// without one the defaults apply. Images are stored in <see cref="CentreImage"/>, and their
@@ -39,6 +57,8 @@ public class CentreBranding : ITenantEntity
 {
     public const int ColorLength = 7;
     public const int ReceiptFooterMaxLength = 150;
+    public const int AllowedThemesMaxLength = 60;
+    public const int ThemeIdMaxLength = 20;
 
     public int Id { get; set; }
 
@@ -59,6 +79,46 @@ public class CentreBranding : ITenantEntity
     public int? LogoVersion { get; set; }
 
     public int? LoginImageVersion { get; set; }
+
+    // ---- Fine tuning on top of the design. Null everywhere means "the design's own value". ----
+
+    /// <summary>"#rrggbb": buttons under the pointer. Needs <see cref="PrimaryColor"/>.</summary>
+    public string? PrimaryHoverColor { get; set; }
+
+    /// <summary>"#rrggbb": the second colour (focus rings, highlights).</summary>
+    public string? AccentColor { get; set; }
+
+    /// <summary>Body text, muted text, page, card and border colours: set together or not at all.</summary>
+    public string? TextColor { get; set; }
+
+    public string? MutedTextColor { get; set; }
+
+    public string? PageColor { get; set; }
+
+    public string? CardColor { get; set; }
+
+    public string? BorderColor { get; set; }
+
+    public BrandingFont? Font { get; set; }
+
+    /// <summary>Base text size in CSS pixels (13–18).</summary>
+    public int? FontSize { get; set; }
+
+    /// <summary>Line height in hundredths (130–190 → 1.3–1.9).</summary>
+    public int? LineHeight { get; set; }
+
+    /// <summary>Corner radius of controls in CSS pixels (0–16); cards use one and a half times it.</summary>
+    public int? Radius { get; set; }
+
+    public BrandingShadow? Shadow { get; set; }
+
+    // ---- Designs (platform only). Used by the centre only while the theme_switcher feature is on. ----
+
+    /// <summary>Allowed design ids, comma separated, in the order offered. Null: only the default.</summary>
+    public string? AllowedThemes { get; set; }
+
+    /// <summary>The design the centre opens in. Null: "tabler".</summary>
+    public string? DefaultTheme { get; set; }
 
     public DateTime CreatedAtUtc { get; set; }
 

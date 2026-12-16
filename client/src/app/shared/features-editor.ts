@@ -1,4 +1,4 @@
-import { Component, effect, inject, input, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FeaturesApi } from '../core/api/features.api';
 import { CentreFeatures, FeatureState } from '../core/api/models';
 import { CentreService } from '../core/centre.service';
@@ -31,7 +31,7 @@ import { planName } from './format';
           </tr>
         </thead>
         <tbody>
-          @for (f of plan()?.features ?? []; track f.key) {
+          @for (f of visible(); track f.key) {
             <tr [attr.data-key]="f.key">
               <td>{{ name(f.key) }}</td>
               <td>
@@ -68,6 +68,13 @@ export class FeaturesEditorComponent {
   readonly planCode = input<string | null>(null);
 
   protected readonly plan = signal<CentreFeatures | null>(null);
+  /**
+   * Features only the platform switches have their own place (the design switcher sits with the
+   * designs in the appearance editor), so they are left out here.
+   */
+  protected readonly visible = computed(() =>
+    (this.plan()?.features ?? []).filter((f) => !f.platformOnly),
+  );
   protected readonly planLabel = planName;
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);

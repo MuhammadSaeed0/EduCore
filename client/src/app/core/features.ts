@@ -13,6 +13,7 @@ export const Feature = {
   teacherPayroll: 'teacher_payroll',
   auditLog: 'audit_log',
   advancedBranding: 'advanced_branding',
+  themeSwitcher: 'theme_switcher',
 } as const;
 
 export const featureNames: Record<string, string> = {
@@ -24,6 +25,7 @@ export const featureNames: Record<string, string> = {
   teacher_payroll: 'مرتبات المدرسين',
   audit_log: 'سجل العمليات',
   advanced_branding: 'تخصيص الشكل المتقدم',
+  theme_switcher: 'تبديل التصميم',
 };
 
 /**

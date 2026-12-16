@@ -117,6 +117,12 @@ public static class ErrorCodes
     public const string InvalidImage = "invalid_image";
     public const string TooLarge = "too_large";
 
+    /// <summary>Only platform admins may change this.</summary>
+    public const string PlatformOnly = "platform_only";
+
+    /// <summary>A large surface lighter than the glare limit.</summary>
+    public const string TooBright = "too_bright";
+
     /// <summary>The date or month falls in a closed month.</summary>
     public const string MonthClosed = "month_closed";
     public const string AlreadyClosed = "already_closed";

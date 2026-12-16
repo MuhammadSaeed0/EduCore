@@ -1,10 +1,12 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import { BrandingSettings } from '../core/api/branding.api';
+import { emptyTokens, isReadable } from '../core/branding';
+import { themes } from '../core/theme.service';
 import { useCentre } from '../testing/centre';
 import { type } from '../testing/test-helpers';
-import { isReadable } from '../core/branding';
 import { BrandingEditorComponent, colourPresets } from './branding-editor';
 
 const settings: BrandingSettings = {
@@ -17,6 +19,9 @@ const settings: BrandingSettings = {
   hasLoginImage: false,
   advancedEnabled: false,
   effective: { logoVersion: null, loginImageVersion: null },
+  tokens: emptyTokens,
+  themes: { allowed: ['tabler'], default: 'tabler' },
+  themeSwitcherEnabled: false,
 };
 
 const centre = {
@@ -60,6 +65,18 @@ describe('BrandingEditorComponent', () => {
   const el = (fixture: ComponentFixture<unknown>) => fixture.nativeElement as HTMLElement;
   const button = (fixture: ComponentFixture<unknown>, text: string) =>
     Array.from(el(fixture).querySelectorAll('button')).find((b) => b.textContent!.trim() === text);
+  const tabs = (fixture: ComponentFixture<unknown>) =>
+    Array.from(el(fixture).querySelectorAll<HTMLButtonElement>('[role=tab]'));
+  const openTab = async (fixture: ComponentFixture<unknown>, label: string) => {
+    tabs(fixture)
+      .find((t) => t.textContent!.includes(label))!
+      .click();
+    await fixture.whenStable();
+  };
+  const save = (fixture: ComponentFixture<unknown>) =>
+    el(fixture).querySelector<HTMLButtonElement>('.save-row button')!;
+  const preview = (fixture: ComponentFixture<unknown>) =>
+    el(fixture).querySelector<HTMLElement>('.branding-preview')!;
   const radio = (fixture: ComponentFixture<unknown>, name: string, index: number) =>
     el(fixture).querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)[index];
   const pick = (box: HTMLInputElement) => {
@@ -70,107 +87,200 @@ describe('BrandingEditorComponent', () => {
     Object.defineProperty(box, 'files', { value: [file], configurable: true });
     box.dispatchEvent(new Event('change'));
   };
+  const slide = (box: HTMLInputElement, value: number) => {
+    box.value = String(value);
+    box.dispatchEvent(new Event('input'));
+  };
 
-  it('previews the colour as it is picked and warns when it is hard to read', async () => {
+  it('shows the six tabs to a manager in one row, and the designs tab only on the platform', async () => {
+    const own = await render();
+    expect(tabs(own).map((t) => t.textContent!.trim())).toEqual([
+      'الألوان الأساسية',
+      'ألوان النصوص والخلفيات',
+      'الشعار',
+      'الخطوط',
+      'الشكل والحواف',
+      'التخطيط والدخول',
+    ]);
+    expect(tabs(own)[0].getAttribute('aria-selected')).toBe('true');
+    expect(el(own).querySelector('[role=tablist]')!.classList).toContain('branding-tabs');
+
+    const platform = await render(settings, 5);
+    expect(tabs(platform).at(-1)!.textContent!.trim()).toBe('التصميمات المتاحة');
+  });
+
+  it('moves between tabs with the arrow keys', async () => {
     const fixture = await render();
-    const preview = el(fixture).querySelector<HTMLElement>('.branding-preview')!;
-    expect(preview.textContent).toContain('سنتر النور');
-    expect(preview.style.getPropertyValue('--preview-accent')).toBe('#1f5fae');
-    expect(button(fixture, 'اللون الافتراضي')!.disabled).toBe(true);
-
-    type(el(fixture).querySelector<HTMLInputElement>('#brand-color')!, '#FFD54F');
+    tabs(fixture)[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
     await fixture.whenStable();
-    expect(preview.style.getPropertyValue('--preview-accent')).toBe('#ffd54f');
-    expect(preview.style.getPropertyValue('--preview-text')).toBe('#111827');
+    expect(tabs(fixture)[1].getAttribute('aria-selected')).toBe('true');
+    tabs(fixture)[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    tabs(fixture)[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    await fixture.whenStable();
+    expect(tabs(fixture).at(-1)!.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('draws the preview in the centre’s design with the colour as it is picked', async () => {
+    const fixture = await render();
+    expect(preview(fixture).dataset['theme']).toBe('tabler');
+    expect(preview(fixture).textContent).toContain('سنتر النور');
+    // With no colour of its own, the page's colour is reset so the design's shows.
+    expect(preview(fixture).style.getPropertyValue('--brand-accent')).toBe('initial');
+    expect(button(fixture, 'الافتراضي')!.disabled).toBe(true);
+
+    type(el(fixture).querySelector<HTMLInputElement>('#brand-primary')!, '#FFD54F');
+    await fixture.whenStable();
+    expect(preview(fixture).style.getPropertyValue('--brand-accent')).toBe('#ffd54f');
     expect(el(fixture).querySelector('[role=alert]')!.textContent).toBeTruthy();
 
-    type(el(fixture).querySelector<HTMLInputElement>('#brand-color')!, '#7a1f5c');
+    type(el(fixture).querySelector<HTMLInputElement>('#brand-primary')!, '#7a1f5c');
     await fixture.whenStable();
-    expect(preview.style.getPropertyValue('--preview-text')).toBe('#ffffff');
+    expect(preview(fixture).style.getPropertyValue('--brand-accent-text')).toBe('#ffffff');
     expect(el(fixture).querySelector('[role=alert]')).toBeNull();
+  });
+
+  it('saves only the open tab, keeping the other tabs’ unsaved values', async () => {
+    const fixture = await render();
+    await openTab(fixture, 'الخطوط');
+    slide(el(fixture).querySelector<HTMLInputElement>('#brand-font-size')!, 16);
+    await fixture.whenStable();
+    expect(el(fixture).querySelector('.dirty-dot')).not.toBeNull();
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+
+    await openTab(fixture, 'الألوان الأساسية');
+    colourPresetsButton(fixture, 2).click();
+    await fixture.whenStable();
+    save(fixture).click();
+
+    const put = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/branding');
+    expect(put.request.body).toEqual({
+      colors: { primaryColor: colourPresets[2].color, primaryHoverColor: null, accentColor: null },
+    });
+    put.flush({ ...settings, primaryColor: colourPresets[2].color });
+    http.expectOne('/api/centre').flush(centre);
+    await fixture.whenStable();
+    expect(el(fixture).querySelector('[role=status]')!.textContent).toContain('تم الحفظ');
+
+    // The fonts tab still holds its change and its marker.
+    const marked = tabs(fixture).filter((t) => t.querySelector('.dirty-dot'));
+    expect(marked.map((t) => t.textContent!.replace('(غير محفوظ)', '').trim())).toEqual(['الخطوط']);
+    await openTab(fixture, 'الخطوط');
+    expect(el(fixture).querySelector<HTMLInputElement>('#brand-font-size')!.value).toBe('16');
+  });
+
+  function colourPresetsButton(fixture: ComponentFixture<unknown>, index: number) {
+    return el(fixture).querySelectorAll<HTMLButtonElement>('button.swatch')[index];
+  }
+
+  it('resets a control to the design’s value and can drop the tab’s changes', async () => {
+    const fixture = await render({ ...settings, tokens: { ...emptyTokens, radius: 4 } });
+    await openTab(fixture, 'الشكل والحواف');
+    const radius = el(fixture).querySelector<HTMLInputElement>('#brand-radius')!;
+    expect(radius.value).toBe('4');
+    el(fixture).querySelector<HTMLButtonElement>('[aria-label^="إرجاع استدارة"]')!.click();
+    await fixture.whenStable();
+    expect(radius.value).toBe(String(themes[0].defaults.radius));
+    expect(preview(fixture).style.getPropertyValue('--radius-md')).toBe('');
+
+    button(fixture, 'إلغاء التغييرات')!.click();
+    await fixture.whenStable();
+    expect(el(fixture).querySelector<HTMLInputElement>('#brand-radius')!.value).toBe('4');
+    expect(save(fixture).disabled).toBe(true);
+  });
+
+  it('fills the other text colours from the design on the first change and saves all five', async () => {
+    const fixture = await render();
+    await openTab(fixture, 'ألوان النصوص');
+    type(el(fixture).querySelector<HTMLInputElement>('#brand-cardColor')!, '#F7F7F2');
+    await fixture.whenStable();
+    expect(preview(fixture).style.getPropertyValue('--surface-raised')).toBe('#f7f7f2');
+    save(fixture).click();
+    const put = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/branding');
+    const d = themes[0].defaults;
+    expect(put.request.body).toEqual({
+      textColors: {
+        textColor: d.text,
+        mutedTextColor: d.muted,
+        pageColor: d.page,
+        cardColor: '#f7f7f2',
+        borderColor: d.border,
+      },
+    });
+    put.flush(
+      { errors: { cardColor: ['too_bright'] } },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await fixture.whenStable();
+    expect(
+      el(fixture).querySelector('#brand-cardColor')!.closest('.token-field')!.textContent,
+    ).toContain('فاتح جدًا');
+    expect(save(fixture).disabled).toBe(false);
   });
 
   it('keeps the advanced choices closed when the feature is off', async () => {
     const fixture = await render();
+    await openTab(fixture, 'التخطيط');
     expect(radio(fixture, 'layout', 1).disabled).toBe(true);
     expect(radio(fixture, 'login-style', 2).disabled).toBe(true);
-    expect(radio(fixture, 'login-style', 1).disabled).toBe(false);
     expect(el(fixture).querySelector('#brand-login-image')).toBeNull();
     expect(el(fixture).textContent).toContain('تخصيص الشكل المتقدم');
   });
 
-  it('opens them with the feature, the picture style only once a picture is uploaded', async () => {
-    const fixture = await render({ ...settings, advancedEnabled: true });
-    expect(radio(fixture, 'layout', 1).disabled).toBe(false);
-    expect(radio(fixture, 'login-style', 2).disabled).toBe(true);
-    expect(el(fixture).querySelector('#brand-login-image')).not.toBeNull();
-  });
-
-  it('saves the choices, then reloads the centre so the new look applies', async () => {
-    const fixture = await render({ ...settings, advancedEnabled: true });
-    type(el(fixture).querySelector<HTMLInputElement>('#brand-color')!, '#7A1F5C');
-    pick(radio(fixture, 'density', 1));
+  it('saves the layout tab with an empty footer as nothing and previews the login page', async () => {
+    const fixture = await render({ ...settings, advancedEnabled: true, receiptFooter: 'قديم' });
+    await openTab(fixture, 'التخطيط');
     pick(radio(fixture, 'layout', 1));
+    await fixture.whenStable();
+    expect(el(fixture).querySelector('.mock-app')!.classList).toContain('top');
     pick(radio(fixture, 'login-style', 1));
-    type(el(fixture).querySelector<HTMLInputElement>('#brand-footer')!, '  شكرًا لثقتكم  ');
-    button(fixture, 'حفظ الشكل')!.click();
-
+    await fixture.whenStable();
+    expect(el(fixture).querySelector('.mock-login')!.getAttribute('data-style')).toBe('2');
+    type(el(fixture).querySelector<HTMLInputElement>('#brand-footer')!, '   ');
+    save(fixture).click();
     const put = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/branding');
     expect(put.request.body).toEqual({
-      primaryColor: '#7a1f5c',
-      layout: 2,
-      density: 2,
-      loginStyle: 2,
-      receiptFooter: 'شكرًا لثقتكم',
+      general: { layout: 2, loginStyle: 2, receiptFooter: null },
     });
-    put.flush({
+    put.flush({ ...settings, advancedEnabled: true, layout: 2, loginStyle: 2 });
+    http.expectOne('/api/centre').flush(centre);
+    await fixture.whenStable();
+  });
+
+  it('holds a new logo until it is saved, showing it on light and dark', async () => {
+    const created = vi.fn(() => 'blob:logo');
+    const revoked = vi.fn();
+    vi.stubGlobal(
+      'URL',
+      Object.assign(URL, { createObjectURL: created, revokeObjectURL: revoked }),
+    );
+    const fixture = await render({
       ...settings,
-      advancedEnabled: true,
-      primaryColor: '#7a1f5c',
-      layout: 2,
-      density: 2,
-      loginStyle: 2,
-      receiptFooter: 'شكرًا لثقتكم',
+      hasLogo: true,
+      effective: { logoVersion: 2, loginImageVersion: null },
     });
-    http.expectOne('/api/centre').flush(centre);
-    await fixture.whenStable();
-    expect(el(fixture).querySelector('[role=status]')!.textContent).toContain('تم حفظ الشكل');
-  });
-
-  it('sends an empty footer and the default colour as nothing', async () => {
-    const fixture = await render({ ...settings, primaryColor: '#7a1f5c', receiptFooter: 'قديم' });
-    button(fixture, 'اللون الافتراضي')!.click();
-    type(el(fixture).querySelector<HTMLInputElement>('#brand-footer')!, '   ');
-    button(fixture, 'حفظ الشكل')!.click();
-    const put = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/branding');
-    expect(put.request.body).toMatchObject({ primaryColor: null, receiptFooter: null });
-    put.flush(settings);
-    http.expectOne('/api/centre').flush(centre);
-    await fixture.whenStable();
-  });
-
-  it('shows the server’s reasons next to the fields', async () => {
-    const fixture = await render();
-    button(fixture, 'حفظ الشكل')!.click();
-    http
-      .expectOne((r) => r.method === 'PUT' && r.url === '/api/branding')
-      .flush({ errors: { layout: ['not_in_plan'] } }, { status: 400, statusText: 'Bad Request' });
-    await fixture.whenStable();
-    expect(el(fixture).querySelector('app-field-errors')).not.toBeNull();
-    expect(el(fixture).textContent).not.toContain('تم حفظ الشكل');
-    expect(button(fixture, 'حفظ الشكل')!.disabled).toBe(false);
-  });
-
-  it('uploads a logo and shows it, refusing files over the limit before sending', async () => {
-    const fixture = await render();
+    await openTab(fixture, 'الشعار');
+    const sources = () =>
+      Array.from(el(fixture).querySelectorAll<HTMLImageElement>('.logo-surface img')).map((i) =>
+        i.getAttribute('src'),
+      );
+    expect(sources()).toEqual(['/api/centre/logo?v=2', '/api/centre/logo?v=2']);
     const box = el(fixture).querySelector<HTMLInputElement>('#brand-logo')!;
 
     chooseFile(box, new File([new Uint8Array(200 * 1024 + 1)], 'big.png', { type: 'image/png' }));
     await fixture.whenStable();
-    expect(el(fixture).querySelector('fieldset [role=alert]')).not.toBeNull();
+    expect(el(fixture).querySelector('fieldset [role=alert]')!.textContent).toContain('حجم');
+    chooseFile(box, new File([new Uint8Array(10)], 'logo.gif', { type: 'image/gif' }));
+    await fixture.whenStable();
+    expect(el(fixture).querySelector('fieldset [role=alert]')!.textContent).toContain('PNG');
 
     const file = new File([new Uint8Array(10)], 'logo.png', { type: 'image/png' });
     chooseFile(box, file);
+    await fixture.whenStable();
+    // Nothing is sent yet; the old logo stays until the save.
+    expect(sources()).toEqual(['blob:logo', 'blob:logo']);
+    expect(el(fixture).querySelector('.mock-bar img.logo')!.getAttribute('src')).toBe('blob:logo');
+
+    save(fixture).click();
     const put = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/branding/logo');
     expect((put.request.body as FormData).get('file')).toBe(file);
     put.flush({
@@ -180,117 +290,80 @@ describe('BrandingEditorComponent', () => {
     });
     http.expectOne('/api/centre').flush(centre);
     await fixture.whenStable();
-
-    expect(el(fixture).querySelector('fieldset [role=alert]')).toBeNull();
-    const logos = Array.from(el(fixture).querySelectorAll<HTMLImageElement>('img.logo'));
-    expect(logos.map((l) => l.getAttribute('src'))).toEqual([
-      '/api/centre/logo?v=3',
-      '/api/centre/logo?v=3',
-    ]);
+    expect(sources()).toEqual(['/api/centre/logo?v=3', '/api/centre/logo?v=3']);
+    expect(revoked).toHaveBeenCalledWith('blob:logo');
 
     button(fixture, 'حذف الشعار')!.click();
+    await fixture.whenStable();
+    expect(sources()).toEqual([]);
+    save(fixture).click();
     http.expectOne((r) => r.method === 'DELETE' && r.url === '/api/branding/logo').flush(settings);
     http.expectOne('/api/centre').flush(centre);
     await fixture.whenStable();
-    expect(el(fixture).querySelector('img.logo')).toBeNull();
+    vi.unstubAllGlobals();
   });
 
-  it('works on any centre from the platform site without reloading this site’s centre', async () => {
+  it('lets the platform pick the designs, the default and the switcher', async () => {
+    const fixture = await render(settings, 5);
+    expect(preview(fixture).textContent).toContain('سنتر المستقبل');
+    await openTab(fixture, 'التصميمات');
+    const cards = () => Array.from(el(fixture).querySelectorAll<HTMLElement>('.design-card'));
+    expect(cards().map((c) => c.dataset['design'])).toEqual(themes.map((t) => t.id));
+    expect(cards()[0].textContent).toContain('الافتراضي');
+    // The only allowed design cannot be turned off.
+    expect(cards()[0].querySelector<HTMLInputElement>('input[type=checkbox]')!.disabled).toBe(true);
+
+    for (const index of [1, 4]) {
+      pick(cards()[index].querySelector<HTMLInputElement>('input[type=checkbox]')!);
+    }
+    pick(radio(fixture, 'default-design', 4));
+    pick(el(fixture).querySelector<HTMLInputElement>('input[role=switch]')!);
+    await fixture.whenStable();
+    expect(preview(fixture).dataset['theme']).toBe('shams');
+    expect(el(fixture).querySelector('.switch-row')!.textContent).toContain('3 تصميمات');
+
+    save(fixture).click();
+    const put = http.expectOne(
+      (r) => r.method === 'PUT' && r.url === '/api/platform/centres/5/branding',
+    );
+    expect(put.request.body).toEqual({
+      themes: { allowed: ['tabler', 'brightleaf', 'shams'], default: 'shams' },
+    });
+    const chosen = { allowed: ['tabler', 'brightleaf', 'shams'], default: 'shams' };
+    put.flush({ ...settings, themes: chosen });
+    const feature = http.expectOne(
+      (r) => r.method === 'PUT' && r.url === '/api/platform/centres/5/features/theme_switcher',
+    );
+    expect(feature.request.body).toEqual({ enabled: true });
+    feature.flush({});
+    http
+      .expectOne('/api/platform/centres/5/branding')
+      .flush({ ...settings, themes: chosen, themeSwitcherEnabled: true });
+    await fixture.whenStable();
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+    expect(el(fixture).querySelector('[role=status]')!.textContent).toContain('تم الحفظ');
+  });
+
+  it('moves the default when its design is turned off', async () => {
     const fixture = await render(
-      { ...settings, hasLogo: true, effective: { logoVersion: 2, loginImageVersion: null } },
+      { ...settings, themes: { allowed: ['tabler', 'urbix'], default: 'tabler' } },
       5,
     );
-    expect(el(fixture).querySelector('.branding-preview')!.textContent).toContain('سنتر المستقبل');
-    expect(el(fixture).querySelector('img.logo')!.getAttribute('src')).toBe(
-      '/api/platform/centres/5/branding/logo?v=2',
-    );
-    button(fixture, 'حفظ الشكل')!.click();
-    http
-      .expectOne((r) => r.method === 'PUT' && r.url === '/api/platform/centres/5/branding')
-      .flush(settings);
+    await openTab(fixture, 'التصميمات');
+    const box = el(fixture).querySelector<HTMLInputElement>(
+      '[data-design="tabler"] input[type=checkbox]',
+    )!;
+    box.checked = false;
+    box.dispatchEvent(new Event('change'));
     await fixture.whenStable();
+    expect(radio(fixture, 'default-design', 2).checked).toBe(true);
+    expect(radio(fixture, 'default-design', 0).disabled).toBe(true);
   });
 
-  it('offers ready colours that all pass the contrast rule, with the default first', () => {
+  it('offers ready colours that all pass the contrast rule, with the design’s first', () => {
     expect(colourPresets[0].color).toBeNull();
     for (const preset of colourPresets.slice(1)) {
       expect(isReadable(preset.color!)).toBe(true);
     }
-  });
-
-  it('picks a ready colour, marks it, and notes the change until it is saved', async () => {
-    const fixture = await render();
-    const swatches = Array.from(el(fixture).querySelectorAll<HTMLButtonElement>('button.swatch'));
-    expect(swatches.map((b) => b.getAttribute('aria-pressed'))[0]).toBe('true');
-    expect(el(fixture).textContent).not.toContain('توجد تغييرات لم تُحفظ بعد');
-
-    swatches[1].click();
-    await fixture.whenStable();
-    const preview = el(fixture).querySelector<HTMLElement>('.branding-preview')!;
-    expect(preview.style.getPropertyValue('--preview-accent')).toBe(colourPresets[1].color);
-    expect(swatches[1].getAttribute('aria-pressed')).toBe('true');
-    expect(swatches[0].getAttribute('aria-pressed')).toBe('false');
-    expect(el(fixture).textContent).toContain('توجد تغييرات لم تُحفظ بعد');
-
-    button(fixture, 'حفظ الشكل')!.click();
-    http
-      .expectOne((r) => r.method === 'PUT' && r.url === '/api/branding')
-      .flush({ ...settings, primaryColor: colourPresets[1].color });
-    http.expectOne('/api/centre').flush(centre);
-    await fixture.whenStable();
-    expect(el(fixture).textContent).not.toContain('توجد تغييرات لم تُحفظ بعد');
-  });
-
-  it('previews the dark screen with the lighter shade the server will use', async () => {
-    const fixture = await render({ ...settings, primaryColor: '#1f5fae' });
-    button(fixture, 'غامق')!.click();
-    await fixture.whenStable();
-    const preview = el(fixture).querySelector<HTMLElement>('.branding-preview')!;
-    expect(preview.dataset['scheme']).toBe('dark');
-    expect(preview.style.getPropertyValue('--preview-accent')).toBe('#5787c2');
-    expect(preview.style.getPropertyValue('--preview-text')).toBe('#0b1220');
-  });
-
-  it('previews the chosen menu and spacing in the app, and the login page when its style changes', async () => {
-    const fixture = await render({ ...settings, advancedEnabled: true });
-    const app = () => el(fixture).querySelector('.mock-app')!;
-    expect(app().classList).not.toContain('top');
-    pick(radio(fixture, 'layout', 1));
-    pick(radio(fixture, 'density', 1));
-    await fixture.whenStable();
-    expect(app().classList).toContain('top');
-    expect(app().classList).toContain('compact');
-    expect(app().querySelector('.brand-mark')!.textContent).toBe('ن');
-
-    pick(radio(fixture, 'login-style', 1));
-    await fixture.whenStable();
-    expect(el(fixture).querySelector('.mock-app')).toBeNull();
-    expect(el(fixture).querySelector('.mock-login')!.getAttribute('data-style')).toBe('2');
-
-    button(fixture, 'التطبيق')!.click();
-    await fixture.whenStable();
-    expect(el(fixture).querySelector('.mock-app')).not.toBeNull();
-  });
-
-  it('shows the uploaded login picture in the picture style preview', async () => {
-    const fixture = await render({
-      ...settings,
-      advancedEnabled: true,
-      hasLoginImage: true,
-      loginStyle: 3,
-      effective: { logoVersion: null, loginImageVersion: 4 },
-    });
-    button(fixture, 'صفحة الدخول')!.click();
-    await fixture.whenStable();
-    expect(el(fixture).querySelector('img.mock-picture')!.getAttribute('src')).toBe(
-      '/api/centre/login-image?v=4',
-    );
-  });
-
-  it('opens the file box from a labelled button', async () => {
-    const fixture = await render({ ...settings, advancedEnabled: true });
-    const logo = el(fixture).querySelector<HTMLLabelElement>('label[for="brand-logo"]')!;
-    expect(logo.textContent!.trim()).toBe('اختيار شعار');
-    expect(el(fixture).querySelector('label[for="brand-login-image"]')).not.toBeNull();
   });
 });

@@ -1,8 +1,10 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BrandingEditorComponent } from '../../shared/branding-editor';
 import { CatalogEditorComponent } from './catalog-editor';
 import { FeaturesEditorComponent } from '../../shared/features-editor';
+import { ConfirmService } from '../../shared/confirm';
+import { HasUnsavedChanges } from '../../shared/unsaved-changes';
 
 @Component({
   selector: 'app-settings-page',
@@ -25,7 +27,7 @@ import { FeaturesEditorComponent } from '../../shared/features-editor';
           [id]="'tab-' + tab.id"
           [attr.aria-selected]="current() === tab.id"
           [attr.aria-controls]="'panel-' + tab.id"
-          (click)="current.set(tab.id)"
+          (click)="open(tab.id)"
         >
           {{ tab.label }}
         </button>
@@ -53,13 +55,37 @@ import { FeaturesEditorComponent } from '../../shared/features-editor';
     </div>
   `,
 })
-export class SettingsPage {
+export class SettingsPage implements HasUnsavedChanges {
+  private readonly confirm = inject(ConfirmService);
+  private readonly branding = viewChild(BrandingEditorComponent);
+
   protected readonly tabs: { id: SettingsTab; label: string }[] = [
     { id: 'features', label: 'الميزات' },
     { id: 'branding', label: 'شكل السنتر' },
     { id: 'catalog', label: 'الصفوف والمواد' },
   ];
   protected readonly current = signal<SettingsTab>('features');
+
+  hasUnsavedChanges(): boolean {
+    return this.branding()?.hasUnsavedChanges() ?? false;
+  }
+
+  /** Leaving the appearance tab drops its unsaved values, so ask first. */
+  protected async open(tab: SettingsTab): Promise<void> {
+    if (tab === this.current()) {
+      return;
+    }
+    if (
+      this.hasUnsavedChanges() &&
+      !(await this.confirm.ask(
+        'توجد تغييرات لم تحفظ في شكل السنتر. الخروج بدون حفظ؟',
+        'خروج بدون حفظ',
+      ))
+    ) {
+      return;
+    }
+    this.current.set(tab);
+  }
 }
 
 type SettingsTab = 'features' | 'branding' | 'catalog';

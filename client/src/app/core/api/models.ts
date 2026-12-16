@@ -495,6 +495,8 @@ export interface FeatureState {
   isAvailable: boolean;
   inPlan: boolean;
   isEnabled: boolean;
+  /** Switched by platform admins only. */
+  platformOnly: boolean;
 }
 
 export interface CentreFeatures {

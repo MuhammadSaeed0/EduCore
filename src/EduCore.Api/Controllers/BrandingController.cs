@@ -19,7 +19,7 @@ public sealed class BrandingController(BrandingService branding) : EduCoreContro
 
     [HttpPut]
     public async Task<ActionResult<BrandingSettings>> Update(BrandingInput request, CancellationToken cancellationToken) =>
-        FromResult(await branding.UpdateAsync(request, cancellationToken));
+        FromResult(await branding.UpdateAsync(request, cancellationToken: cancellationToken));
 
     [HttpPut("logo")]
     [RequestSizeLimit(BrandingHttp.RequestLimit)]

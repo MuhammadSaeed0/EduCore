@@ -144,7 +144,7 @@ button,
   border: 1px solid var(--primary);
   border-radius: var(--radius-md);
   background: var(--primary);
-  color: var(--primary-contrast);
+  color: var(--text-on-primary);
   font: inherit;
   font-weight: 500;
   text-decoration: none;
@@ -159,6 +159,7 @@ button,
 button:hover:not(:disabled),
 .button:hover {
   background: var(--primary-hover);
+  color: var(--text-on-primary);
 }
 
 button:active:not(:disabled),
@@ -176,7 +177,9 @@ button.secondary,
 
 button.secondary:hover:not(:disabled),
 .button.secondary:hover {
-  background: var(--surface-2);
+  border-color: var(--border-strong);
+  background: var(--row-hover-bg);
+  color: var(--text-on-hover);
 }
 
 /* Header actions: text only until hovered. */
@@ -192,8 +195,8 @@ button.quiet,
 
 button.quiet:hover:not(:disabled),
 .button.quiet:hover {
-  background: var(--surface-2);
-  color: var(--text);
+  background: var(--row-hover-bg);
+  color: var(--text-on-hover);
 }
 
 button.danger {
@@ -204,6 +207,7 @@ button.danger {
 
 button.danger:hover:not(:disabled) {
   background: color-mix(in srgb, var(--danger) 88%, var(--text));
+  color: var(--danger-contrast);
 }
 
 button.link {
@@ -219,24 +223,18 @@ button.link {
 
 button.link:hover:not(:disabled) {
   background: none;
+  color: var(--link);
 }
 
-button:disabled {
-  opacity: 0.6;
-  cursor: progress;
-}
-
-/* A primary action that cannot run yet turns grey instead of a washed-out colour. */
-button:disabled:not(.secondary, .quiet, .link, .chip, .swatch),
+/* Disabled: the whole control fades, colours unchanged, so its text never melts into the page. */
+button:disabled,
 .button[aria-disabled='true'] {
-  border-color: var(--border);
-  background: var(--surface-2);
-  color: var(--text-muted);
-  opacity: 1;
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 :focus-visible {
-  outline: 3px solid var(--primary);
+  outline: 3px solid var(--focus-ring);
   outline-offset: 2px;
 }
 
@@ -252,9 +250,9 @@ textarea {
   width: 100%;
   min-height: 2.5rem;
   padding: 0.4rem 0.8rem;
-  border: 1px solid color-mix(in srgb, var(--text) 16%, var(--surface));
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
-  background: var(--surface);
+  background: var(--surface-input);
   color: var(--text);
   font: inherit;
   transition:
@@ -504,12 +502,13 @@ fieldset.schedules > button {
 }
 
 .sidenav a:hover {
-  background: var(--sidebar-hover-bg);
+  background: var(--nav-hover-bg);
+  color: var(--nav-hover-text);
 }
 
 .sidenav a.active {
-  background: var(--sidebar-active-bg);
-  color: var(--sidebar-active-text);
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
   font-weight: 600;
 }
 
@@ -521,7 +520,7 @@ fieldset.schedules > button {
   inset-inline-start: 0;
   width: 3px;
   border-radius: var(--radius-pill);
-  background: var(--sidebar-marker);
+  background: var(--brand-highlight, var(--sidebar-marker));
 }
 
 .sidenav a.active .icon {
@@ -562,8 +561,8 @@ fieldset.schedules > button {
 
 .sidebar .account .button:hover,
 .sidebar .account button:hover:not(:disabled) {
-  background: var(--sidebar-hover-bg);
-  color: var(--sidebar-text);
+  background: var(--nav-hover-bg);
+  color: var(--nav-hover-text);
 }
 
 .content {
@@ -1003,6 +1002,7 @@ table.data th {
 
 table.data thead th {
   vertical-align: bottom;
+  border-bottom: 1px solid var(--border-strong);
 }
 
 table.data tbody tr {
@@ -1010,7 +1010,14 @@ table.data tbody tr {
 }
 
 table.data tbody tr:hover {
-  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+  background: var(--row-hover-bg);
+  color: var(--text-on-hover);
+}
+
+table.data tbody tr[aria-selected='true'],
+table.data tbody tr.selected {
+  background: var(--row-selected-bg);
+  color: var(--text-on-selected);
 }
 
 /* Names in a list read as names; the underline comes on hover. */
@@ -1035,7 +1042,8 @@ table.data td :is(button:not(.link, .danger, .chip), .button:not(.danger)) {
 
 table.data td :is(button:not(.link, .danger, .chip):not(:disabled), .button:not(.danger)):hover {
   border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
-  background: color-mix(in srgb, var(--primary) 7%, var(--surface));
+  background: var(--row-selected-bg);
+  color: var(--text-on-selected);
 }
 
 table.data td button.danger {
@@ -1047,7 +1055,8 @@ table.data td button.danger {
 }
 
 table.data td button.danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  background: var(--danger-soft);
+  color: var(--danger-text);
 }
 
 /* The overdue list has many columns: tighter cells, and amounts stay on one line. */
@@ -1306,7 +1315,8 @@ dialog.confirm::backdrop {
 
 .picker-option:hover:not(:disabled),
 .picker-option:focus-visible {
-  background: var(--surface-2);
+  background: var(--row-hover-bg);
+  color: var(--text-on-hover);
 }
 
 /* Ending an enrollment in place */
@@ -1551,13 +1561,13 @@ tr.inline-edit td {
 .tabs a:hover,
 .tabs button:hover:not(:disabled) {
   background: none;
-  color: var(--text);
+  color: var(--text-on-hover);
 }
 
 .tabs a.active,
 .tabs button[aria-selected='true'] {
   color: var(--link);
-  border-bottom-color: var(--primary);
+  border-bottom-color: var(--brand-highlight, var(--primary));
   font-weight: 600;
 }
 
@@ -1751,7 +1761,7 @@ button.swatch[aria-pressed='true'] {
 
 .segmented button:hover:not(:disabled) {
   background: transparent;
-  color: var(--text);
+  color: var(--text-on-hover);
 }
 
 .segmented button[aria-pressed='true'] {
@@ -1767,57 +1777,219 @@ button.swatch[aria-pressed='true'] {
   justify-content: space-between;
 }
 
-/* The preview draws its own light or dark page, whatever this screen uses. */
+/* Tabs of the appearance editor: one row, scrolling sideways on a narrow screen. */
+.branding-tabs {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.branding-tabs button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.dirty-dot {
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-inline-start: 0.35rem;
+  border-radius: 50%;
+  background: var(--warning);
+  vertical-align: middle;
+}
+
+.token-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1rem;
+}
+
+.token-field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.range-field {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+}
+
+.range-field label {
+  flex-basis: 100%;
+}
+
+.range-field input[type='range'] {
+  flex: 1 1 12rem;
+  accent-color: var(--primary);
+}
+
+.range-field output {
+  min-width: 3.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.range-field app-field-errors {
+  flex-basis: 100%;
+}
+
+/* The logo on a light and a dark surface, as it may appear. */
+.logo-surfaces {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.logo-surface {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: center;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+}
+
+.logo-surface.light {
+  background: #fbfbfc;
+  color: #4a5361;
+}
+
+.logo-surface.light .muted {
+  color: #4a5361;
+}
+
+.logo-surface.dark {
+  background: #1c2128;
+  color: #c9d1d9;
+}
+
+.logo-surface img {
+  max-width: 10rem;
+  max-height: 4rem;
+  object-fit: contain;
+}
+
+.logo-empty {
+  opacity: 0.75;
+}
+
+.switch-row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  margin-bottom: 1.25rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.switch-row strong,
+.switch-row small {
+  display: block;
+}
+
+.switch-row input {
+  margin-top: 0.3rem;
+}
+
+.design-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0.75rem;
+}
+
+.design-card {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.design-card:has(input[type='radio']:checked) {
+  border-color: var(--primary);
+}
+
+.design-card.off .theme-preview {
+  opacity: 0.45;
+}
+
+.design-name {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.design-name .badge {
+  display: inline-flex;
+  gap: 0.25rem;
+  align-items: center;
+}
+
+.check {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.check:has(input:disabled) {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* The preview is drawn with the design's own tokens (data-theme) and the unsaved values. */
 .branding-preview {
-  --p-surface: #ffffff;
-  --p-muted: #f3f5f7;
-  --p-border: #dde2e7;
-  --p-text: #1f2933;
-  --p-text-muted: #5b6672;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: var(--p-surface);
-  color: var(--p-text);
-  font-size: 0.8rem;
-  line-height: 1.5;
-}
-
-.branding-preview[data-scheme='dark'] {
-  --p-surface: #12161b;
-  --p-muted: #1c2228;
-  --p-border: #2b323a;
-  --p-text: #e4e7eb;
-  --p-text-muted: #a3acb6;
-}
-
-.branding-preview .brand-mark {
-  width: 1.5rem;
-  height: 1.5rem;
-  border-radius: var(--radius-sm);
-  background: var(--preview-accent);
-  color: var(--preview-text);
-  font-size: 0.8rem;
-}
-
-.branding-preview .logo {
-  max-width: 5rem;
-  max-height: 1.5rem;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height);
 }
 
 .mock-bar {
   display: flex;
   gap: 0.5rem;
   align-items: center;
-  height: 2.5rem;
+  height: 2.75rem;
   padding: 0 0.75rem;
-  border-bottom: 1px solid var(--p-border);
+  border-bottom: 1px solid var(--topbar-border);
+  background: var(--topbar-bg);
+  color: var(--topbar-text);
+}
+
+.mock-bar .brand-mark {
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--text-on-primary);
+}
+
+.mock-bar .logo {
+  max-width: 5rem;
+  max-height: 1.75rem;
+  object-fit: contain;
 }
 
 .mock-body {
   display: grid;
-  grid-template-columns: 6.5rem 1fr;
-  min-height: 13rem;
+  grid-template-columns: 7rem 1fr;
+  min-height: 16rem;
 }
 
 .mock-nav {
@@ -1825,18 +1997,26 @@ button.swatch[aria-pressed='true'] {
   align-content: start;
   gap: 0.125rem;
   padding: 0.5rem;
-  border-inline-end: 1px solid var(--p-border);
+  border-inline-end: 1px solid var(--sidebar-border);
+  background: var(--sidebar-bg);
+  color: var(--sidebar-text);
 }
 
 .mock-nav span {
-  padding: 0.2rem 0.5rem;
+  padding: 0.3rem 0.5rem;
   border-radius: var(--radius-sm);
 }
 
+.mock-nav .hover {
+  background: var(--nav-hover-bg);
+  color: var(--nav-hover-text);
+}
+
 .mock-nav .active {
-  background: color-mix(in srgb, var(--preview-accent) 12%, var(--p-surface));
-  color: var(--preview-accent);
+  background: var(--nav-active-bg);
+  color: var(--nav-active-text);
   font-weight: 600;
+  box-shadow: inset -3px 0 0 var(--brand-highlight, var(--sidebar-marker));
 }
 
 .mock-app.top .mock-body {
@@ -1847,7 +2027,13 @@ button.swatch[aria-pressed='true'] {
   display: flex;
   flex-wrap: wrap;
   border-inline-end: 0;
-  border-bottom: 1px solid var(--p-border);
+  border-bottom: 1px solid var(--topbar-border);
+  background: var(--topbar-bg);
+  color: var(--topbar-text);
+}
+
+.mock-app.top .mock-nav .active {
+  box-shadow: inset 0 -2px 0 var(--brand-highlight, var(--primary));
 }
 
 .mock-main {
@@ -1866,20 +2052,60 @@ button.swatch[aria-pressed='true'] {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  font-size: var(--font-size-base);
 }
 
 .mock-button {
   display: inline-block;
-  padding: 0.2rem 0.65rem;
-  border-radius: var(--radius-sm);
-  background: var(--preview-accent);
-  color: var(--preview-text);
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--primary);
+  color: var(--text-on-primary);
+  font-size: var(--font-size-sm);
   text-align: center;
 }
 
+.mock-tabs {
+  display: flex;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.mock-tabs span {
+  padding-bottom: 0.25rem;
+}
+
+.mock-tabs .active {
+  border-bottom: 2px solid var(--brand-highlight, var(--primary));
+  color: var(--text);
+  font-weight: 600;
+}
+
+.mock-card {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--stat-border);
+  border-radius: var(--radius-lg);
+  background: var(--stat-bg-1);
+  box-shadow: var(--shadow-sm);
+}
+
+.mock-card small {
+  color: var(--text-muted);
+}
+
+.mock-card strong {
+  font-size: var(--font-size-base);
+}
+
 .mock-table {
-  border: 1px solid var(--p-border);
+  overflow: hidden;
+  border: 1px solid var(--border);
   border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 
 .mock-row {
@@ -1887,11 +2113,31 @@ button.swatch[aria-pressed='true'] {
   grid-template-columns: 1.2fr 1.2fr 0.8fr;
   gap: 0.5rem;
   padding: 0.45rem 0.6rem;
-  color: var(--p-text-muted);
 }
 
-.mock-row + .mock-row {
-  border-top: 1px solid var(--p-border);
+.mock-row.head {
+  border-bottom: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.mock-row + .mock-row:not(.head) {
+  border-top: 1px solid var(--border);
+}
+
+.mock-row.head + .mock-row {
+  border-top: 0;
+}
+
+.mock-row.hover {
+  background: var(--row-hover-bg);
+  color: var(--text-on-hover);
+}
+
+.mock-row.selected {
+  background: var(--row-selected-bg);
+  color: var(--text-on-selected);
 }
 
 .mock-app.compact .mock-row {
@@ -1899,38 +2145,34 @@ button.swatch[aria-pressed='true'] {
 }
 
 .mock-link {
-  color: var(--preview-accent);
+  color: var(--primary);
   text-decoration: underline;
 }
 
 .mock-login {
   display: grid;
-  min-height: 15.5rem;
+  min-height: 17rem;
   padding: 1.5rem;
   place-items: center;
-  background: var(--p-muted);
+  background: var(--bg);
 }
 
 .mock-login[data-style='2'] {
-  background: linear-gradient(var(--preview-accent) 0 5.5rem, var(--p-muted) 5.5rem);
+  background: linear-gradient(var(--primary) 0 5.5rem, var(--bg) 5.5rem);
 }
 
 .mock-login[data-style='3'] {
   grid-template-columns: 1fr 1.3fr;
   padding: 0;
-  background: var(--p-surface);
+  background: var(--surface);
 }
 
 .mock-picture {
   width: 100%;
   height: 100%;
-  min-height: 15.5rem;
+  min-height: 17rem;
   object-fit: cover;
-  background: repeating-linear-gradient(
-    45deg,
-    var(--p-muted) 0 0.5rem,
-    var(--p-surface) 0.5rem 1rem
-  );
+  background: repeating-linear-gradient(45deg, var(--bg) 0 0.5rem, var(--surface) 0.5rem 1rem);
 }
 
 .mock-login-card {
@@ -1938,13 +2180,14 @@ button.swatch[aria-pressed='true'] {
   gap: 0.4rem;
   width: min(100%, 12rem);
   padding: 1rem;
-  border: 1px solid var(--p-border);
-  border-radius: var(--radius-md);
-  background: var(--p-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
 }
 
 .mock-login-card small {
-  color: var(--p-text-muted);
+  color: var(--text-muted);
 }
 
 .mock-logo {
@@ -1954,9 +2197,10 @@ button.swatch[aria-pressed='true'] {
 }
 
 .mock-input {
-  height: 1.4rem;
-  border: 1px solid var(--p-border);
+  height: 1.5rem;
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
+  background: var(--surface-input);
 }
 
 .mock-login-card .mock-button {
@@ -2043,13 +2287,16 @@ button.chip {
 }
 
 button.chip:hover:not(:disabled) {
-  background: var(--surface-2);
+  background: var(--row-hover-bg);
+  color: var(--text-on-hover);
 }
 
-button.chip[aria-pressed='true'] {
+/* The chosen chip is dark with light text, under the pointer too. */
+button.chip[aria-pressed='true'],
+button.chip[aria-pressed='true']:hover:not(:disabled) {
   border-color: var(--text);
   background: var(--text);
-  color: var(--surface);
+  color: var(--text-inverse);
   font-weight: 500;
 }
 

@@ -18,5 +18,5 @@ public sealed class FeaturesController(FeatureService features) : EduCoreControl
     [HttpPut("{key}")]
     [Authorize(Roles = Roles.Manager)]
     public async Task<ActionResult<FeatureState>> Set(string key, FeatureToggle request, CancellationToken cancellationToken) =>
-        FromResult(await features.SetAsync(key, request, CurrentActor(), cancellationToken));
+        FromResult(await features.SetAsync(key, request, CurrentActor(), cancellationToken: cancellationToken));
 }

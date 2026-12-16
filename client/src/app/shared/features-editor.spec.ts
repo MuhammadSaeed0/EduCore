@@ -13,10 +13,38 @@ describe('FeaturesEditorComponent', () => {
     planCode: 'basic',
     planName: 'الأساسية',
     features: [
-      { key: 'attendance', tier: 1, isAvailable: true, inPlan: true, isEnabled: true },
-      { key: 'billing', tier: 1, isAvailable: true, inPlan: true, isEnabled: false },
-      { key: 'exams', tier: 2, isAvailable: false, inPlan: false, isEnabled: false },
-      { key: 'expenses', tier: 2, isAvailable: true, inPlan: false, isEnabled: false },
+      {
+        key: 'attendance',
+        tier: 1,
+        isAvailable: true,
+        inPlan: true,
+        isEnabled: true,
+        platformOnly: false,
+      },
+      {
+        key: 'billing',
+        tier: 1,
+        isAvailable: true,
+        inPlan: true,
+        isEnabled: false,
+        platformOnly: false,
+      },
+      {
+        key: 'exams',
+        tier: 2,
+        isAvailable: false,
+        inPlan: false,
+        isEnabled: false,
+        platformOnly: false,
+      },
+      {
+        key: 'expenses',
+        tier: 2,
+        isAvailable: true,
+        inPlan: false,
+        isEnabled: false,
+        platformOnly: false,
+      },
     ],
   };
 
@@ -62,10 +90,12 @@ describe('FeaturesEditorComponent', () => {
 
     const put = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/features/billing');
     expect(put.request.body).toEqual({ enabled: true });
-    put.flush({ ...basic.features[1], isEnabled: true });
+    put.flush({ ...basic.features[1], isEnabled: true, platformOnly: false });
     http.expectOne('/api/features').flush({
       ...basic,
-      features: basic.features.map((f) => (f.key === 'billing' ? { ...f, isEnabled: true } : f)),
+      features: basic.features.map((f) =>
+        f.key === 'billing' ? { ...f, isEnabled: true, platformOnly: false } : f,
+      ),
     });
     http.expectOne('/api/centre').flush({
       slug: 'alnoor',
@@ -117,7 +147,7 @@ describe('FeaturesEditorComponent', () => {
       (r) => r.method === 'PUT' && r.url === '/api/platform/centres/5/features/billing',
     );
     expect(put.request.body).toEqual({ enabled: true });
-    put.flush({ ...basic.features[1], isEnabled: true });
+    put.flush({ ...basic.features[1], isEnabled: true, platformOnly: false });
     http.expectOne('/api/platform/centres/5/features').flush(basic);
     // No reload of the signed-in site's own centre.
     http.expectNone('/api/centre');

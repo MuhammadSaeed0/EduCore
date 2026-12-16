@@ -586,17 +586,54 @@ namespace EduCore.Infrastructure.Persistence.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("AccentColor")
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .IsFixedLength();
+
+                    b.Property<string>("AllowedThemes")
+                        .HasMaxLength(60)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(60)");
+
+                    b.Property<string>("BorderColor")
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .IsFixedLength();
+
+                    b.Property<string>("CardColor")
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .IsFixedLength();
+
                     b.Property<int>("CentreId")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2(0)");
 
+                    b.Property<string>("DefaultTheme")
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
                     b.Property<byte>("Density")
                         .HasColumnType("tinyint");
 
+                    b.Property<byte?>("Font")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("FontSize")
+                        .HasColumnType("int");
+
                     b.Property<byte>("Layout")
                         .HasColumnType("tinyint");
+
+                    b.Property<int?>("LineHeight")
+                        .HasColumnType("int");
 
                     b.Property<int?>("LoginImageVersion")
                         .HasColumnType("int");
@@ -607,15 +644,45 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.Property<int?>("LogoVersion")
                         .HasColumnType("int");
 
+                    b.Property<string>("MutedTextColor")
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .IsFixedLength();
+
+                    b.Property<string>("PageColor")
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .IsFixedLength();
+
                     b.Property<string>("PrimaryColor")
                         .HasMaxLength(7)
                         .IsUnicode(false)
                         .HasColumnType("char(7)")
                         .IsFixedLength();
 
+                    b.Property<string>("PrimaryHoverColor")
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .IsFixedLength();
+
+                    b.Property<int?>("Radius")
+                        .HasColumnType("int");
+
                     b.Property<string>("ReceiptFooter")
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
+
+                    b.Property<byte?>("Shadow")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("TextColor")
+                        .HasMaxLength(7)
+                        .IsUnicode(false)
+                        .HasColumnType("char(7)")
+                        .IsFixedLength();
 
                     b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("datetime2(0)");
@@ -1217,6 +1284,16 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         {
                             PlanId = 2,
                             FeatureKey = "advanced_branding"
+                        },
+                        new
+                        {
+                            PlanId = 1,
+                            FeatureKey = "theme_switcher"
+                        },
+                        new
+                        {
+                            PlanId = 2,
+                            FeatureKey = "theme_switcher"
                         });
                 });
 

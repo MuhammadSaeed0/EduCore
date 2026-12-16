@@ -5,6 +5,51 @@ export type BrandingDensity = 1 | 2;
 /** 1 = plain, 2 = colour band, 3 = picture. */
 export type LoginStyle = 1 | 2 | 3;
 
+/** 1 = IBM Plex Sans Arabic, 2 = the device's own font. */
+export type BrandingFont = 1 | 2;
+/** 1 = none, 2 = soft, 3 = medium. */
+export type BrandingShadow = 1 | 2 | 3;
+
+/** Fine tuning on top of the design; null leaves the design's own value. */
+export interface BrandingTokens {
+  primaryHoverColor: string | null;
+  accentColor: string | null;
+  textColor: string | null;
+  mutedTextColor: string | null;
+  pageColor: string | null;
+  cardColor: string | null;
+  borderColor: string | null;
+  font: BrandingFont | null;
+  /** CSS pixels, 13–18. */
+  fontSize: number | null;
+  /** Hundredths, 130–190. */
+  lineHeight: number | null;
+  /** CSS pixels, 0–16. */
+  radius: number | null;
+  shadow: BrandingShadow | null;
+}
+
+export const emptyTokens: BrandingTokens = {
+  primaryHoverColor: null,
+  accentColor: null,
+  textColor: null,
+  mutedTextColor: null,
+  pageColor: null,
+  cardColor: null,
+  borderColor: null,
+  font: null,
+  fontSize: null,
+  lineHeight: null,
+  radius: null,
+  shadow: null,
+};
+
+/** The designs the centre may use, in order, and the one it opens in. */
+export interface ThemeChoice {
+  allowed: string[];
+  default: string;
+}
+
 /** The centre's look as the server says it applies now (defaults filled in). */
 export interface CentreBranding {
   /** Null for the default colours. */
@@ -18,6 +63,8 @@ export interface CentreBranding {
   logoUrl: string | null;
   loginImageUrl: string | null;
   receiptFooter: string | null;
+  tokens: BrandingTokens;
+  themes: ThemeChoice;
 }
 
 export const defaultBranding: CentreBranding = {
@@ -31,7 +78,110 @@ export const defaultBranding: CentreBranding = {
   logoUrl: null,
   loginImageUrl: null,
   receiptFooter: null,
+  tokens: emptyTokens,
+  themes: { allowed: ['tabler'], default: 'tabler' },
 };
+
+export const fontStacks: Record<BrandingFont, string> = {
+  1: "'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, system-ui, sans-serif",
+  2: "'Segoe UI', Tahoma, system-ui, sans-serif",
+};
+
+const shadows: Record<BrandingShadow, [string, string]> = {
+  1: ['none', 'none'],
+  2: ['0 1px 2px rgb(16 24 32 / 0.05)', '0 4px 12px rgb(16 24 32 / 0.07)'],
+  3: ['0 2px 6px rgb(16 24 32 / 0.1)', '0 10px 24px -8px rgb(16 24 32 / 0.18)'],
+};
+
+/**
+ * The design tokens a centre's fine tuning replaces, as CSS custom properties. Used on <html>
+ * for the whole app and on the editor's live preview. Text colours come as a set, and with them
+ * the hover and selected backgrounds are recomputed from the new card so their text stays readable.
+ */
+export function tokenVariables(
+  tokens: BrandingTokens,
+  primaryColor: string | null,
+): Record<string, string> {
+  const vars: Record<string, string> = {};
+  if (primaryColor) {
+    vars['--brand-accent'] = primaryColor;
+    vars['--brand-accent-text'] = textOn(primaryColor);
+    vars['--brand-accent-hover'] = tokens.primaryHoverColor ?? mix(primaryColor, '#000000', 0.15);
+  }
+  if (tokens.accentColor) {
+    vars['--brand-highlight'] = tokens.accentColor;
+  }
+  if (
+    tokens.textColor &&
+    tokens.mutedTextColor &&
+    tokens.pageColor &&
+    tokens.cardColor &&
+    tokens.borderColor
+  ) {
+    vars['--text'] = tokens.textColor;
+    vars['--text-muted'] = tokens.mutedTextColor;
+    vars['--surface-sunken'] = tokens.pageColor;
+    vars['--surface-raised'] = tokens.cardColor;
+    vars['--border'] = tokens.borderColor;
+    vars['--border-strong'] = mix(tokens.borderColor, tokens.textColor, 0.2);
+    vars['--surface-2'] = mix(tokens.cardColor, tokens.textColor, 0.04);
+    vars['--row-hover-bg'] = mix(tokens.cardColor, tokens.textColor, 0.05);
+    vars['--stat-bg-1'] = tokens.cardColor;
+    vars['--stat-bg-2'] = tokens.cardColor;
+    vars['--stat-bg-3'] = tokens.cardColor;
+    vars['--stat-bg-4'] = tokens.cardColor;
+    vars['--stat-border'] = tokens.borderColor;
+  }
+  if (tokens.font) {
+    vars['--font-sans'] = fontStacks[tokens.font];
+  }
+  if (tokens.fontSize) {
+    vars['--font-size-base'] = `${tokens.fontSize / 16}rem`;
+    vars['--font-size-sm'] = `${(tokens.fontSize - 1.5) / 16}rem`;
+  }
+  if (tokens.lineHeight) {
+    vars['--line-height'] = String(tokens.lineHeight / 100);
+  }
+  if (tokens.radius !== null) {
+    vars['--radius-sm'] = `${Math.round(tokens.radius * 0.67)}px`;
+    vars['--radius-md'] = `${tokens.radius}px`;
+    vars['--radius-lg'] = `${Math.round(tokens.radius * 1.4)}px`;
+  }
+  if (tokens.shadow) {
+    vars['--shadow-sm'] = shadows[tokens.shadow][0];
+    vars['--shadow-md'] = shadows[tokens.shadow][1];
+  }
+  return vars;
+}
+
+/** Every property tokenVariables can set, so a change of centre removes the old ones. */
+const tokenProperties = Object.keys(
+  tokenVariables(
+    {
+      ...emptyTokens,
+      primaryHoverColor: '#000000',
+      accentColor: '#000000',
+      textColor: '#000000',
+      mutedTextColor: '#000000',
+      pageColor: '#000000',
+      cardColor: '#000000',
+      borderColor: '#000000',
+      font: 1,
+      fontSize: 14,
+      lineHeight: 150,
+      radius: 4,
+      shadow: 2,
+    },
+    '#000000',
+  ),
+);
+
+/** The variables as an inline style string (for a preview element). */
+export function styleText(vars: Record<string, string>): string {
+  return Object.entries(vars)
+    .map(([name, value]) => `${name}: ${value}`)
+    .join('; ');
+}
 
 /** Default colour of the app, shown in the colour picker when the centre has none. */
 export const defaultPrimaryColor = '#1f5fae';
@@ -57,12 +207,18 @@ export function applyBranding(doc: Document, branding: CentreBranding | null): v
       root.style.removeProperty(variable);
     }
   }
-  // Hover shade of the centre's colour: the theme's own hover is for the theme's own primary.
-  const primary = branding?.primaryColor;
-  if (typeof primary === 'string' && /^#[0-9a-f]{6}$/i.test(primary)) {
-    root.style.setProperty('--brand-accent-hover', mix(primary, '#000000', 0.15));
-  } else {
-    root.style.removeProperty('--brand-accent-hover');
+  const vars = branding
+    ? tokenVariables(branding.tokens ?? emptyTokens, branding.primaryColor)
+    : {};
+  for (const name of tokenProperties) {
+    if (name === '--brand-accent' || name === '--brand-accent-text') {
+      continue;
+    }
+    if (name in vars) {
+      root.style.setProperty(name, vars[name]);
+    } else {
+      root.style.removeProperty(name);
+    }
   }
   root.dataset['density'] = branding?.density === 2 ? 'compact' : 'comfortable';
 
@@ -91,9 +247,12 @@ export function textOn(background: string): string {
   return contrast(background, '#ffffff') >= contrast(background, '#111827') ? '#ffffff' : '#111827';
 }
 
-/** Whether the colour stands out on the white page (the server's rule: at least 3:1). */
+/** The softest card of the designs (BrandingColors.LightSurface on the server). */
+export const cardSurface = '#fbfbfc';
+
+/** Whether the colour stands out on the card surface (the server's rule: at least 3:1). */
 export function isReadable(color: string): boolean {
-  return contrast(color, '#ffffff') >= 3;
+  return contrast(color, cardSurface) >= 3;
 }
 
 /** The page surface on dark screens (styles.css; BrandingColors.DarkSurface on the server). */

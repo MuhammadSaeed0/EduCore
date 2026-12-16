@@ -54,7 +54,12 @@ describe('ShellComponent', () => {
   });
 
   it('lays the menu across the top in the Shams look', async () => {
-    TestBed.inject(ThemeService).setTheme('shams');
+    TestBed.inject(ThemeService).configure({
+      scope: 'alnoor',
+      allowed: ['shams'],
+      default: 'shams',
+      switcher: false,
+    });
     await signInAs('Employee');
     const el = await render();
     expect(el.querySelector('.layout')!.classList).toContain('topnav');
@@ -62,7 +67,12 @@ describe('ShellComponent', () => {
   });
 
   it('keeps the side menu on the platform site whatever the look', async () => {
-    TestBed.inject(ThemeService).setTheme('shams');
+    TestBed.inject(ThemeService).configure({
+      scope: 'alnoor',
+      allowed: ['shams'],
+      default: 'shams',
+      switcher: false,
+    });
     usePlatform();
     await signInAs('Manager');
     const el = await render();

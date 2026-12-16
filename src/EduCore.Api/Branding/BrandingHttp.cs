@@ -16,7 +16,9 @@ public sealed record CentreBrandingResponse(
     LoginStyle LoginStyle,
     string? LogoUrl,
     string? LoginImageUrl,
-    string? ReceiptFooter);
+    string? ReceiptFooter,
+    BrandingTokens Tokens,
+    BrandingThemeChoice Themes);
 
 internal static class BrandingHttp
 {
@@ -33,7 +35,9 @@ internal static class BrandingHttp
         view.LoginStyle,
         view.LogoVersion is { } logo ? Url(imageBase, "logo", logo) : null,
         view.LoginImageVersion is { } login ? Url(imageBase, "login-image", login) : null,
-        view.ReceiptFooter);
+        view.ReceiptFooter,
+        view.Tokens,
+        view.Themes);
 
     /// <summary>Reads an uploaded file into memory, at most one byte past the kind's limit (the
     /// service then refuses it as too large). Null when no file was sent.</summary>

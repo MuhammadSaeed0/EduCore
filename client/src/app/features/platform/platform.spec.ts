@@ -11,6 +11,7 @@ import {
   PlatformPlan,
 } from '../../core/api/models';
 import { BrandingSettings } from '../../core/api/branding.api';
+import { emptyTokens } from '../../core/branding';
 import { ConfirmService } from '../../shared/confirm';
 import { type } from '../../testing/test-helpers';
 import { PlatformCentreDetailPage } from './centre-detail.page';
@@ -27,6 +28,9 @@ const brandingSettings: BrandingSettings = {
   hasLoginImage: false,
   advancedEnabled: false,
   effective: { logoVersion: null, loginImageVersion: null },
+  tokens: emptyTokens,
+  themes: { allowed: ['tabler'], default: 'tabler' },
+  themeSwitcherEnabled: false,
 };
 
 describe('platform pages', () => {
@@ -176,7 +180,16 @@ describe('platform pages', () => {
     const centreFeatures: CentreFeatures = {
       planCode: 'basic',
       planName: 'الأساسية',
-      features: [{ key: 'attendance', tier: 1, isAvailable: true, inPlan: true, isEnabled: true }],
+      features: [
+        {
+          key: 'attendance',
+          tier: 1,
+          isAvailable: true,
+          inPlan: true,
+          isEnabled: true,
+          platformOnly: false,
+        },
+      ],
     };
 
     async function openDetail(value: PlatformCentre = centre, audit: AuditItem[] = []) {

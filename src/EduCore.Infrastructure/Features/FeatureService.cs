@@ -12,7 +12,8 @@ namespace EduCore.Infrastructure.Features;
 /// <param name="IsAvailable">False while the feature is planned but not built.</param>
 /// <param name="InPlan">Whether the centre's plan includes it.</param>
 /// <param name="IsEnabled">Whether it is on for the centre right now.</param>
-public sealed record FeatureState(string Key, FeatureTier Tier, bool IsAvailable, bool InPlan, bool IsEnabled);
+/// <param name="PlatformOnly">Only platform admins may switch it.</param>
+public sealed record FeatureState(string Key, FeatureTier Tier, bool IsAvailable, bool InPlan, bool IsEnabled, bool PlatformOnly);
 
 public sealed record CentreFeatures(string PlanCode, string PlanName, IReadOnlyList<FeatureState> Features);
 
@@ -54,15 +55,21 @@ public sealed class FeatureService(EduCoreDbContext db, ITenantContext tenant, A
         return current is null ? Result<CentreFeatures>.NotFound() : Result<CentreFeatures>.Ok(current);
     }
 
-    /// <summary>Switches a feature of the centre's plan on or off (managers).</summary>
-    public async Task<Result<FeatureState>> SetAsync(string key, FeatureToggle input, Actor actor, CancellationToken cancellationToken = default)
+    /// <summary>Switches a feature of the centre's plan on or off. Platform-only features need
+    /// <paramref name="byPlatform"/>: a centre's managers get a conflict for them.</summary>
+    public async Task<Result<FeatureState>> SetAsync(string key, FeatureToggle input, Actor actor, bool byPlatform = false, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(actor);
 
-        if (FeatureKeys.Find(key) is null)
+        if (FeatureKeys.Find(key) is not { } definition)
         {
             return Result<FeatureState>.NotFound();
+        }
+
+        if (definition.PlatformOnly && !byPlatform)
+        {
+            return Result<FeatureState>.Conflict("key", ErrorCodes.PlatformOnly);
         }
 
         var current = await CurrentAsync(cancellationToken);
@@ -142,7 +149,7 @@ public sealed class FeatureService(EduCoreDbContext db, ITenantContext tenant, A
         {
             var inPlan = centre.Keys.Contains(feature.Key);
             var chosen = choices.TryGetValue(feature.Key, out var enabled) ? enabled : feature.OnByDefault;
-            return new FeatureState(feature.Key, feature.Tier, feature.IsAvailable, inPlan, active && inPlan && chosen);
+            return new FeatureState(feature.Key, feature.Tier, feature.IsAvailable, inPlan, active && inPlan && chosen, feature.PlatformOnly);
         }).ToList();
 
         _current = new CentreFeatures(centre.Code, centre.Name, states);

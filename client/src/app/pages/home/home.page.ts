@@ -9,6 +9,7 @@ import { TeachersApi } from '../../core/api/teachers.api';
 import { Clock, weekdayOf } from '../../shared/clock';
 import { IconComponent } from '../../shared/icon';
 import { ThemePickerComponent } from '../../shared/theme-picker';
+import { ThemeService } from '../../core/theme.service';
 import { AuthService } from '../../core/auth.service';
 import { formatLongDate, formatTime } from '../../shared/format';
 
@@ -79,7 +80,7 @@ import { formatLongDate, formatTime } from '../../shared/format';
       </table>
     </section>
 
-    @if (manager()) {
+    @if (manager() && themes.canSwitch()) {
       <app-theme-picker />
     }
   `,
@@ -91,6 +92,8 @@ export class HomePage implements OnInit {
   private readonly centres = inject(CentreService);
   /** Only managers choose how the app looks. */
   protected readonly manager = inject(AuthService).isManager;
+  /** The platform allows this centre more than one design (theme_switcher on). */
+  protected readonly themes = inject(ThemeService);
   protected readonly attendanceOn = computed(() => this.centres.hasFeature(Feature.attendance));
   protected readonly billingOn = computed(() => this.centres.hasFeature(Feature.billing));
 
