@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard, managerGuard } from './core/auth.guard';
+import { authGuard, guestGuard, managerGuard, platformSuperAdminGuard } from './core/auth.guard';
 import { Feature, featureGuard } from './core/features';
 import { siteMatch } from './core/site';
 import { unsavedChangesGuard } from './shared/unsaved-changes';
@@ -35,6 +35,13 @@ export const routes: Routes = [
         canDeactivate: [unsavedChangesGuard],
         loadComponent: () =>
           import('./features/platform/centre-detail.page').then((m) => m.PlatformCentreDetailPage),
+      },
+      {
+        path: 'platform-settings',
+        canActivate: [platformSuperAdminGuard],
+        canDeactivate: [unsavedChangesGuard],
+        loadComponent: () =>
+          import('./features/platform/platform-settings.page').then((m) => m.PlatformSettingsPage),
       },
       { path: 'password', loadComponent: passwordPage },
     ],

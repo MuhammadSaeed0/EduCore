@@ -69,6 +69,8 @@ public static class DependencyInjection
         services.AddScoped<PlatformCentreService>();
         services.AddScoped<AuditLog>();
         services.AddScoped<BrandingService>();
+        services.AddKeyedScoped(BrandingKeys.Platform, (sp, _) => BrandingService.ForPlatform(
+            sp.GetRequiredService<EduCoreDbContext>(), sp.GetRequiredService<FeatureService>(), sp.GetRequiredService<AuditLog>()));
         services.AddScoped<ExpenseService>();
         services.AddScoped<PayrollService>();
         services.AddScoped<ExamService>();

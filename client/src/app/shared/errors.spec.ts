@@ -17,6 +17,16 @@ describe('readApiFailure', () => {
     });
   });
 
+  it('shows the server’s own sentence when a limit is reached', () => {
+    const result = failure(409, {
+      code: 'limit_reached',
+      message: 'وصلت للحد المسموح: ٢٠٠ طالب.',
+      errors: { limit: ['limit_reached'] },
+    });
+    expect(result.general).toBe('وصلت للحد المسموح: ٢٠٠ طالب.');
+    expect(result.fields).toEqual({});
+  });
+
   it('gives a general message for other failures', () => {
     expect(failure(403).general).toContain('صلاحية');
     expect(failure(404).general).toContain('غير موجود');

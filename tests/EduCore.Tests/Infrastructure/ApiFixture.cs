@@ -165,8 +165,14 @@ public sealed record TestUsers(
         ArgumentNullException.ThrowIfNull(accounts);
         ArgumentNullException.ThrowIfNull(centres);
 
+        var admin = Created(await accounts.CreatePlatformAdminAsync(new NewUser("Platform Admin", "admin@platform.test", null, Password, Roles.PlatformAdmin)));
+        Assert.True(await accounts.MakePlatformSuperAdminAsync(admin));
+
+        // A platform operator: a platform admin without the super admin permission.
+        Created(await accounts.CreatePlatformAdminAsync(new NewUser("Platform Operator", "operator@platform.test", null, Password, Roles.PlatformAdmin)));
+
         return new TestUsers(
-            Created(await accounts.CreatePlatformAdminAsync(new NewUser("Platform Admin", "admin@platform.test", null, Password, Roles.PlatformAdmin))),
+            admin,
             Created(await accounts.CreateCentreUserAsync(centres.Alnoor.Id, new NewUser("Alnoor Manager", "manager@alnoor.test", "01000000001", Password, Roles.Manager))),
             Created(await accounts.CreateCentreUserAsync(centres.Alnoor.Id, new NewUser("Alnoor Employee", null, "01000000002", Password, Roles.Employee))),
             // Same phone number as the Alnoor manager: phone numbers are unique per centre, not globally.

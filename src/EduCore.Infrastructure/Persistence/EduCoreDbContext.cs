@@ -85,6 +85,12 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
 
     public DbSet<CentreImage> CentreImages => Set<CentreImage>();
 
+
+    public DbSet<PlatformBranding> PlatformBrandings => Set<PlatformBranding>();
+
+
+    public DbSet<PlatformImage> PlatformImages => Set<PlatformImage>();
+
     public DbSet<Expense> Expenses => Set<Expense>();
 
     public DbSet<GroupPayRule> GroupPayRules => Set<GroupPayRule>();

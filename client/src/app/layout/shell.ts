@@ -9,6 +9,7 @@ import { platformTitle } from '../core/site';
 import { centreInitial } from '../core/branding';
 import { IconComponent, IconName } from '../shared/icon';
 import { ThemeService } from '../core/theme.service';
+import { PlatformBrandingService } from '../core/platform-branding.service';
 
 interface NavItem {
   path: string;
@@ -18,11 +19,24 @@ interface NavItem {
   exact: boolean;
   /** Shown only when this feature is on. */
   feature?: string;
+  /** Platform super admins only; other platform admins see it disabled with the reason. */
+  superAdminOnly?: boolean;
 }
 
 const platformNavItems: NavItem[] = [
   { path: '/centres', icon: 'centres', label: 'السناتر', managerOnly: false, exact: false },
+  {
+    path: '/platform-settings',
+    icon: 'settings',
+    label: 'إعدادات المنصة',
+    managerOnly: false,
+    exact: false,
+    superAdminOnly: true,
+  },
 ];
+
+/** Why an operator cannot open the platform's settings. */
+const superAdminReason = 'متاحة لمالك المنصة فقط';
 
 const navItems: NavItem[] = [
   { path: '/', icon: 'home', label: 'الرئيسية', managerOnly: false, exact: true },
@@ -97,7 +111,7 @@ const navItems: NavItem[] = [
     <div class="layout" [class.topnav]="topNav()">
       <header class="sidebar">
         <div class="brand">
-          @if (!centres.isPlatform() && centres.centre()?.branding?.logoUrl; as logo) {
+          @if (logoUrl(); as logo) {
             <img class="logo" [src]="logo" alt="" />
           } @else if (!centres.isPlatform()) {
             <span class="brand-mark" aria-hidden="true">{{ initial() }}</span>
@@ -114,12 +128,25 @@ const navItems: NavItem[] = [
           <ul>
             @for (item of items(); track item.path) {
               <li>
-                <a
-                  [routerLink]="item.path"
-                  routerLinkActive="active"
-                  [routerLinkActiveOptions]="{ exact: item.exact }"
-                  ><app-icon [name]="item.icon" /><span>{{ item.label }}</span></a
-                >
+                @if (item.superAdminOnly && !auth.isPlatformSuperAdmin()) {
+                  <span
+                    class="nav-disabled"
+                    role="link"
+                    aria-disabled="true"
+                    [attr.title]="superAdminReason"
+                    ><app-icon [name]="item.icon" /><span
+                      >{{ item.label
+                      }}<small class="nav-reason">{{ superAdminReason }}</small></span
+                    ></span
+                  >
+                } @else {
+                  <a
+                    [routerLink]="item.path"
+                    routerLinkActive="active"
+                    [routerLinkActiveOptions]="{ exact: item.exact }"
+                    ><app-icon [name]="item.icon" /><span>{{ item.label }}</span></a
+                  >
+                }
               </li>
             }
           </ul>
@@ -154,11 +181,22 @@ export class ShellComponent {
   protected readonly centres = inject(CentreService);
   private readonly router = inject(Router);
   private readonly theme = inject(ThemeService);
+  private readonly platformLook = inject(PlatformBrandingService);
 
   protected readonly platformTitle = platformTitle;
+  protected readonly superAdminReason = superAdminReason;
 
   protected title(): string {
     return (this.centres.isPlatform() ? platformTitle : this.centres.centre()?.name) ?? '';
+  }
+
+  /** The centre's logo, or on the platform site the platform's own. */
+  protected logoUrl(): string | null {
+    return (
+      (this.centres.isPlatform()
+        ? this.platformLook.look()?.logoUrl
+        : this.centres.centre()?.branding?.logoUrl) ?? null
+    );
   }
 
   protected initial(): string {

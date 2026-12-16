@@ -34,6 +34,19 @@ public sealed class UserAccountService(UserManager<ApplicationUser> users, EduCo
             : Task.FromResult(AccountResult.Fail("invalid_role"));
     }
 
+    /// <summary>Makes a platform admin a super admin (see <see cref="Roles.PlatformSuperAdmin"/>).</summary>
+    public async Task<bool> MakePlatformSuperAdminAsync(ApplicationUser user)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        if (!user.IsPlatformAdmin)
+        {
+            return false;
+        }
+
+        return await users.IsInRoleAsync(user, Roles.PlatformSuperAdmin)
+            || (await users.AddToRoleAsync(user, Roles.PlatformSuperAdmin)).Succeeded;
+    }
+
     /// <summary>
     /// Finds the user who may sign in with <paramref name="login"/> (an e-mail or a phone number)
     /// within <paramref name="centreId"/>; null means platform administrators only.

@@ -40,10 +40,12 @@ internal static partial class PlatformAdminBootstrap
         }
 
         var fullName = string.IsNullOrWhiteSpace(section["FullName"]) ? "مدير المنصة" : section["FullName"]!;
-        var result = await scope.ServiceProvider.GetRequiredService<UserAccountService>()
-            .CreatePlatformAdminAsync(new NewUser(fullName, email.Trim(), null, password, Roles.PlatformAdmin));
+        var accounts = scope.ServiceProvider.GetRequiredService<UserAccountService>();
+        var result = await accounts.CreatePlatformAdminAsync(new NewUser(fullName, email.Trim(), null, password, Roles.PlatformAdmin));
         if (result.Succeeded)
         {
+            // The first platform administrator owns the platform's settings.
+            await accounts.MakePlatformSuperAdminAsync(result.User!);
             LogCreated(logger, email.Trim());
         }
         else

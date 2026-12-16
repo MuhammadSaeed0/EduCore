@@ -4,14 +4,21 @@ import { firstValueFrom } from 'rxjs';
 import { AuthService, CurrentUser } from '../core/auth.service';
 
 /** Signs a fake user in through the session endpoint, as the app does at start-up. */
-export async function signInAs(role: 'Manager' | 'Employee'): Promise<CurrentUser> {
+export async function signInAs(
+  role: 'Manager' | 'Employee' | 'PlatformOperator' | 'PlatformSuperAdmin',
+): Promise<CurrentUser> {
+  const platform = role === 'PlatformOperator' || role === 'PlatformSuperAdmin';
   const user: CurrentUser = {
     id: 1,
-    fullName: role === 'Manager' ? 'Test Manager' : 'Test Employee',
+    fullName: role === 'Manager' ? 'Test Manager' : platform ? 'Test Platform' : 'Test Employee',
     email: null,
     phone: '01000000001',
-    roles: [role],
-    isPlatformAdmin: false,
+    roles: !platform
+      ? [role]
+      : role === 'PlatformSuperAdmin'
+        ? ['PlatformAdmin', 'PlatformSuperAdmin']
+        : ['PlatformAdmin'],
+    isPlatformAdmin: platform,
   };
   const session = firstValueFrom(TestBed.inject(AuthService).session());
   TestBed.inject(HttpTestingController)

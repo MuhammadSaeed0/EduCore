@@ -19,6 +19,18 @@ export const guestGuard: CanActivateFn = () => {
     .pipe(map((user) => (user ? router.createUrlTree(['/']) : true)));
 };
 
+/** Platform super admins only (the platform's own settings). Operators go back to the centres. */
+export const platformSuperAdminGuard: CanActivateFn = () => {
+  const router = inject(Router);
+  return inject(AuthService)
+    .session()
+    .pipe(
+      map((user) =>
+        user?.roles.includes('PlatformSuperAdmin') ? true : router.createUrlTree(['/centres']),
+      ),
+    );
+};
+
 /** Managers only. Employees are sent to the home page; the API refuses them anyway. */
 export const managerGuard: CanActivateFn = () => {
   const router = inject(Router);

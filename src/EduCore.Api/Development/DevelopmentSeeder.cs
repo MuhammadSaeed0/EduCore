@@ -152,9 +152,17 @@ internal static partial class DevelopmentSeeder
     {
         var centres = await db.Centres.AsNoTracking().ToDictionaryAsync(c => c.Slug, c => c.Id);
 
+        var admin = await accounts.CreatePlatformAdminAsync(new NewUser("مدير المنصة (تجريبي)", "admin@educore.test", null, DevPassword, Roles.PlatformAdmin));
+        if (admin.Succeeded)
+        {
+            await accounts.MakePlatformSuperAdminAsync(admin.User!);
+        }
+
         var results = new List<AccountResult>
         {
-            await accounts.CreatePlatformAdminAsync(new NewUser("مدير المنصة (تجريبي)", "admin@educore.test", null, DevPassword, Roles.PlatformAdmin)),
+            admin,
+            // A platform operator: manages centres but cannot change the platform's settings.
+            await accounts.CreatePlatformAdminAsync(new NewUser("مشغل المنصة (تجريبي)", "operator@educore.test", null, DevPassword, Roles.PlatformAdmin)),
         };
 
         if (centres.TryGetValue("alnoor", out var alnoor))

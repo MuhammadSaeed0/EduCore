@@ -119,12 +119,7 @@ public sealed class PlatformController(PlatformCentreService centres, AuditLog a
         return BrandingHttp.Serve(Response, stored.Value, v);
     }
 
-    private static CentreImageKind? ImageKind(string image) => image switch
-    {
-        "logo" => CentreImageKind.Logo,
-        "login-image" => CentreImageKind.LoginImage,
-        _ => null,
-    };
+    private static CentreImageKind? ImageKind(string image) => BrandingHttp.ImageKind(image);
 
     [HttpPut("centres/{id:int}")]
     public async Task<ActionResult<CentreDetail>> Update(int id, CentreInput request, CancellationToken cancellationToken) =>

@@ -9,7 +9,7 @@ import {
   provideRouter,
 } from '@angular/router';
 import { Observable, firstValueFrom } from 'rxjs';
-import { authGuard, guestGuard } from './auth.guard';
+import { authGuard, guestGuard, platformSuperAdminGuard } from './auth.guard';
 import { authInterceptor } from './auth.interceptor';
 import { AuthService } from './auth.service';
 
@@ -52,6 +52,23 @@ describe('auth guards and interceptor', () => {
     session = { authenticated: true, user: { id: 1, roles: [] } };
     expect(await run(authGuard)).toBe(true);
   });
+
+  it('opens the platform settings to the platform owner only', async () => {
+    session = {
+      authenticated: true,
+      user: { id: 1, roles: ['PlatformAdmin', 'PlatformSuperAdmin'] },
+    };
+    expect(await run(platformSuperAdminGuard)).toBe(true);
+  });
+
+  it.each([[['PlatformAdmin']], [['Manager']], [['Employee']]])(
+    'sends %j away from the platform settings',
+    async (roles: string[]) => {
+      session = { authenticated: true, user: { id: 1, roles } };
+      const result = await run(platformSuperAdminGuard);
+      expect(router.serializeUrl(result as UrlTree)).toBe('/centres');
+    },
+  );
 
   it('sends signed-in users away from the sign-in page', async () => {
     session = { authenticated: true, user: { id: 1, roles: [] } };

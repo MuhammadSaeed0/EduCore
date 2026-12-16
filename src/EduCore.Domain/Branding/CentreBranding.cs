@@ -49,20 +49,17 @@ public enum BrandingShadow
 }
 
 /// <summary>
-/// A centre's look: colour, layout, sign-in style and receipt footer. At most one row per centre;
-/// without one the defaults apply. Images are stored in <see cref="CentreImage"/>, and their
-/// versions here, so reading the branding never loads image data.
+/// A look: colour, layout, sign-in style and receipt footer, and fine tuning on top of a design.
+/// Stored once per centre (<see cref="CentreBranding"/>) and once for the platform site
+/// (<see cref="PlatformBranding"/>), in separate tables so neither can change the other.
+/// Images are stored apart, and only their versions here, so reading a look never loads image data.
 /// </summary>
-public class CentreBranding : ITenantEntity
+public abstract class BrandingLook
 {
     public const int ColorLength = 7;
     public const int ReceiptFooterMaxLength = 150;
     public const int AllowedThemesMaxLength = 60;
     public const int ThemeIdMaxLength = 20;
-
-    public int Id { get; set; }
-
-    public int CentreId { get; set; }
 
     /// <summary>"#rrggbb", lower case; null for the default colour.</summary>
     public string? PrimaryColor { get; set; }
@@ -125,14 +122,33 @@ public class CentreBranding : ITenantEntity
     public DateTime? UpdatedAtUtc { get; set; }
 }
 
+/// <summary>A centre's look. At most one row per centre; without one the defaults apply.</summary>
+public class CentreBranding : BrandingLook, ITenantEntity
+{
+    public int Id { get; set; }
+
+    public int CentreId { get; set; }
+}
+
+/// <summary>
+/// The platform administration site's own look. One row at most (<see cref="SingleId"/>); it is not
+/// a tenant entity and no centre reads it.
+/// </summary>
+public class PlatformBranding : BrandingLook
+{
+    public const int SingleId = 1;
+
+    public int Id { get; set; } = SingleId;
+}
+
 public enum CentreImageKind
 {
     Logo = 1,
     LoginImage = 2,
 }
 
-/// <summary>An uploaded picture of a centre (PNG, JPEG or WebP; checked by content, never by name).</summary>
-public class CentreImage : ITenantEntity
+/// <summary>An uploaded picture (PNG, JPEG or WebP; checked by content, never by name).</summary>
+public abstract class BrandingImage
 {
     public const int ContentTypeMaxLength = 20;
     public const int LogoMaxBytes = 200 * 1024;
@@ -140,11 +156,18 @@ public class CentreImage : ITenantEntity
 
     public int Id { get; set; }
 
-    public int CentreId { get; set; }
-
     public CentreImageKind Kind { get; set; }
 
     public string ContentType { get; set; } = "";
 
     public byte[] Data { get; set; } = [];
 }
+
+/// <summary>A centre's picture.</summary>
+public class CentreImage : BrandingImage, ITenantEntity
+{
+    public int CentreId { get; set; }
+}
+
+/// <summary>A picture of the platform site.</summary>
+public class PlatformImage : BrandingImage;

@@ -198,6 +198,9 @@ describe('platform pages', () => {
       http.expectOne('/api/platform/plans').flush(plans);
       await harness.fixture.whenStable();
       http.expectOne('/api/platform/centres/5/features').flush(centreFeatures);
+      http
+        .expectOne('/api/platform/centres/5/limits')
+        .flush([{ key: 'students', name: 'الطلاب', usage: 3, value: 5, isUnlimited: false }]);
       http.expectOne('/api/platform/centres/5/branding').flush(brandingSettings);
       http
         .expectOne('/api/platform/centres/5/audit?page=1')
@@ -237,13 +240,14 @@ describe('platform pages', () => {
         'النطاقات',
         'المديرون',
         'المميزات',
+        'الحدود',
         'الشكل',
         'سجل العمليات',
       ]);
       const branding = el.querySelector<HTMLElement>('#branding-title')!;
       const scroll = vi.fn();
       branding.scrollIntoView = scroll;
-      shortcuts[5].click();
+      shortcuts[6].click();
       await harness.fixture.whenStable();
       expect(scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
       for (const id of ['details-title', 'plan-title', 'domains-title', 'managers-title']) {

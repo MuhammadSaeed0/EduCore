@@ -110,9 +110,14 @@ export function toWesternDigits(text: string): string {
 
 export function roleName(role: string): string {
   return (
-    ({ Manager: 'مدير', Employee: 'موظف', PlatformAdmin: 'مدير المنصة' } as Record<string, string>)[
-      role
-    ] ?? role
+    (
+      {
+        Manager: 'مدير',
+        Employee: 'موظف',
+        PlatformAdmin: 'مدير المنصة',
+        PlatformSuperAdmin: 'مالك المنصة',
+      } as Record<string, string>
+    )[role] ?? role
   );
 }
 

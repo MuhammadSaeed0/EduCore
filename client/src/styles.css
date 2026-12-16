@@ -501,6 +501,27 @@ fieldset.schedules > button {
   color: var(--sidebar-muted);
 }
 
+/* A page this account may not open: shown, not linked, with the reason under its name. */
+.sidenav .nav-disabled {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.75rem;
+  border-radius: var(--radius-md);
+  color: var(--sidebar-muted);
+  cursor: not-allowed;
+}
+
+.sidenav .nav-disabled > span {
+  display: flex;
+  flex-direction: column;
+}
+
+.sidenav .nav-reason {
+  font-size: 0.75rem;
+}
+
 .sidenav a:hover {
   background: var(--nav-hover-bg);
   color: var(--nav-hover-text);

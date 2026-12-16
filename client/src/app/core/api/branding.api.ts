@@ -90,24 +90,33 @@ export const imageMaxBytes: Record<BrandingImage, number> = {
  * A centre's look: the signed-in manager's own centre, or with a centre id, any centre on the
  * platform site (same rules on the server).
  */
+/**
+ * Whose look: null for the signed-in manager's own centre, a centre id on the platform site,
+ * or 'platform' for the platform site's own look.
+ */
+export type BrandingTarget = number | null | 'platform';
+
 @Injectable({ providedIn: 'root' })
 export class BrandingApi {
   private readonly http = inject(HttpClient);
 
-  private base(centreId: number | null): string {
+  private base(centreId: BrandingTarget): string {
+    if (centreId === 'platform') {
+      return '/api/platform/branding';
+    }
     return centreId === null ? '/api/branding' : `/api/platform/centres/${centreId}/branding`;
   }
 
-  settings(centreId: number | null): Observable<BrandingSettings> {
+  settings(centreId: BrandingTarget): Observable<BrandingSettings> {
     return this.http.get<BrandingSettings>(this.base(centreId));
   }
 
-  update(centreId: number | null, input: BrandingInput): Observable<BrandingSettings> {
+  update(centreId: BrandingTarget, input: BrandingInput): Observable<BrandingSettings> {
     return this.http.put<BrandingSettings>(this.base(centreId), input);
   }
 
   setImage(
-    centreId: number | null,
+    centreId: BrandingTarget,
     image: BrandingImage,
     file: File,
   ): Observable<BrandingSettings> {
@@ -116,12 +125,12 @@ export class BrandingApi {
     return this.http.put<BrandingSettings>(`${this.base(centreId)}/${image}`, form);
   }
 
-  removeImage(centreId: number | null, image: BrandingImage): Observable<BrandingSettings> {
+  removeImage(centreId: BrandingTarget, image: BrandingImage): Observable<BrandingSettings> {
     return this.http.delete<BrandingSettings>(`${this.base(centreId)}/${image}`);
   }
 
   /** Where to show a stored picture: the centre's public URL, or the platform's copy. */
-  imageUrl(centreId: number | null, image: BrandingImage, version: number): string {
+  imageUrl(centreId: BrandingTarget, image: BrandingImage, version: number): string {
     return centreId === null
       ? `/api/centre/${image}?v=${version}`
       : `${this.base(centreId)}/${image}?v=${version}`;

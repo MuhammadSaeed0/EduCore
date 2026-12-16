@@ -4,6 +4,12 @@ namespace EduCore.Infrastructure.Identity;
 public static class Roles
 {
     public const string PlatformAdmin = "PlatformAdmin";
+
+    /// <summary>
+    /// Given on top of <see cref="PlatformAdmin"/>: may change the platform's own settings (its look).
+    /// Platform admins without it are operators: they manage centres but see those settings disabled.
+    /// </summary>
+    public const string PlatformSuperAdmin = "PlatformSuperAdmin";
     public const string Manager = "Manager";
     public const string Employee = "Employee";
 
@@ -18,6 +24,7 @@ public static class Roles
         (1, PlatformAdmin),
         (2, Manager),
         (3, Employee),
+        (4, PlatformSuperAdmin),
     ];
 }
 

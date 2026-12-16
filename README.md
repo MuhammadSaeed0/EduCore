@@ -58,7 +58,8 @@ e-mail or the phone number (`+20 100 000 0001` and Arabic digits also work).
 | alnoor.localhost | `manager@alnoor.test` or `01000000001` | Manager |
 | alnoor.localhost | `01000000002` | Employee |
 | mostakbal.localhost | `manager@mostakbal.test` or `01000000001` | Manager |
-| admin.localhost | `admin@educore.test` | PlatformAdmin |
+| admin.localhost | `admin@educore.test` | PlatformAdmin, PlatformSuperAdmin |
+| admin.localhost | `operator@educore.test` | PlatformAdmin (operator) |
 
 Each centre also gets the default grades and subjects, and Alnoor and Mostakbal get a few fictional
 teachers, groups and students.
@@ -191,6 +192,9 @@ controller's `[PlatformOnly]` filter checks again. On a platform host, centre AP
 | `POST centres/{id}/domains`, `DELETE …/domains/{domainId}`, `PUT …/domains/{domainId}/primary` | add, remove (not the primary), make primary |
 | `POST centres/{id}/managers` | a manager account with a temporary password |
 | `GET centres/{id}/features`, `PUT centres/{id}/features/{key}` | the centre's features, switched on or off for it within its plan (same rules as the manager's switch, recorded as a platform action) |
+| `GET centres/{id}/limits`, `PUT centres/{id}/limits` | the centre's limits with current usage; set a value or unlimited per key (see [Centre limits](#centre-limits)) |
+| `GET branding`, `PUT branding`, `PUT/DELETE branding/{logo\|login-image}` | the platform site's own look (`PlatformSuperAdmin` only, see [Platform settings](#platform-settings)) |
+| `GET branding/view`, `GET branding/{logo\|login-image}` | the platform's look as the site applies it; anonymous, platform hosts only |
 
 The Angular client serves both sites from the same build: when `/api/centre` answers
 `platform_site`, only the platform routes match (`siteMatch`), with the centres list, a new-centre
@@ -201,6 +205,53 @@ cannot be a platform host (`reserved`). Every change that affects how a host res
 name, plan, domains) drops the cached resolution of the centre's hosts, so it applies on the
 next request. Centres are never deleted; suspend them instead. Every platform action is
 recorded in that centre's audit trail (`GET centres/{id}/audit`).
+
+### Platform roles
+
+Every platform account has `PlatformAdmin`. `PlatformSuperAdmin` is given on top of it to the
+account that owns the platform: the migration `PlatformBrandingAndSuperAdmin` gives it to every
+platform admin that existed then, and `PlatformAdminBootstrap` gives it to the first admin it
+creates. Other platform admins are operators: they manage centres, and see "إعدادات المنصة"
+in the menu disabled with the reason. The role is read from the sign-in cookie, so an account
+given it signs out and in again.
+
+## Centre limits
+
+The platform caps what each centre may add (`CentreLimits`, one row per centre and key,
+tenant-filtered). No row, or `IsUnlimited`, means no check at all. The keys and their Arabic names
+live in code (`LimitKeys`), each with how its usage is counted:
+
+| Key | Counts |
+| --- | --- |
+| `students`, `teachers`, `groups`, `grades`, `subjects` | active (not archived) |
+| `staff` | active accounts of the centre |
+| `enrollments` | current (not ended) |
+| `exams`, `charges`, `attendance_sessions` | all |
+| `expenses`, `payments`, `payouts` | not voided |
+
+Each create path asks `LimitService.RefusalAsync(key, adding)` before it inserts. A refusal is
+`409` with `code: "limit_reached"` and an Arabic `message` such as «وصلت للحد المسموح: ٢٠٠ طالب.»,
+which the client shows as it is. Bulk requests (generating a month's charges) count as a whole:
+if they do not all fit, nothing is added. Editing, deleting, archiving, voiding and restoring are
+never limited; archiving or voiding frees a place. Lowering a limit under current usage is
+allowed and deletes nothing; the platform page warns about it. Every change is recorded in the
+centre's trail as `platform.limit_set` with the old and new value. Centres read their own limits
+and usage at `GET /api/limits` (managers; settings tab "الحدود والاستخدام") and have no way to
+change them. Platform admins adding a manager from the platform site are not limited.
+
+The check and the insert are not one transaction, so two creates at the same instant can both
+pass when one place is left; a centre can go over its limit by the few requests racing.
+
+## Platform settings
+
+The platform site has its own look (`PlatformBrandings`, one row, not a tenant entity; pictures
+in `PlatformImages`), edited at `/platform-settings` ("إعدادات المنصة") with the same editor and
+the same colour, contrast and surface rules as a centre's: primary colours, text and surface
+colours, logo, fonts, corners and density, and the default design. `BrandingService.ForPlatform`
+runs the centre branding code against these tables, with every choice available. No centre reads
+them and the platform never reads a centre's look for itself, so a change on either side leaves
+the other untouched. The site applies it from `GET /api/platform/branding/view`, the sign-in page
+included.
 
 ## Audit trail
 
@@ -217,7 +268,7 @@ throws on any update or delete of one.
 | `books` | `month_closed` (month), `month_reopened` (month, reason) |
 | `students` | student and group archived / restored (only when the state changes), enrollment ended |
 | `settings` | `feature_set`, `password_changed`, branding, staff accounts (`staff_added`, `staff_role_set`, `staff_deactivated`, `staff_reactivated`, `staff_password_set`) |
-| `platform` | centre created / updated, status, plan, domains, manager added |
+| `platform` | centre created / updated, status, plan, domains, manager added, `limit_set` (key, old, new) |
 
 Each entry keeps the centre, the user's id and name at the time, whether it came from the
 platform site, the action, the entity reference and a small JSON of details (never passwords,
