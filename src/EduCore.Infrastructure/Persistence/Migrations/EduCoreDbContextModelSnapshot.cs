@@ -1003,6 +1003,48 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EduCore.Domain.Limits.CentreLimit", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsUnlimited")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<int?>("UpdatedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Value")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_CentreLimits_CentreId_Id");
+
+                    b.HasIndex("UpdatedByUserId");
+
+                    b.HasIndex("CentreId", "Key")
+                        .IsUnique();
+
+                    b.ToTable("CentreLimits", (string)null);
+                });
+
             modelBuilder.Entity("EduCore.Domain.Payroll.GroupPayRule", b =>
                 {
                     b.Property<int>("Id")
@@ -2023,6 +2065,20 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.HasOne("EduCore.Infrastructure.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("VoidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Limits.CentreLimit", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 

@@ -1,3 +1,4 @@
+using EduCore.Infrastructure.Limits;
 using EduCore.Domain.Expenses;
 using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Billing;
@@ -55,7 +56,7 @@ public sealed record ProfitReport(
     IReadOnlyList<ExpenseCategoryLine> Categories);
 
 /// <summary>Expenses (managers only) and the month's profit. Each change is one SaveChanges, audited in it.</summary>
-public sealed class ExpenseService(EduCoreDbContext db, CentreClock clock, AuditLog audit, BooksService books)
+public sealed class ExpenseService(EduCoreDbContext db, CentreClock clock, AuditLog audit, BooksService books, LimitService limits)
 {
     private const int Attempts = 3;
 
@@ -157,6 +158,11 @@ public sealed class ExpenseService(EduCoreDbContext db, CentreClock clock, Audit
         if (errors.Any)
         {
             return Result<ExpenseView>.Invalid(errors);
+        }
+
+        if (await limits.RefusalAsync(LimitKeys.Expenses, 1, cancellationToken) is { } refusal)
+        {
+            return Result<ExpenseView>.LimitReached(refusal);
         }
 
         var last = await db.Expenses.MaxAsync(e => (int?)e.Number, cancellationToken) ?? 0;

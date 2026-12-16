@@ -3,12 +3,19 @@ import { RouterLink } from '@angular/router';
 import { BrandingEditorComponent } from '../../shared/branding-editor';
 import { CatalogEditorComponent } from './catalog-editor';
 import { FeaturesEditorComponent } from '../../shared/features-editor';
+import { LimitsEditorComponent } from '../../shared/limits-editor';
 import { ConfirmService } from '../../shared/confirm';
 import { HasUnsavedChanges } from '../../shared/unsaved-changes';
 
 @Component({
   selector: 'app-settings-page',
-  imports: [RouterLink, BrandingEditorComponent, CatalogEditorComponent, FeaturesEditorComponent],
+  imports: [
+    RouterLink,
+    BrandingEditorComponent,
+    CatalogEditorComponent,
+    FeaturesEditorComponent,
+    LimitsEditorComponent,
+  ],
   template: `
     <div class="page-header">
       <div>
@@ -47,6 +54,9 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
         @case ('branding') {
           <app-branding-editor />
         }
+        @case ('limits') {
+          <app-limits-editor />
+        }
         @case ('catalog') {
           <app-catalog-editor kind="grades" />
           <app-catalog-editor kind="subjects" />
@@ -63,6 +73,7 @@ export class SettingsPage implements HasUnsavedChanges {
     { id: 'features', label: 'الميزات' },
     { id: 'branding', label: 'شكل السنتر' },
     { id: 'catalog', label: 'الصفوف والمواد' },
+    { id: 'limits', label: 'الحدود والاستخدام' },
   ];
   protected readonly current = signal<SettingsTab>('features');
 
@@ -88,4 +99,4 @@ export class SettingsPage implements HasUnsavedChanges {
   }
 }
 
-type SettingsTab = 'features' | 'branding' | 'catalog';
+type SettingsTab = 'features' | 'branding' | 'catalog' | 'limits';

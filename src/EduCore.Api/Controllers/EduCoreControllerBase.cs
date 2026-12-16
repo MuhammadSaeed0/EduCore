@@ -19,6 +19,10 @@ public abstract class EduCoreControllerBase : ControllerBase
                 statusCode: StatusCodes.Status404NotFound,
                 title: "Not found.",
                 extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.NotFound }),
+            ResultStatus.Conflict when result.Message is not null => Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "A limit set for the centre was reached.",
+                extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.LimitReached, ["message"] = result.Message }),
             ResultStatus.Conflict => Errors(StatusCodes.Status409Conflict, "The request conflicts with existing data.", result.Errors),
             _ => Errors(StatusCodes.Status400BadRequest, "One or more values are invalid.", result.Errors),
         };

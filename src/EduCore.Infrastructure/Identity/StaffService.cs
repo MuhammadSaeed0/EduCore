@@ -1,3 +1,4 @@
+using EduCore.Infrastructure.Limits;
 using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Persistence;
@@ -31,7 +32,8 @@ public sealed class StaffService(
     EduCoreDbContext db,
     ITenantContext tenant,
     AuditLog audit,
-    CentreLocks locks)
+    CentreLocks locks,
+    LimitService limits)
 {
     public async Task<IReadOnlyList<StaffView>> ListAsync(CancellationToken cancellationToken = default)
     {
@@ -75,6 +77,11 @@ public sealed class StaffService(
             if (!await IsActiveManagerAsync(actorId, ct))
             {
                 return Result<StaffView>.Conflict("id", ErrorCodes.NotManager);
+            }
+
+            if (await limits.RefusalAsync(LimitKeys.Staff, 1, ct) is { } refusal)
+            {
+                return Result<StaffView>.LimitReached(refusal);
             }
 
             return await CreateAsync(fullName, role!, input, errors, ct);

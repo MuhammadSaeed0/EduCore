@@ -1,3 +1,4 @@
+using EduCore.Infrastructure.Limits;
 using EduCore.Domain.Academics;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Persistence;
@@ -9,7 +10,7 @@ public sealed record TeacherInput(string? FullName, string? Phone, string? Notes
 
 public sealed record TeacherView(int Id, string FullName, string? Phone, string? Notes, bool IsActive);
 
-public sealed class TeacherService(EduCoreDbContext db)
+public sealed class TeacherService(EduCoreDbContext db, LimitService limits)
 {
     public async Task<IReadOnlyList<TeacherView>> ListAsync(bool includeArchived, CancellationToken cancellationToken = default) =>
         await db.Teachers.AsNoTracking()
@@ -42,6 +43,11 @@ public sealed class TeacherService(EduCoreDbContext db)
         Teacher? teacher;
         if (id is null)
         {
+            if (await limits.RefusalAsync(LimitKeys.Teachers, 1, cancellationToken) is { } refusal)
+            {
+                return Result<TeacherView>.LimitReached(refusal);
+            }
+
             teacher = new Teacher();
             db.Teachers.Add(teacher);
         }

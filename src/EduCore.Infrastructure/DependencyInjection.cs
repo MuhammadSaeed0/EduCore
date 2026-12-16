@@ -1,3 +1,4 @@
+using EduCore.Infrastructure.Limits;
 using EduCore.Infrastructure.Exams;
 using EduCore.Infrastructure.Expenses;
 using EduCore.Infrastructure.Payroll;
@@ -52,6 +53,7 @@ public static class DependencyInjection
         services.AddSingleton<CentreClock>();
         services.AddSingleton(new CentreLockOptions(configuration.GetValue("Locks:TimeoutMilliseconds", 10_000)));
         services.AddScoped<CentreLocks>();
+        services.AddScoped<LimitService>();
         services.AddScoped<CatalogService>();
         services.AddScoped<TeacherService>();
         services.AddScoped<GroupService>();

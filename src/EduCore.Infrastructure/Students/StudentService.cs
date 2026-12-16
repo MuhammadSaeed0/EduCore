@@ -1,3 +1,4 @@
+using EduCore.Infrastructure.Limits;
 using System.Globalization;
 using EduCore.Domain.Students;
 using EduCore.Infrastructure.Auditing;
@@ -67,7 +68,7 @@ public sealed record SimilarStudent(int Id, string FullName, string? Phone, stri
 
 public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize);
 
-public sealed class StudentService(EduCoreDbContext db, CentreClock clock, AuditLog audit)
+public sealed class StudentService(EduCoreDbContext db, CentreClock clock, AuditLog audit, LimitService limits)
 {
     public async Task<PagedResult<StudentListItem>> ListAsync(StudentQuery query, CancellationToken cancellationToken = default)
     {
@@ -191,6 +192,11 @@ public sealed class StudentService(EduCoreDbContext db, CentreClock clock, Audit
 
         if (student is null)
         {
+            if (await limits.RefusalAsync(LimitKeys.Students, 1, cancellationToken) is { } refusal)
+            {
+                return Result<StudentView>.LimitReached(refusal);
+            }
+
             student = new Student { JoinedOn = input.JoinedOn ?? clock.Today };
             db.Students.Add(student);
         }

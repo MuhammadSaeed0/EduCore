@@ -66,6 +66,7 @@ const actionNames: Record<string, string> = {
   'platform.domain_removed': 'حذف نطاق',
   'platform.domain_primary_set': 'تعيين النطاق الأساسي',
   'platform.manager_added': 'إضافة مدير',
+  'platform.limit_set': 'تغيير حد',
 };
 
 export function auditActionName(action: string): string {
@@ -181,7 +182,16 @@ export function describeAudit(item: AuditItem): string {
       return ref;
     case 'platform.manager_added':
       return text(d['fullName']);
+    case 'platform.limit_set':
+      return `${text(d['name']) || ref}: من ${limitText(d['old'])} إلى ${limitText(d['new'])}`;
     default:
       return '';
   }
+}
+
+/** A limit as the audit stored it: a number, or "unlimited". */
+function limitText(value: unknown): string {
+  return value === 'unlimited' || value === undefined || value === null
+    ? 'بلا حد'
+    : new Intl.NumberFormat('ar-EG').format(Number(value));
 }

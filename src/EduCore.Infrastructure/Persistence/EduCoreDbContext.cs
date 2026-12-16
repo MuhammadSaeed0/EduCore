@@ -43,6 +43,8 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
 
     public DbSet<CentreDomain> CentreDomains => Set<CentreDomain>();
 
+    public DbSet<Domain.Limits.CentreLimit> CentreLimits => Set<Domain.Limits.CentreLimit>();
+
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     public DbSet<Grade> Grades => Set<Grade>();
