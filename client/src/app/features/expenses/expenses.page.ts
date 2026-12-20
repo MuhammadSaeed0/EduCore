@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
@@ -24,7 +25,7 @@ const pageSize = 50;
  */
 @Component({
   selector: 'app-expenses-page',
-  imports: [DateInput, RouterLink, FieldErrorsComponent],
+  imports: [CardLabelsDirective, DateInput, RouterLink, FieldErrorsComponent],
   template: `
     <div class="page-header">
       <h1>المصروفات</h1>
@@ -123,7 +124,7 @@ const pageSize = 50;
       <p class="total">إجمالي المصروفات في هذه الفترة: {{ money(p.amountPiasters) }}</p>
     }
 
-    <table class="data">
+    <table appCardLabels class="data">
       <thead>
         <tr>
           <th scope="col">رقم</th>

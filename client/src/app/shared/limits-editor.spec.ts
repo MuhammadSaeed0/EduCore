@@ -47,7 +47,7 @@ describe('LimitsEditorComponent', () => {
 
   it('shows a centre its usage and limits, read-only', async () => {
     const fixture = await render(null);
-    expect(row(fixture, 'students').textContent).toContain('٣ / ٥');
+    expect(row(fixture, 'students').textContent).toContain('3 / 5');
     expect(row(fixture, 'teachers').textContent).toContain('بلا حد');
     expect(el(fixture).querySelector('input')).toBeNull();
     expect(el(fixture).querySelector('.save-row')).toBeNull();
@@ -81,7 +81,7 @@ describe('LimitsEditorComponent', () => {
     ]);
     await fixture.whenStable();
     expect(el(fixture).textContent).toContain('تم حفظ الحدود');
-    expect(row(fixture, 'teachers').textContent).toContain('٧ / ١٠');
+    expect(row(fixture, 'teachers').textContent).toContain('7 / 10');
   });
 
   it('warns, without blocking, when a limit goes under what is used', async () => {

@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { DOCUMENT } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -32,7 +33,7 @@ function readPaper(): Paper {
 /** A payment's receipt, ready to print. Managers can void it; it then stays here marked as voided. */
 @Component({
   selector: 'app-receipt-page',
-  imports: [RouterLink],
+  imports: [CardLabelsDirective, RouterLink],
   template: `
     @if (error(); as message) {
       <p class="status error" role="alert">{{ message }}</p>
@@ -94,7 +95,7 @@ function readPaper(): Paper {
           }
         </dl>
 
-        <table class="data">
+        <table appCardLabels class="data">
           <thead>
             <tr>
               <th scope="col">الشهر</th>

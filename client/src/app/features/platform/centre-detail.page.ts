@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { DOCUMENT } from '@angular/common';
 import { Component, OnInit, WritableSignal, inject, signal, viewChild } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
@@ -19,6 +20,7 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
 @Component({
   selector: 'app-platform-centre-detail-page',
   imports: [
+    CardLabelsDirective,
     ReactiveFormsModule,
     RouterLink,
     FieldErrorsComponent,
@@ -122,7 +124,7 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
 
       <section class="card" aria-labelledby="domains-title">
         <h2 id="domains-title">النطاقات</h2>
-        <table class="data">
+        <table appCardLabels class="data">
           <thead>
             <tr>
               <th scope="col">النطاق</th>
@@ -181,7 +183,7 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
 
       <section class="card" aria-labelledby="managers-title">
         <h2 id="managers-title">المديرون</h2>
-        <table class="data">
+        <table appCardLabels class="data">
           <thead>
             <tr>
               <th scope="col">الاسم</th>

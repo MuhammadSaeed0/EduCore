@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
@@ -13,7 +14,7 @@ import { scheduleText } from './schedule-text';
 /** Groups of the centre, filtered by subject, grade and teacher. */
 @Component({
   selector: 'app-groups-page',
-  imports: [RouterLink],
+  imports: [CardLabelsDirective, RouterLink],
   template: `
     <div class="page-header">
       <h1>المجموعات</h1>
@@ -69,7 +70,7 @@ import { scheduleText } from './schedule-text';
       <p class="status error" role="alert">{{ message }}</p>
     }
 
-    <table class="data">
+    <table appCardLabels class="data">
       <thead>
         <tr>
           <th scope="col">المجموعة</th>

@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -13,7 +14,10 @@ describe('ShellComponent', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       providers: [
-        provideRouter([{ path: '', component: ShellComponent }]),
+        provideRouter([
+          { path: '', component: ShellComponent },
+          { path: '**', component: ShellComponent },
+        ]),
         provideHttpClient(),
         provideHttpClientTesting(),
       ],
@@ -107,6 +111,36 @@ describe('ShellComponent', () => {
       'سجل العمليات',
       'الإعدادات',
     ]);
+  });
+
+  it('keeps four pages in the phone bar and puts the rest behind «المزيد»', async () => {
+    await signInAs('Manager');
+    const el = await render();
+    const items = Array.from(el.querySelectorAll('nav li'));
+    expect(items.filter((li) => !li.classList.contains('extra')).length).toBe(5);
+    expect(items.filter((li) => li.classList.contains('extra')).length).toBe(9);
+
+    const more = el.querySelector<HTMLButtonElement>('nav .more-toggle')!;
+    expect(more.textContent!.trim()).toBe('المزيد');
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    more.click();
+    TestBed.inject(ApplicationRef).tick();
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('nav')!.classList).toContain('more-open');
+
+    // Picking a page closes the menu.
+    el.querySelector<HTMLAnchorElement>('nav li.extra a')!.click();
+    TestBed.inject(ApplicationRef).tick();
+    expect(el.querySelector('nav')!.classList).not.toContain('more-open');
+  });
+
+  it('shows no «المزيد» when every page fits in the bar', async () => {
+    TestBed.inject(CentreService).centre.set(null);
+    usePlatform();
+    await signInAs('Manager');
+    const el = await render();
+    expect(el.querySelector('nav .more-toggle')).toBeNull();
+    expect(el.querySelector('nav li.extra')).toBeNull();
   });
 
   it('hides settings from employees', async () => {

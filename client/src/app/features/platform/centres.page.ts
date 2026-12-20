@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PlatformApi } from '../../core/api/platform.api';
@@ -8,7 +9,7 @@ import { centreStatusNames, planName } from '../../shared/format';
 /** All centres on the platform, with their plan, status and primary domain. */
 @Component({
   selector: 'app-platform-centres-page',
-  imports: [RouterLink],
+  imports: [CardLabelsDirective, RouterLink],
   template: `
     <div class="page-header">
       <h1>السناتر</h1>
@@ -19,7 +20,7 @@ import { centreStatusNames, planName } from '../../shared/format';
       <p class="status error" role="alert">{{ message }}</p>
     }
 
-    <table class="data card">
+    <table appCardLabels class="data card">
       <thead>
         <tr>
           <th scope="col">السنتر</th>

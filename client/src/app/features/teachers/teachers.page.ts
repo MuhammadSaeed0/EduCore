@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
@@ -12,7 +13,7 @@ import { toWesternDigits } from '../../shared/format';
 /** Teachers of the centre. Everyone can view; managers add, edit, archive and restore. */
 @Component({
   selector: 'app-teachers-page',
-  imports: [ReactiveFormsModule, FieldErrorsComponent],
+  imports: [CardLabelsDirective, ReactiveFormsModule, FieldErrorsComponent],
   template: `
     <div class="page-header">
       <h1>المدرسون</h1>
@@ -95,7 +96,7 @@ import { toWesternDigits } from '../../shared/format';
       <p class="status error" role="alert">{{ message }}</p>
     }
 
-    <table class="data">
+    <table appCardLabels class="data">
       <thead>
         <tr>
           <th scope="col">الاسم</th>

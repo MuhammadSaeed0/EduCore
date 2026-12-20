@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, inject, input, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
@@ -23,7 +24,7 @@ const labels: Record<CatalogKind, { title: string; one: string }> = {
 /** Add, rename, reorder (grades), archive and restore the centre's grades or subjects. */
 @Component({
   selector: 'app-catalog-editor',
-  imports: [ReactiveFormsModule, FieldErrorsComponent],
+  imports: [CardLabelsDirective, ReactiveFormsModule, FieldErrorsComponent],
   template: `
     <section class="card" [attr.aria-labelledby]="kind() + '-title'">
       <h2 [id]="kind() + '-title'">{{ label().title }}</h2>
@@ -66,7 +67,7 @@ const labels: Record<CatalogKind, { title: string; one: string }> = {
         عرض المؤرشف
       </label>
 
-      <table class="data">
+      <table appCardLabels class="data">
         <thead>
           <tr>
             <th scope="col">{{ label().one }}</th>

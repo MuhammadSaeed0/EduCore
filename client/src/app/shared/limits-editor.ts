@@ -1,8 +1,9 @@
+import { CardLabelsDirective } from './card-labels';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { LimitInput, LimitState, LimitsApi } from '../core/api/limits.api';
 import { FieldErrors, errorMessage, failureText, readApiFailure } from './errors';
 
-const numbers = new Intl.NumberFormat('ar-EG');
+const numbers = new Intl.NumberFormat('ar-EG-u-nu-latn');
 
 interface Draft {
   value: string;
@@ -14,6 +15,7 @@ interface Draft {
  * changed or made unlimited; without it (the centre's own settings) the list is read-only.
  */
 @Component({
+  imports: [CardLabelsDirective],
   selector: 'app-limits-editor',
   template: `
     <section class="card" aria-labelledby="limits-title">
@@ -32,7 +34,7 @@ interface Draft {
       @if (saved()) {
         <p class="status success" role="status">تم حفظ الحدود.</p>
       }
-      <table class="data limits">
+      <table appCardLabels class="data limits">
         <thead>
           <tr>
             <th scope="col">العنصر</th>

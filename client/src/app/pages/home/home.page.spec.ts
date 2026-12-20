@@ -80,8 +80,8 @@ describe('home page', () => {
       Array.from(r.querySelectorAll('td')).map((td) => td.textContent!.trim()),
     );
     expect(rows).toEqual([
-      ['صباح الأحد', '9:00 ص - 10:30 ص', 'تسجيل الحضور'],
-      ['مساء الأحد', '6:00 م - 7:30 م', 'تسجيل الحضور'],
+      ['صباح الأحد', '9:00\u00a0ص - 10:30\u00a0ص', 'تسجيل الحضور'],
+      ['مساء الأحد', '6:00\u00a0م - 7:30\u00a0م', 'تسجيل الحضور'],
     ]);
     expect(section.querySelector('a.button')!.getAttribute('href')).toBe(
       '/groups/3/attendance/2026-12-13',

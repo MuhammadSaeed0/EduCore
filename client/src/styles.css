@@ -283,6 +283,16 @@ input[type='radio'] {
   accent-color: var(--primary);
 }
 
+/* Fingers need a bigger box than a mouse pointer. */
+@media (pointer: coarse) {
+  input[type='checkbox'],
+  input[type='radio'] {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex: none;
+  }
+}
+
 input[type='checkbox']:focus-visible,
 input[type='radio']:focus-visible {
   outline: 3px solid var(--primary);
@@ -495,6 +505,33 @@ fieldset.schedules > button {
   color: var(--sidebar-text);
   text-decoration: none;
   transition: background-color 150ms var(--ease);
+}
+
+.sidenav .more-item {
+  display: none;
+}
+
+.sidenav .more-toggle {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-width: 4.25rem;
+  min-height: 3.25rem;
+  padding: 0.35rem 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+.sidenav .more-toggle:hover {
+  background: var(--surface-2);
 }
 
 .sidenav a .icon {
@@ -836,6 +873,50 @@ fieldset.schedules > button {
     display: none;
   }
 
+  /* Four pages in the bar, the rest behind «المزيد», opening as rows above it. */
+  .sidenav li,
+  .layout.topnav .sidenav li {
+    flex: 1 1 0;
+  }
+
+  .sidenav li.extra {
+    display: none;
+  }
+
+  .sidenav .more-item {
+    display: block;
+  }
+
+  .sidenav.more-open ul {
+    flex-wrap: wrap;
+  }
+
+  /* A full-width break between the opened rows and the bar's own row. */
+  .sidenav.more-open ul::before {
+    content: '';
+    flex-basis: 100%;
+    order: 0;
+  }
+
+  .sidenav.more-open li.extra {
+    display: block;
+    flex: 0 0 25%;
+    order: -1;
+  }
+
+  .sidenav.more-open li.more-item {
+    border-top: 1px solid var(--border);
+  }
+
+  .sidenav.more-open li:not(.extra) {
+    border-top: 1px solid var(--border);
+  }
+
+  .sidenav:not(.more-open):has(li.extra a.active) .more-toggle,
+  .sidenav.more-open .more-toggle {
+    color: var(--link);
+  }
+
   .content,
   :root[data-density='compact'] .content {
     padding: 1rem 1rem 5.5rem;
@@ -1171,6 +1252,11 @@ table.data tr.archived td {
     display: block;
     padding: 0.15rem 0;
     border: 0;
+  }
+
+  /* The theme's row height is for one-line rows; a stacked cell is as tall as its text. */
+  table.data :is(td, th) {
+    height: auto;
   }
 
   table.data tbody tr:last-child {
@@ -2431,7 +2517,7 @@ table.data td {
 }
 
 /* On phones each row becomes a small card, every value beside its column name. */
-@media (max-width: 48rem) {
+@media screen and (max-width: 48rem) {
   table.cards-on-phone tbody tr:not(.empty) {
     display: grid;
     gap: 0.35rem;
@@ -2448,6 +2534,7 @@ table.data td {
     gap: 0.5rem;
     align-items: baseline;
     text-align: start;
+    overflow-wrap: anywhere;
   }
 
   table.cards-on-phone tbody :is(td, th)[data-label]::before,
@@ -2472,6 +2559,24 @@ table.data td {
 
   table.cards-on-phone td .pill {
     justify-self: start;
+  }
+
+  /* Fields and buttons stay inside the card: inputs shrink, action buttons wrap. */
+  table.cards-on-phone td :is(input:not([type='checkbox'], [type='radio']), select) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  table.cards-on-phone td.row-actions,
+  table.cards-on-phone td:not([data-label]):has(button, .button) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    white-space: normal;
+  }
+
+  table.cards-on-phone td.row-actions button + button {
+    margin-inline-start: 0;
   }
 }
 

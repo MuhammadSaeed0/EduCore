@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from './card-labels';
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { AuditApi } from '../core/api/audit.api';
 import { AuditArea, AuditItem, PagedResult } from '../core/api/models';
@@ -10,6 +11,7 @@ import { formatDateTime } from './format';
  * with `centreId`, that centre on the platform site.
  */
 @Component({
+  imports: [CardLabelsDirective],
   selector: 'app-audit-trail',
   template: `
     <div class="toolbar">
@@ -29,7 +31,7 @@ import { formatDateTime } from './format';
       <p class="status error" role="alert">{{ message }}</p>
     }
 
-    <table class="data">
+    <table appCardLabels class="data">
       <thead>
         <tr>
           <th scope="col">الوقت</th>

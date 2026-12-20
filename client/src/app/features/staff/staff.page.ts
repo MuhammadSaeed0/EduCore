@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
@@ -16,7 +17,7 @@ import { roleName } from '../../shared/format';
  */
 @Component({
   selector: 'app-staff-page',
-  imports: [ReactiveFormsModule, FieldErrorsComponent],
+  imports: [CardLabelsDirective, ReactiveFormsModule, FieldErrorsComponent],
   template: `
     <h1>الحسابات</h1>
 
@@ -29,7 +30,7 @@ import { roleName } from '../../shared/format';
 
     <section class="card" aria-labelledby="staff-title">
       <h2 id="staff-title">مستخدمو السنتر</h2>
-      <table class="data staff">
+      <table appCardLabels class="data staff">
         <thead>
           <tr>
             <th scope="col">الاسم</th>

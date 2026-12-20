@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CentreService } from '../../core/centre.service';
@@ -16,7 +17,7 @@ import { formatLongDate, formatTime } from '../../shared/format';
 /** Landing page after sign-in: a greeting, a few counts, quick links and today's groups. */
 @Component({
   selector: 'app-home-page',
-  imports: [RouterLink, IconComponent, ThemePickerComponent],
+  imports: [CardLabelsDirective, RouterLink, IconComponent, ThemePickerComponent],
   template: `
     <div class="page-header">
       <h1>{{ title }}</h1>
@@ -48,7 +49,7 @@ import { formatLongDate, formatTime } from '../../shared/format';
 
     <section class="card" aria-labelledby="today-title">
       <h2 id="today-title">مجموعات اليوم</h2>
-      <table class="data">
+      <table appCardLabels class="data">
         <thead>
           <tr>
             <th scope="col">المجموعة</th>

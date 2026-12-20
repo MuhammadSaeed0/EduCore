@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/auth.service';
 import { CentreService } from '../core/centre.service';
@@ -124,10 +124,15 @@ const navItems: NavItem[] = [
           </span>
         </div>
 
-        <nav id="main-nav" class="sidenav" aria-label="القائمة الرئيسية">
+        <nav
+          id="main-nav"
+          class="sidenav"
+          aria-label="القائمة الرئيسية"
+          [class.more-open]="moreOpen()"
+        >
           <ul>
-            @for (item of items(); track item.path) {
-              <li>
+            @for (item of items(); track item.path; let i = $index) {
+              <li [class.extra]="i >= phoneSlots && items().length > phoneSlots + 1">
                 @if (item.superAdminOnly && !auth.isPlatformSuperAdmin()) {
                   <span
                     class="nav-disabled"
@@ -144,9 +149,22 @@ const navItems: NavItem[] = [
                     [routerLink]="item.path"
                     routerLinkActive="active"
                     [routerLinkActiveOptions]="{ exact: item.exact }"
+                    (click)="moreOpen.set(false)"
                     ><app-icon [name]="item.icon" /><span>{{ item.label }}</span></a
                   >
                 }
+              </li>
+            }
+            @if (items().length > phoneSlots + 1) {
+              <li class="more-item">
+                <button
+                  type="button"
+                  class="more-toggle"
+                  [attr.aria-expanded]="moreOpen()"
+                  (click)="moreOpen.set(!moreOpen())"
+                >
+                  <app-icon name="more" /><span>المزيد</span>
+                </button>
               </li>
             }
           </ul>
@@ -213,6 +231,10 @@ export class ShellComponent {
     }
     return this.theme.topNav() || this.centres.centre()?.branding?.layout === 2;
   }
+
+  /** On phones the bar shows this many pages; the rest open from «المزيد». */
+  protected readonly phoneSlots = 4;
+  protected readonly moreOpen = signal(false);
 
   protected items(): NavItem[] {
     if (this.centres.isPlatform()) {

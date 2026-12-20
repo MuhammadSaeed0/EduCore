@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from './card-labels';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FeaturesApi } from '../core/api/features.api';
 import { CentreFeatures, FeatureState } from '../core/api/models';
@@ -13,6 +14,7 @@ let editorCount = 0;
  * manager for their own centre, or with `centreId` by a platform admin for any centre.
  */
 @Component({
+  imports: [CardLabelsDirective],
   selector: 'app-features-editor',
   template: `
     <section class="card" aria-labelledby="features-title">
@@ -25,7 +27,7 @@ let editorCount = 0;
       @if (error(); as message) {
         <p class="status error" role="alert">{{ message }}</p>
       }
-      <table class="data">
+      <table appCardLabels class="data">
         <thead>
           <tr>
             <th scope="col">الميزة</th>

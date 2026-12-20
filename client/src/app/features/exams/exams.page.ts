@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
@@ -18,7 +19,7 @@ import { DateInput } from '../../shared/date-input';
 /** The centre's exams, newest first, by group; set up a new one and go to its marks sheet. */
 @Component({
   selector: 'app-exams-page',
-  imports: [DateInput, RouterLink, FieldErrorsComponent],
+  imports: [CardLabelsDirective, DateInput, RouterLink, FieldErrorsComponent],
   template: `
     <div class="page-header">
       <h1>الامتحانات</h1>
@@ -101,7 +102,7 @@ import { DateInput } from '../../shared/date-input';
       } @else if (exams().length === 0) {
         <p class="status">لا توجد امتحانات بعد.</p>
       } @else {
-        <table class="data exams">
+        <table appCardLabels class="data exams">
           <thead>
             <tr>
               <th scope="col">الامتحان</th>

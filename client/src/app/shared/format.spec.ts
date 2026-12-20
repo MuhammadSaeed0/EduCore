@@ -45,10 +45,10 @@ describe('format', () => {
   });
 
   it('formats times in 12-hour Arabic form', () => {
-    expect(formatTime('16:30:00')).toBe('4:30 م');
-    expect(formatTime('09:05:00')).toBe('9:05 ص');
-    expect(formatTime('00:00:00')).toBe('12:00 ص');
-    expect(formatTime('12:15:00')).toBe('12:15 م');
+    expect(formatTime('16:30:00')).toBe('4:30\u00a0م');
+    expect(formatTime('09:05:00')).toBe('9:05\u00a0ص');
+    expect(formatTime('00:00:00')).toBe('12:00\u00a0ص');
+    expect(formatTime('12:15:00')).toBe('12:15\u00a0م');
   });
 
   it('converts between input and API times', () => {

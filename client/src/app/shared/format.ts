@@ -58,7 +58,8 @@ export function formatTime(time: string): string {
   const [h, m] = time.split(':').map(Number);
   const period = h < 12 ? 'ص' : 'م';
   const hour12 = h % 12 === 0 ? 12 : h % 12;
-  return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
+  // A no-break space: «م» never wraps away from its time on a narrow screen.
+  return `${hour12}:${String(m).padStart(2, '0')}\u00a0${period}`;
 }
 
 /** "16:30" (from <input type=time>) → "16:30:00"; "16:30:00" passes through. */

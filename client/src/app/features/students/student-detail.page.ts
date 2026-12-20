@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -26,7 +27,7 @@ import { DateInput } from '../../shared/date-input';
 /** One student: details, guardian, groups, account and attendance; enroll in or leave groups. */
 @Component({
   selector: 'app-student-detail-page',
-  imports: [DateInput, RouterLink, EndEnrollmentComponent],
+  imports: [CardLabelsDirective, DateInput, RouterLink, EndEnrollmentComponent],
   template: `
     <p><a routerLink="/students">العودة إلى الطلاب</a></p>
 
@@ -111,7 +112,7 @@ import { DateInput } from '../../shared/date-input';
           }
         }
 
-        <table class="data">
+        <table appCardLabels class="data">
           <thead>
             <tr>
               <th scope="col">المجموعة</th>
@@ -172,7 +173,7 @@ import { DateInput } from '../../shared/date-input';
 
             @if (b.siblings.length) {
               <h3 id="siblings-title">إخوة على نفس رقم ولي الأمر</h3>
-              <table class="data siblings" aria-labelledby="siblings-title">
+              <table appCardLabels class="data siblings" aria-labelledby="siblings-title">
                 <thead>
                   <tr>
                     <th scope="col">الطالب</th>
@@ -208,7 +209,7 @@ import { DateInput } from '../../shared/date-input';
             }
 
             <h3>الاشتراكات غير المدفوعة</h3>
-            <table class="data unpaid">
+            <table appCardLabels class="data unpaid">
               <thead>
                 <tr>
                   <th scope="col">الشهر</th>
@@ -234,7 +235,7 @@ import { DateInput } from '../../shared/date-input';
             </table>
 
             <h3>آخر المدفوعات</h3>
-            <table class="data payments">
+            <table appCardLabels class="data payments">
               <thead>
                 <tr>
                   <th scope="col">رقم الإيصال</th>
@@ -274,7 +275,7 @@ import { DateInput } from '../../shared/date-input';
               {{ attendanceCounts()[3] }}
             </p>
           }
-          <table class="data">
+          <table appCardLabels class="data">
             <thead>
               <tr>
                 <th scope="col">التاريخ</th>
@@ -308,7 +309,7 @@ import { DateInput } from '../../shared/date-input';
       @if (examsOn()) {
         <section class="card" aria-labelledby="exams-title">
           <h2 id="exams-title">الامتحانات</h2>
-          <table class="data exam-results">
+          <table appCardLabels class="data exam-results">
             <thead>
               <tr>
                 <th scope="col">التاريخ</th>

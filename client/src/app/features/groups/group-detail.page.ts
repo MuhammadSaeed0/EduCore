@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
@@ -17,7 +18,7 @@ import { scheduleText } from './schedule-text';
 /** One group: its details, schedule, enrolled students and recent attendance. */
 @Component({
   selector: 'app-group-detail-page',
-  imports: [RouterLink, StudentPickerComponent, EndEnrollmentComponent],
+  imports: [CardLabelsDirective, RouterLink, StudentPickerComponent, EndEnrollmentComponent],
   template: `
     <p><a routerLink="/groups">العودة إلى المجموعات</a></p>
 
@@ -77,7 +78,7 @@ import { scheduleText } from './schedule-text';
           <input type="checkbox" [checked]="includeEnded()" (change)="toggleEnded()" />
           عرض من غادروا المجموعة
         </label>
-        <table class="data">
+        <table appCardLabels class="data">
           <thead>
             <tr>
               <th scope="col">الطالب</th>
@@ -125,7 +126,7 @@ import { scheduleText } from './schedule-text';
               </a>
             }
           </div>
-          <table class="data">
+          <table appCardLabels class="data">
             <thead>
               <tr>
                 <th scope="col">التاريخ</th>

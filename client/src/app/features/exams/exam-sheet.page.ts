@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
@@ -25,7 +26,7 @@ interface Mark {
 /** One exam: its marks sheet (a mark or an absence per student), and changing or deleting it. */
 @Component({
   selector: 'app-exam-sheet-page',
-  imports: [DateInput, RouterLink, FieldErrorsComponent],
+  imports: [CardLabelsDirective, DateInput, RouterLink, FieldErrorsComponent],
   host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
   template: `
     <p><a routerLink="/exams">العودة إلى الامتحانات</a></p>
@@ -112,7 +113,7 @@ interface Mark {
           <p class="counts" aria-live="polite">
             حضر {{ counts().sat }} · غاب {{ counts().absent }} · بدون درجة {{ counts().empty }}
           </p>
-          <table class="data marks">
+          <table appCardLabels class="data marks">
             <thead>
               <tr>
                 <th scope="col">الطالب</th>

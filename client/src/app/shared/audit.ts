@@ -266,5 +266,5 @@ function imageSize(value: unknown): string {
 function limitText(value: unknown): string {
   return value === 'unlimited' || value === undefined || value === null
     ? 'بلا حد'
-    : new Intl.NumberFormat('ar-EG').format(Number(value));
+    : new Intl.NumberFormat('ar-EG-u-nu-latn').format(Number(value));
 }
