@@ -69,11 +69,16 @@ public sealed class EnrollmentService(EduCoreDbContext db, CentreClock clock, Au
             return Result<EnrollmentView>.LimitReached(refusal);
         }
 
-        var enrollment = new Enrollment { GroupId = groupId, StudentId = studentId, EnrolledOn = enrolledOn ?? clock.Today };
-        db.Enrollments.Add(enrollment);
+        var day = enrolledOn ?? clock.Today;
+        var groupName = await db.Groups.Where(g => g.Id == groupId).Select(g => g.Name).FirstAsync(cancellationToken);
+        Enrollment enrollment;
         try
         {
-            await db.SaveChangesAsync(cancellationToken);
+            enrollment = await audit.AddAsync(
+                () => new Enrollment { GroupId = groupId, StudentId = studentId, EnrolledOn = day },
+                AuditActions.Enrolled, "enrollment", e => e.Id,
+                e => new { StudentName = student!.FullName, Group = groupName, e.EnrolledOn },
+                cancellationToken);
         }
         catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex))
         {

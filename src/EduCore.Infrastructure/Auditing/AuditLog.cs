@@ -37,11 +37,17 @@ public static class AuditActions
     public const string ChargeDiscountSet = "charges.discount_set";
     public const string MonthClosed = "books.month_closed";
     public const string MonthReopened = "books.month_reopened";
+    public const string StudentCreated = "students.student_created";
+    public const string StudentUpdated = "students.student_updated";
     public const string StudentArchived = "students.student_archived";
     public const string StudentRestored = "students.student_restored";
+    public const string TeacherCreated = "students.teacher_created";
+    public const string GroupCreated = "students.group_created";
     public const string GroupArchived = "students.group_archived";
     public const string GroupRestored = "students.group_restored";
+    public const string Enrolled = "students.enrolled";
     public const string EnrollmentEnded = "students.enrollment_ended";
+    public const string AttendanceSaved = "students.attendance_saved";
     public const string FeatureSet = "settings.feature_set";
     public const string PasswordChanged = "settings.password_changed";
     public const string BrandingSet = "settings.branding_set";
@@ -99,6 +105,39 @@ public sealed class AuditLog(EduCoreDbContext db, ITenantContext tenant, ICurren
     {
         Record(action, entityType, entityRef, details);
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Inserts a new row and its entry together. The entry names the row by its id, which the
+    /// database gives only on insert, so the row is saved first and the entry second, in one
+    /// transaction: both are stored, or neither. On a retry the context is cleared and the row
+    /// built again by <paramref name="build"/>, so nothing else may be waiting in the context.
+    /// </summary>
+    public async Task<T> AddAsync<T>(
+        Func<T> build,
+        string action,
+        string entityType,
+        Func<T, object?> entityRef,
+        Func<T, object?> details,
+        CancellationToken cancellationToken = default) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        ArgumentNullException.ThrowIfNull(entityRef);
+        ArgumentNullException.ThrowIfNull(details);
+        T entity = null!;
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            entity = build();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            db.Add(entity);
+            await db.SaveChangesAsync(cancellationToken);
+            Record(action, entityType, entityRef(entity), details(entity));
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
+        return entity;
     }
 
     /// <summary>Adds an entry about a given centre (platform administration).</summary>

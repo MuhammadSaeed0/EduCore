@@ -119,8 +119,29 @@ public sealed class GroupService(EduCoreDbContext db, AuditLog audit, LimitServi
                 return Result<GroupView>.LimitReached(refusal);
             }
 
-            group = new Group();
-            db.Groups.Add(group);
+            var names = await db.Teachers.Where(t => t.Id == input.TeacherId)
+                .Select(t => new
+                {
+                    Teacher = t.FullName,
+                    Subject = db.Subjects.Where(s => s.Id == input.SubjectId).Select(s => s.Name).First(),
+                    Grade = db.Grades.Where(g => g.Id == input.GradeId).Select(g => g.Name).First(),
+                })
+                .FirstAsync(cancellationToken);
+            var created = await audit.AddAsync(
+                () => new Group
+                {
+                    Name = name,
+                    SubjectId = input.SubjectId,
+                    GradeId = input.GradeId,
+                    TeacherId = input.TeacherId,
+                    MonthlyFeePiasters = input.MonthlyFeePiasters,
+                    Schedules = SchedulesOf(schedules),
+                },
+                AuditActions.GroupCreated, "group", g => g.Id,
+                g => new { g.Name, names.Teacher, names.Subject, names.Grade, g.MonthlyFeePiasters },
+                cancellationToken);
+            db.ChangeTracker.Clear();
+            return await GetAsync(created.Id, cancellationToken);
         }
 
         group.Name = name;
@@ -131,14 +152,17 @@ public sealed class GroupService(EduCoreDbContext db, AuditLog audit, LimitServi
 
         // The schedule is replaced as a whole.
         db.GroupSchedules.RemoveRange(group.Schedules);
-        group.Schedules = schedules
-            .OrderBy(s => s.Day).ThenBy(s => s.StartTime)
-            .Select(s => new GroupSchedule { Day = s.Day, StartTime = s.StartTime, EndTime = s.EndTime })
-            .ToList();
+        group.Schedules = SchedulesOf(schedules);
 
         await db.SaveChangesAsync(cancellationToken);
         return await GetAsync(group.Id, cancellationToken);
     }
+
+    private static List<GroupSchedule> SchedulesOf(IEnumerable<ScheduleInput> schedules) =>
+        schedules
+            .OrderBy(s => s.Day).ThenBy(s => s.StartTime)
+            .Select(s => new GroupSchedule { Day = s.Day, StartTime = s.StartTime, EndTime = s.EndTime })
+            .ToList();
 
     public async Task<Result<GroupView>> SetActiveAsync(int id, bool active, CancellationToken cancellationToken = default)
     {

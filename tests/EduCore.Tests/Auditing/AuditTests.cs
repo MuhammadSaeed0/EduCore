@@ -121,7 +121,81 @@ public sealed class AuditTests(ApiFixture fixture)
         await ReadAsync<StudentView>(await manager.PostAsync($"/api/students/{studentId}/restore"));   // already active: no change
 
         var trail = await TrailAsync(manager, "/api/audit");
-        Assert.DoesNotContain(trail, e => e.EntityRef == studentId.ToString(System.Globalization.CultureInfo.InvariantCulture) && e.EntityType == "student");
+        Assert.DoesNotContain(trail, e => e.Action == AuditActions.StudentRestored
+            && e.EntityRef == studentId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    // ---- Students, groups and attendance ---------------------------------------------------
+
+    [Fact]
+    public async Task Students_groups_and_attendance_work_is_recorded_with_details()
+    {
+        using var manager = await SignInAsync("alnoor.test", "manager@alnoor.test");
+        var studentName = Unique("Audit Pupil");
+        var student = await ReadAsync<StudentView>(await manager.PostAsync("/api/students", new
+        {
+            fullName = studentName,
+            gradeId = fixture.Alnoor.GradeId,
+            joinedOn = "2023-05-02",
+        }), HttpStatusCode.Created);
+        await ReadAsync<StudentView>(await manager.SendAsync(HttpMethod.Put, $"/api/students/{student.Id}", new
+        {
+            fullName = studentName,
+            gradeId = fixture.Alnoor.GradeId,
+            phone = "01012345678",
+            school = "Audit School",
+        }));
+        var teacher = await ReadAsync<TeacherView>(await manager.PostAsync("/api/teachers", new { fullName = Unique("Audit Tutor") }), HttpStatusCode.Created);
+        var group = await ReadAsync<GroupView>(await manager.PostAsync("/api/groups", new
+        {
+            name = Unique("Audit Class"),
+            subjectId = fixture.Alnoor.SubjectId,
+            gradeId = fixture.Alnoor.GradeId,
+            teacherId = teacher.Id,
+            monthlyFeePiasters = 25000,
+        }), HttpStatusCode.Created);
+        var enrollment = await ReadAsync<EnrollmentView>(
+            await manager.PostAsync($"/api/groups/{group.Id}/enrollments", new { studentId = student.Id, enrolledOn = "2023-05-02" }),
+            HttpStatusCode.Created);
+        await ReadAsync<JsonElement>(await manager.SendAsync(HttpMethod.Put, $"/api/groups/{group.Id}/sessions/2023-05-03", new
+        {
+            records = new[] { new { studentId = student.Id, status = 2 } },
+        }));
+
+        var trail = await TrailAsync(manager, "/api/audit?area=students");
+        Assert.All(trail, e => Assert.StartsWith("students.", e.Action, StringComparison.Ordinal));
+
+        var created = Details(Single(trail, AuditActions.StudentCreated, student.Id));
+        Assert.Equal(studentName, created.GetProperty("name").GetString());
+        Assert.Equal("2023-05-02", created.GetProperty("joinedOn").GetString());
+        Assert.False(string.IsNullOrEmpty(created.GetProperty("grade").GetString()));
+
+        // An edit names what changed, not the new phone or school themselves.
+        var updated = Single(trail, AuditActions.StudentUpdated, student.Id);
+        Assert.Equal(["phone", "school"], Details(updated).GetProperty("changed").EnumerateArray().Select(c => c.GetString()).Order());
+        Assert.DoesNotContain("01012345678", updated.Details!, StringComparison.Ordinal);
+
+        Assert.Equal(teacher.FullName, Details(Single(trail, AuditActions.TeacherCreated, teacher.Id)).GetProperty("name").GetString());
+
+        var groupCreated = Details(Single(trail, AuditActions.GroupCreated, group.Id));
+        Assert.Equal(group.Name, groupCreated.GetProperty("name").GetString());
+        Assert.Equal(teacher.FullName, groupCreated.GetProperty("teacher").GetString());
+        Assert.Equal(25000, groupCreated.GetProperty("monthlyFeePiasters").GetInt32());
+
+        var enrolled = Details(Single(trail, AuditActions.Enrolled, enrollment.Id));
+        Assert.Equal(studentName, enrolled.GetProperty("studentName").GetString());
+        Assert.Equal(group.Name, enrolled.GetProperty("group").GetString());
+
+        var attendance = Single(trail, AuditActions.AttendanceSaved, group.Id);
+        Assert.Equal("group", attendance.EntityType);
+        Assert.Equal("2023-05-03", Details(attendance).GetProperty("date").GetString());
+        Assert.Equal(1, Details(attendance).GetProperty("absent").GetInt32());
+        Assert.Equal(0, Details(attendance).GetProperty("present").GetInt32());
+
+        // Every entry of the six carries its details, and the trail stays one page at a time.
+        Assert.All(trail, e => Assert.False(string.IsNullOrWhiteSpace(e.Details), e.Action));
+        var page = await ReadAsync<PagedResult<AuditItem>>(await manager.GetAsync("/api/audit?area=students"));
+        Assert.True(page.Items.Count <= AuditLog.PageSize);
     }
 
     // ---- Isolation and access --------------------------------------------------------------
@@ -258,6 +332,7 @@ public sealed class AuditTests(ApiFixture fixture)
             [AuditActions.PasswordChanged, AuditActions.FeatureSet, AuditActions.ManagerAdded, AuditActions.DomainAdded, AuditActions.CentrePlanSet, AuditActions.CentreCreated],
             own.Select(e => e.Action));
         Assert.False(own[0].ByPlatform);
+        Assert.Equal("Audit Manager", Details(own[0]).GetProperty("fullName").GetString());
         Assert.Equal("Audit Manager", own[1].ActorName);
         Assert.Equal("attendance", own[1].EntityRef);
 

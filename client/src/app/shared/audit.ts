@@ -24,7 +24,8 @@ export const auditAreaNames: Record<AuditArea, string> = {
   platform: 'إدارة المنصة',
 };
 
-const actionNames: Record<string, string> = {
+/** Every action the server records; exported so tests can check each one is described. */
+export const actionNames: Record<string, string> = {
   'payments.created': 'تسجيل دفعة',
   'payments.voided': 'إلغاء دفعة',
   'charges.generated': 'إنشاء اشتراكات الشهر',
@@ -41,11 +42,17 @@ const actionNames: Record<string, string> = {
   'charges.discount_set': 'تعديل خصم',
   'books.month_closed': 'إقفال شهر',
   'books.month_reopened': 'إعادة فتح شهر',
+  'students.student_created': 'إضافة طالب',
+  'students.student_updated': 'تعديل بيانات طالب',
   'students.student_archived': 'أرشفة طالب',
   'students.student_restored': 'استعادة طالب',
+  'students.teacher_created': 'إضافة مدرس',
+  'students.group_created': 'إضافة مجموعة',
   'students.group_archived': 'أرشفة مجموعة',
   'students.group_restored': 'استعادة مجموعة',
+  'students.enrolled': 'تسجيل طالب في مجموعة',
   'students.enrollment_ended': 'إنهاء اشتراك طالب في مجموعة',
+  'students.attendance_saved': 'تسجيل الحضور',
   'settings.feature_set': 'تغيير ميزة',
   'settings.password_changed': 'تغيير كلمة المرور',
   'settings.branding_set': 'تعديل شكل السنتر',
@@ -104,8 +111,46 @@ const ruleOf = (d: Details): PayRule | null =>
       }
     : null;
 
-/** One line in Arabic describing what the entry changed. */
+/** The student fields an edit can change, by the name the server records. */
+const studentFields: Record<string, string> = {
+  fullName: 'الاسم',
+  phone: 'الموبايل',
+  gradeId: 'الصف',
+  guardianName: 'اسم ولي الأمر',
+  guardianPhone: 'موبايل ولي الأمر',
+  guardianRelation: 'صلة القرابة',
+  school: 'المدرسة',
+  notes: 'الملاحظات',
+  joinedOn: 'تاريخ الالتحاق',
+};
+
+function changedFields(value: unknown): string {
+  const names = Array.isArray(value) ? value.map((f) => studentFields[text(f)] ?? text(f)) : [];
+  return names.length ? `تعديل ${names.join('، ')}` : 'بدون تغيير في البيانات';
+}
+
+const imageNames: Record<string, string> = {
+  'settings.logo_set': 'الشعار',
+  'settings.logo_removed': 'الشعار',
+  'settings.login_image_set': 'صورة صفحة الدخول',
+  'settings.login_image_removed': 'صورة صفحة الدخول',
+};
+
+/**
+ * One line in Arabic describing what the entry changed. Never empty: an entry with
+ * nothing to add falls back to what it acted on.
+ */
 export function describeAudit(item: AuditItem): string {
+  return describe(item) || fallback(item);
+}
+
+function fallback(item: AuditItem): string {
+  return item.entityRef
+    ? `${auditActionName(item.action)} رقم ${item.entityRef}`
+    : auditActionName(item.action);
+}
+
+function describe(item: AuditItem): string {
   const d = parse(item.details);
   const ref = item.entityRef ?? '';
   switch (item.action) {
@@ -154,10 +199,31 @@ export function describeAudit(item: AuditItem): string {
     case 'students.group_archived':
     case 'students.group_restored':
       return text(d['name']);
+    case 'students.student_created':
+      return `${text(d['name'])}، ${text(d['grade'])}، التحق يوم ${formatDate(text(d['joinedOn']))}`;
+    case 'students.student_updated':
+      return `${text(d['name'])}: ${changedFields(d['changed'])}`;
+    case 'students.teacher_created':
+      return text(d['name']);
+    case 'students.group_created':
+      return `${text(d['name'])}، ${text(d['subject'])}، ${text(d['grade'])}، مع ${text(d['teacher'])}، ${money(d['monthlyFeePiasters'])} شهريًا`;
+    case 'students.enrolled':
+      return `${text(d['studentName'])} في ${text(d['group'])} من يوم ${formatDate(text(d['enrolledOn']))}`;
+    case 'students.attendance_saved':
+      return `${text(d['group'])}، يوم ${formatDate(text(d['date']))}: حضر ${text(d['present'])} وغاب ${text(d['absent'])} وبعذر ${text(d['excused'])}`;
     case 'students.enrollment_ended':
       return `${text(d['studentName'])}، آخر يوم ${formatDate(text(d['leftOn']))}`;
     case 'settings.feature_set':
       return `${featureNames[ref] ?? ref}: ${d['enabled'] ? 'تشغيل' : 'إيقاف'}`;
+    case 'settings.password_changed':
+      // Older entries hold only the account's number.
+      return text(d['fullName']) || `الحساب رقم ${ref}`;
+    case 'settings.logo_set':
+    case 'settings.login_image_set':
+      return [imageNames[item.action], imageSize(d['bytes'])].filter(Boolean).join('، ');
+    case 'settings.logo_removed':
+    case 'settings.login_image_removed':
+      return imageNames[item.action];
     case 'settings.branding_set':
       return text(d['primaryColor']) || 'اللون الافتراضي';
     case 'settings.staff_added':
@@ -187,6 +253,13 @@ export function describeAudit(item: AuditItem): string {
     default:
       return '';
   }
+}
+
+/** An uploaded image's size, in KB. */
+function imageSize(value: unknown): string {
+  return typeof value === 'number'
+    ? `${new Intl.NumberFormat('ar-EG-u-nu-latn').format(Math.max(1, Math.round(value / 1024)))} ك.ب`
+    : '';
 }
 
 /** A limit as the audit stored it: a number, or "unlimited". */

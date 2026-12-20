@@ -1,5 +1,6 @@
 using EduCore.Infrastructure.Limits;
 using EduCore.Domain.Attendance;
+using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Persistence;
 using EduCore.Infrastructure.Students;
@@ -30,7 +31,7 @@ public sealed record StudentAttendanceItem(int SessionId, int GroupId, string Gr
 /// Attendance per group and day. Only students who were in the group on that day
 /// (<see cref="Membership.OnDay"/>) can be recorded, and only up to today.
 /// </summary>
-public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock, LimitService limits)
+public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock, LimitService limits, AuditLog audit)
 {
     public const int MaxListed = 200;
 
@@ -100,7 +101,7 @@ public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock, Li
     private async Task<Result<SessionView>?> TrySaveAsync(
         int groupId, DateOnly date, SessionInput input, CancellationToken cancellationToken)
     {
-        var group = await db.Groups.Where(g => g.Id == groupId).Select(g => new { g.IsActive }).FirstOrDefaultAsync(cancellationToken);
+        var group = await db.Groups.Where(g => g.Id == groupId).Select(g => new { g.Name, g.IsActive }).FirstOrDefaultAsync(cancellationToken);
         if (group is null)
         {
             return Result<SessionView>.NotFound();
@@ -177,6 +178,15 @@ public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock, Li
             session.Records.Add(new AttendanceRecord { StudentId = studentId, Status = status });
         }
 
+        // Saved with the sheet; a race clears the context, entry included, and starts again.
+        audit.Record(AuditActions.AttendanceSaved, "group", groupId, new
+        {
+            Group = group.Name,
+            Date = date,
+            Present = records.Count(r => r.Status == AttendanceStatus.Present),
+            Absent = records.Count(r => r.Status == AttendanceStatus.Absent),
+            Excused = records.Count(r => r.Status == AttendanceStatus.Excused),
+        });
         try
         {
             await db.SaveChangesAsync(cancellationToken);

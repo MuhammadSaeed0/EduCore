@@ -190,6 +190,18 @@ public sealed class StudentService(EduCoreDbContext db, CentreClock clock, Audit
             return Result<StudentView>.Invalid(errors);
         }
 
+        void Apply(Student s)
+        {
+            s.FullName = fullName;
+            s.Phone = phone;
+            s.GradeId = input.GradeId;
+            s.GuardianName = guardianName;
+            s.GuardianPhone = guardianPhone;
+            s.GuardianRelation = guardianRelation;
+            s.School = school;
+            s.Notes = notes;
+        }
+
         if (student is null)
         {
             if (await limits.RefusalAsync(LimitKeys.Students, 1, cancellationToken) is { } refusal)
@@ -197,23 +209,35 @@ public sealed class StudentService(EduCoreDbContext db, CentreClock clock, Audit
                 return Result<StudentView>.LimitReached(refusal);
             }
 
-            student = new Student { JoinedOn = input.JoinedOn ?? clock.Today };
-            db.Students.Add(student);
+            var gradeName = await db.Grades.Where(g => g.Id == input.GradeId).Select(g => g.Name).FirstAsync(cancellationToken);
+            var joined = input.JoinedOn ?? clock.Today;
+            var created = await audit.AddAsync(
+                () =>
+                {
+                    var s = new Student { JoinedOn = joined };
+                    Apply(s);
+                    return s;
+                },
+                AuditActions.StudentCreated, "student", s => s.Id,
+                s => new { Name = s.FullName, Grade = gradeName, s.JoinedOn },
+                cancellationToken);
+            db.ChangeTracker.Clear();
+            return await GetAsync(created.Id, cancellationToken);
         }
-        else if (input.JoinedOn is { } joinedOn)
+
+        if (input.JoinedOn is { } joinedOn)
         {
             student.JoinedOn = joinedOn;
         }
 
-        student.FullName = fullName;
-        student.Phone = phone;
-        student.GradeId = input.GradeId;
-        student.GuardianName = guardianName;
-        student.GuardianPhone = guardianPhone;
-        student.GuardianRelation = guardianRelation;
-        student.School = school;
-        student.Notes = notes;
-
+        Apply(student);
+        // Only the names of the fields that changed: the entry says what was edited, not the
+        // student's personal details.
+        var changed = db.Entry(student).Properties
+            .Where(p => p.IsModified && !Equals(p.OriginalValue, p.CurrentValue))
+            .Select(p => char.ToLowerInvariant(p.Metadata.Name[0]) + p.Metadata.Name[1..])
+            .ToList();
+        audit.Record(AuditActions.StudentUpdated, "student", student.Id, new { Name = student.FullName, Changed = changed });
         await db.SaveChangesAsync(cancellationToken);
         return await GetAsync(student.Id, cancellationToken);
     }

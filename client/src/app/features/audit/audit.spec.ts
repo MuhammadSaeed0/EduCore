@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AuditItem, PagedResult } from '../../core/api/models';
-import { describeAudit } from '../../shared/audit';
+import { actionNames, describeAudit } from '../../shared/audit';
 import { formatDateTime } from '../../shared/format';
 import { AuditPage } from './audit.page';
 
@@ -188,10 +188,121 @@ describe('audit descriptions', () => {
         }),
       ),
     ).toBe('#0e7c66');
-    expect(describeAudit(entry({ action: 'settings.password_changed', details: null }))).toBe('');
+    expect(
+      describeAudit(
+        entry({
+          action: 'settings.password_changed',
+          entityRef: '5',
+          details: JSON.stringify({ fullName: 'منى السيد' }),
+        }),
+      ),
+    ).toBe('منى السيد');
+    // Entries saved before the name was kept still say whose password it was.
+    expect(
+      describeAudit(entry({ action: 'settings.password_changed', entityRef: '5', details: null })),
+    ).toBe('الحساب رقم 5');
+    expect(
+      describeAudit(entry({ action: 'settings.logo_removed', entityRef: null, details: null })),
+    ).toBe('الشعار');
+    expect(
+      describeAudit(
+        entry({
+          action: 'settings.login_image_set',
+          entityRef: null,
+          details: JSON.stringify({ contentType: 'image/png', bytes: 46080 }),
+        }),
+      ),
+    ).toBe('صورة صفحة الدخول، 45 ك.ب');
     expect(describeAudit(entry({ action: 'payments.created', details: 'not json' }))).toBe(
       'إيصال رقم 12 بمبلغ ',
     );
+  });
+
+  it('describes the students and groups work', () => {
+    expect(
+      describeAudit(
+        entry({
+          action: 'students.student_created',
+          entityType: 'student',
+          entityRef: '41',
+          details: JSON.stringify({
+            name: 'سارة علي',
+            grade: 'الصف الأول الثانوي',
+            joinedOn: '2026-12-01',
+          }),
+        }),
+      ),
+    ).toBe('سارة علي، الصف الأول الثانوي، التحق يوم 01/12/2026');
+    expect(
+      describeAudit(
+        entry({
+          action: 'students.student_updated',
+          details: JSON.stringify({ name: 'سارة علي', changed: ['phone', 'school'] }),
+        }),
+      ),
+    ).toBe('سارة علي: تعديل الموبايل، المدرسة');
+    expect(
+      describeAudit(
+        entry({
+          action: 'students.student_updated',
+          details: JSON.stringify({ name: 'سارة علي', changed: [] }),
+        }),
+      ),
+    ).toBe('سارة علي: بدون تغيير في البيانات');
+    expect(
+      describeAudit(
+        entry({ action: 'students.teacher_created', details: JSON.stringify({ name: 'أ. منى' }) }),
+      ),
+    ).toBe('أ. منى');
+    expect(
+      describeAudit(
+        entry({
+          action: 'students.group_created',
+          details: JSON.stringify({
+            name: 'فيزياء أولى',
+            subject: 'فيزياء',
+            grade: 'الصف الأول الثانوي',
+            teacher: 'أ. منى',
+            monthlyFeePiasters: 30000,
+          }),
+        }),
+      ),
+    ).toBe('فيزياء أولى، فيزياء، الصف الأول الثانوي، مع أ. منى، 300 ج.م شهريًا');
+    expect(
+      describeAudit(
+        entry({
+          action: 'students.enrolled',
+          details: JSON.stringify({
+            studentName: 'سارة علي',
+            group: 'فيزياء أولى',
+            enrolledOn: '2026-12-01',
+          }),
+        }),
+      ),
+    ).toBe('سارة علي في فيزياء أولى من يوم 01/12/2026');
+    expect(
+      describeAudit(
+        entry({
+          action: 'students.attendance_saved',
+          details: JSON.stringify({
+            group: 'فيزياء أولى',
+            date: '2026-12-15',
+            present: 12,
+            absent: 2,
+            excused: 1,
+          }),
+        }),
+      ),
+    ).toBe('فيزياء أولى، يوم 15/12/2026: حضر 12 وغاب 2 وبعذر 1');
+  });
+
+  it('never leaves the details empty, whatever the action', () => {
+    for (const action of [...Object.keys(actionNames), 'something.new']) {
+      for (const entityRef of ['7', null]) {
+        const line = describeAudit(entry({ action, entityRef, details: null }));
+        expect(line.trim(), action).not.toBe('');
+      }
+    }
   });
 
   it('shows server times in Cairo time, with or without a zone', () => {

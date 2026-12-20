@@ -146,7 +146,7 @@ public sealed class AuthController(
                 await HttpContext.SignInAsync(IdentityConstants.ApplicationScheme, principal);
                 HttpContext.User = principal;
                 IssueXsrfCookie();
-                await audit.RecordNowAsync(AuditActions.PasswordChanged, "user", user.Id, cancellationToken: HttpContext.RequestAborted);
+                await audit.RecordNowAsync(AuditActions.PasswordChanged, "user", user.Id, new { user.FullName }, HttpContext.RequestAborted);
                 return NoContent();
             }
 
