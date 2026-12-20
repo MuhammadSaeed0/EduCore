@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import {
   ActivatedRouteSnapshot,
+  RedirectCommand,
   Router,
   RouterStateSnapshot,
   UrlTree,
@@ -25,23 +26,40 @@ describe('features', () => {
 
   afterEach(() => http.verify());
 
-  function run(...keys: string[]): Promise<boolean | UrlTree> {
+  function run(...keys: string[]): Promise<boolean | UrlTree | RedirectCommand> {
     const result = TestBed.runInInjectionContext(() =>
-      featureGuard(...keys)({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
-    ) as Observable<boolean | UrlTree>;
+      featureGuard(...keys)(
+        {} as ActivatedRouteSnapshot,
+        { url: '/charges' } as RouterStateSnapshot,
+      ),
+    ) as Observable<boolean | UrlTree | RedirectCommand>;
     return firstValueFrom(result);
   }
 
-  const url = (value: boolean | UrlTree) => TestBed.inject(Router).serializeUrl(value as UrlTree);
+  const url = (value: boolean | UrlTree | RedirectCommand) =>
+    TestBed.inject(Router).serializeUrl(value as UrlTree);
+
+  /** Where an "off" decision leads, and whether the address bar keeps what was asked for. */
+  const inPlace = (value: boolean | UrlTree | RedirectCommand) => {
+    expect(value).toBeInstanceOf(RedirectCommand);
+    const command = value as RedirectCommand;
+    return {
+      url: TestBed.inject(Router).serializeUrl(command.redirectTo),
+      shownAs: command.navigationBehaviorOptions?.browserUrl,
+    };
+  };
 
   it('opens a route when all its features are on', async () => {
     useCentre([Feature.billing, Feature.monthlyReport]);
     expect(await run(Feature.billing, Feature.monthlyReport)).toBe(true);
   });
 
-  it('sends the user home when any of the features is off', async () => {
+  it('says in place that the feature is off when any of them is', async () => {
     useCentre([Feature.billing]);
-    expect(url(await run(Feature.billing, Feature.monthlyReport))).toBe('/');
+    expect(inPlace(await run(Feature.billing, Feature.monthlyReport))).toEqual({
+      url: '/unavailable',
+      shownAs: '/charges',
+    });
   });
 
   it('waits for the centre on a fresh page, then decides', async () => {
@@ -53,7 +71,7 @@ describe('features', () => {
       primaryHostName: null,
       features: [Feature.billing],
     });
-    expect(url(await decision)).toBe('/');
+    expect(inPlace(await decision).url).toBe('/unavailable');
   });
 
   it('sends the user home when the centre cannot be loaded', async () => {

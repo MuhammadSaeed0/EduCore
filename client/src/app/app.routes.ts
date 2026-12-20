@@ -4,6 +4,7 @@ import { Feature, featureGuard } from './core/features';
 import { siteMatch } from './core/site';
 import { unsavedChangesGuard } from './shared/unsaved-changes';
 
+const notFoundPage = () => import('./pages/not-found/not-found.page').then((m) => m.NotFoundPage);
 const passwordPage = () => import('./pages/password/password.page').then((m) => m.PasswordPage);
 
 export const routes: Routes = [
@@ -44,6 +45,8 @@ export const routes: Routes = [
           import('./features/platform/platform-settings.page').then((m) => m.PlatformSettingsPage),
       },
       { path: 'password', loadComponent: passwordPage },
+      // Any other address: a "not found" screen that keeps the address. Last on this site.
+      { path: '**', loadComponent: notFoundPage },
     ],
   },
   {
@@ -208,7 +211,12 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/settings/settings.page').then((m) => m.SettingsPage),
       },
+      // Shown in place by featureGuard when a screen's feature is off.
+      { path: 'unavailable', data: { reason: 'feature' }, loadComponent: notFoundPage },
+      // Any other address: a "not found" screen that keeps the address. Last on this site.
+      { path: '**', loadComponent: notFoundPage },
     ],
   },
+  // Reached only when neither site matched.
   { path: '**', redirectTo: '' },
 ];
