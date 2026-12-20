@@ -94,6 +94,44 @@ describe('DateInput', () => {
     expect(input.value).toBe('2026-12-20');
   });
 
+  it('waits while a year is still being typed, digit by digit', async () => {
+    const { fixture, host, el } = await render();
+    const input = el.querySelector<HTMLInputElement>('#day')!;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: '2' }));
+    for (const value of ['0002-12-05', '0020-12-05', '0202-12-05']) {
+      type(input, value);
+      await fixture.whenStable();
+      expect(host.day()).toBe('2026-12-20');
+      expect(input.value).toBe(value);
+    }
+    type(input, '2026-12-05');
+    input.dispatchEvent(new Event('blur'));
+    await fixture.whenStable();
+    expect(host.day()).toBe('2026-12-05');
+  });
+
+  it('takes a typed date once typing stops, not at each step', async () => {
+    const { fixture, host, el } = await render();
+    const input = el.querySelector<HTMLInputElement>('#day')!;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: '1' }));
+    for (const value of ['2026-01-20', '2026-12-20', '2026-12-01', '2026-12-15']) {
+      type(input, value);
+      await fixture.whenStable();
+      expect(host.day()).toBe('2026-12-20');
+    }
+    input.dispatchEvent(new Event('blur'));
+    await fixture.whenStable();
+    expect(host.day()).toBe('2026-12-15');
+
+    // Enter takes it too, and an unfinished year is turned back once typing is over.
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: '2' }));
+    type(input, '0020-12-15');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await fixture.whenStable();
+    expect(host.day()).toBe('2026-12-15');
+    expect(input.value).toBe('2026-12-15');
+  });
+
   it('works as a form control, empty included', async () => {
     const { fixture, host, el } = await render();
     const input = el.querySelector<HTMLInputElement>('#joined')!;

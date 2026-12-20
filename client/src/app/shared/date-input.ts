@@ -1,8 +1,10 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   computed,
   forwardRef,
+  inject,
   input,
   model,
   signal,
@@ -11,6 +13,9 @@ import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { formatDate } from './format';
 
 let nextId = 0;
+
+/** How long typing must pause before a typed date is taken, in ms. */
+const typingPause = 800;
 
 /**
  * A native date field with the chosen date written beside it as dd/mm/yyyy.
@@ -37,9 +42,10 @@ let nextId = 0;
       [min]="min() ?? ''"
       [disabled]="disabled()"
       [attr.aria-describedby]="text() ? textId : null"
-      (input)="pick($event)"
-      (change)="pick($event)"
-      (blur)="touched()"
+      (keydown)="keyDown($event)"
+      (input)="edited($event)"
+      (change)="edited($event)"
+      (blur)="left($event)"
     />
     @if (text(); as shown) {
       <span class="date-text" [id]="textId">{{ shown }}</span>
@@ -59,17 +65,60 @@ export class DateInput implements ControlValueAccessor {
   protected readonly text = computed(() => formatDate(this.value() || null));
 
   private onChange: (value: string) => void = () => {};
-  protected touched: () => void = () => {};
+  private touched: () => void = () => {};
+
+  /** True from a key press until the typed date is taken. */
+  private typing = false;
+  private pending: ReturnType<typeof setTimeout> | undefined;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.pending));
+  }
+
+  protected keyDown(event: KeyboardEvent): void {
+    if (event.key === 'Enter') {
+      this.take(event.target as HTMLInputElement, true);
+    } else if (event.key !== 'Tab') {
+      this.typing = true;
+    }
+  }
 
   /**
-   * A date outside min..max (typed by hand, since the picker already keeps
-   * to them) or a half-typed one goes back to the last good value instead of
-   * reaching the screen.
+   * The browser reports every complete step while a date is typed (month, then day, then
+   * each digit of the year), so a typed date is taken once typing pauses, on Enter, or when
+   * the field is left; a date chosen in the calendar is taken at once.
    */
-  protected pick(event: Event): void {
+  protected edited(event: Event): void {
     const field = event.target as HTMLInputElement;
+    clearTimeout(this.pending);
+    if (this.typing) {
+      this.pending = setTimeout(() => this.take(field, false), typingPause);
+    } else {
+      this.take(field, true);
+    }
+  }
+
+  protected left(event: Event): void {
+    if (this.typing) {
+      this.take(event.target as HTMLInputElement, true);
+    }
+    this.touched();
+  }
+
+  /**
+   * Takes the field's date. One outside min..max, or not a whole date, goes back to the last
+   * good value instead of reaching the screen; a year still being typed (0002, 0020, 0202)
+   * is waited for, unless typing is over.
+   */
+  private take(field: HTMLInputElement, final: boolean): void {
+    clearTimeout(this.pending);
     const value = field.value;
+    if (/^0\d{3}-/.test(value) && !final) {
+      return;
+    }
+    this.typing = false;
     const outside =
+      /^0\d{3}-/.test(value) ||
       (value !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(value)) ||
       (value !== '' && !!this.max() && value > this.max()!) ||
       (value !== '' && !!this.min() && value < this.min()!);
