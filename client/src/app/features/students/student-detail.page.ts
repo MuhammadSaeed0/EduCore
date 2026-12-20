@@ -21,11 +21,12 @@ import { ConfirmService } from '../../shared/confirm';
 import { EndEnrollmentComponent } from '../../shared/end-enrollment';
 import { failureText, readApiFailure } from '../../shared/errors';
 import { attendanceNames, formatDate, formatMoney, formatMonth } from '../../shared/format';
+import { DateInput } from '../../shared/date-input';
 
 /** One student: details, guardian, groups, account and attendance; enroll in or leave groups. */
 @Component({
   selector: 'app-student-detail-page',
-  imports: [RouterLink, EndEnrollmentComponent],
+  imports: [DateInput, RouterLink, EndEnrollmentComponent],
   template: `
     <p><a routerLink="/students">العودة إلى الطلاب</a></p>
 
@@ -95,12 +96,10 @@ import { attendanceNames, formatDate, formatMoney, formatMonth } from '../../sha
             </div>
             <div class="field narrow">
               <label for="enroll-date">تاريخ التسجيل</label>
-              <input
-                id="enroll-date"
-                type="date"
-                dir="ltr"
+              <app-date-input
+                inputId="enroll-date"
                 [value]="enrollDate()"
-                (input)="enrollDate.set($any($event.target).value)"
+                (valueChange)="enrollDate.set($event)"
               />
             </div>
             <div class="actions">

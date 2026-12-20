@@ -1,4 +1,5 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
+import { MonthPicker } from '../../shared/month-picker';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { BillingApi } from '../../core/api/billing.api';
 import { Books } from '../../core/api/models';
@@ -15,7 +16,7 @@ export const reopenReasonMaxLength = 200;
  */
 @Component({
   selector: 'app-books-page',
-  imports: [CardLabelsDirective, ReportTabsComponent],
+  imports: [CardLabelsDirective, MonthPicker, ReportTabsComponent],
   template: `
     <h1>إقفال الشهور</h1>
     <app-report-tabs />
@@ -40,12 +41,11 @@ export const reopenReasonMaxLength = 200;
         @if (!b.closedThrough) {
           <label>
             الشهر
-            <input
-              type="month"
+            <app-month-picker
               class="first-month"
               [max]="monthValue(b.latestClosable)"
               [value]="firstMonth()"
-              (change)="firstMonth.set($any($event.target).value)"
+              (valueChange)="firstMonth.set($event)"
             />
           </label>
           <p class="muted">إقفال أول شهر يقفل معه كل ما قبله.</p>

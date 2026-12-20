@@ -17,7 +17,7 @@ import { describeAudit, auditActionName, auditAreaNames } from '../../shared/aud
 import { ConfirmService } from '../../shared/confirm';
 import { useCentre } from '../../testing/centre';
 import { formatDateTime } from '../../shared/format';
-import { signInAs } from '../../testing/test-helpers';
+import { pickMonth, shownMonth, signInAs } from '../../testing/test-helpers';
 import { BooksPage } from './books.page';
 
 const none: Books = {
@@ -72,13 +72,14 @@ describe('closing months', () => {
     const el = harness.routeNativeElement!;
     expect(text(el, '.tabs')).toContain('إقفال الشهور');
     expect(text(el, '.through')).toBe('لم يُقفل أي شهر بعد.');
-    const input = el.querySelector<HTMLInputElement>('input.first-month')!;
-    expect(input.max).toBe('2026-11');
-    expect(input.value).toBe('2026-11');
+    const picker = el.querySelector('app-month-picker.first-month')!;
+    expect(shownMonth(picker)).toBe('2026-11');
+    // November is the latest month that can be closed, so December is off.
+    expect(picker.querySelector('select')!.options[10].disabled).toBe(false);
+    expect(picker.querySelector('select')!.options[11].disabled).toBe(true);
     expect(el.querySelector('table.closed')).toBeNull();
 
-    input.value = '2026-08';
-    input.dispatchEvent(new Event('change'));
+    pickMonth(picker, '2026-08');
     button(el, 'إقفال الشهر').click();
     await harness.fixture.whenStable();
     expect(ask).toHaveBeenCalledWith('إقفال أغسطس 2026؟', 'إقفال الشهر');
@@ -108,7 +109,7 @@ describe('closing months', () => {
     const harness = await open(two);
     const el = harness.routeNativeElement!;
     expect(text(el, '.through')).toBe('الشهور مقفولة حتى نهاية أكتوبر 2026.');
-    expect(el.querySelector('input.first-month')).toBeNull();
+    expect(el.querySelector('app-month-picker.first-month')).toBeNull();
     const rows = Array.from(el.querySelectorAll('table.closed tbody tr')).map((r) =>
       Array.from(r.querySelectorAll('td')).map((td) => td.textContent!.trim()),
     );

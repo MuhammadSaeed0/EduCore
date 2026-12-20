@@ -15,7 +15,7 @@ import { Feature } from '../../core/features';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AgingSummary, DailyCashReport, MonthlyReport, OverdueItem } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
-import { choose, signInAs } from '../../testing/test-helpers';
+import { choose, pickMonth, shownMonth, signInAs } from '../../testing/test-helpers';
 import { DailyCashPage } from './daily-cash.page';
 import { MonthlyReportPage } from './monthly-report.page';
 import { OverduePage } from './overdue.page';
@@ -303,10 +303,11 @@ describe('report pages', () => {
     ]);
     expect(el.querySelector('.tabs')!.textContent).toContain('التقرير الشهري');
 
-    const input = el.querySelector<HTMLInputElement>('input[type=month]')!;
-    expect(input.max).toBe('2027-01');
-    input.value = '2026-11';
-    input.dispatchEvent(new Event('change'));
+    const picker = el.querySelector('app-month-picker')!;
+    expect(shownMonth(picker)).toBe('2026-12');
+    // Next month may be opened too.
+    expect(picker.querySelectorAll('select')[1].options[0].value).toBe('2027');
+    pickMonth(picker, '2026-11');
     http.expectOne('/api/reports/monthly?month=2026-11').flush({ ...report, month: '2026-11-01' });
   });
 
@@ -338,10 +339,10 @@ describe('report pages', () => {
     ]);
     expect(el.querySelector('.tabs')!.textContent).toContain('صافي الربح');
 
-    const input = el.querySelector<HTMLInputElement>('input[type=month]')!;
-    expect(input.max).toBe('2026-12');
-    input.value = '2026-11';
-    input.dispatchEvent(new Event('change'));
+    const picker = el.querySelector('app-month-picker')!;
+    expect(shownMonth(picker)).toBe('2026-12');
+    expect(picker.querySelectorAll('select')[1].options[0].value).toBe('2026');
+    pickMonth(picker, '2026-11');
     http.expectOne('/api/reports/profit?month=2026-11').flush({
       month: '2026-11-01',
       cashReceivedPiasters: 0,

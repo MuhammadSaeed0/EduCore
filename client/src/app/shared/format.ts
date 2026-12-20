@@ -134,7 +134,7 @@ export const attendanceNames: Record<AttendanceStatus, string> = {
   3: 'بعذر',
 };
 
-const monthNames = [
+export const monthNames = [
   'يناير',
   'فبراير',
   'مارس',

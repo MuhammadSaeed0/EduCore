@@ -12,6 +12,7 @@ import { Clock } from '../../shared/clock';
 import { FieldErrors, errorMessage, readApiFailure } from '../../shared/errors';
 import { FieldErrorsComponent } from '../../shared/field-errors';
 import { formatDate, formatMoney, parseMoney } from '../../shared/format';
+import { DateInput } from '../../shared/date-input';
 
 export const expenseDescriptionMaxLength = 200;
 export const expenseVoidReasonMaxLength = 200;
@@ -23,7 +24,7 @@ const pageSize = 50;
  */
 @Component({
   selector: 'app-expenses-page',
-  imports: [RouterLink, FieldErrorsComponent],
+  imports: [DateInput, RouterLink, FieldErrorsComponent],
   template: `
     <div class="page-header">
       <h1>المصروفات</h1>
@@ -59,12 +60,11 @@ const pageSize = 50;
         </div>
         <div class="field">
           <label for="expense-date">التاريخ</label>
-          <input
-            id="expense-date"
-            type="date"
+          <app-date-input
+            inputId="expense-date"
             [max]="today"
             [value]="spentOn()"
-            (change)="spentOn.set($any($event.target).value)"
+            (valueChange)="spentOn.set($event)"
           />
           <app-field-errors [errors]="errors()" field="spentOn" />
         </div>
@@ -94,11 +94,11 @@ const pageSize = 50;
     <div class="toolbar">
       <label>
         من
-        <input type="date" [value]="query().from" [max]="today" (change)="set('from', $event)" />
+        <app-date-input [value]="query().from" [max]="today" (valueChange)="set('from', $event)" />
       </label>
       <label>
         إلى
-        <input type="date" [value]="query().to" [max]="today" (change)="set('to', $event)" />
+        <app-date-input [value]="query().to" [max]="today" (valueChange)="set('to', $event)" />
       </label>
       <label>
         البند
@@ -331,8 +331,7 @@ export class ExpensesPage implements OnInit {
     });
   }
 
-  protected set(key: 'from' | 'to', event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
+  protected set(key: 'from' | 'to', value: string): void {
     this.query.update((q) => ({ ...q, [key]: value, page: 1 }));
     this.load();
   }

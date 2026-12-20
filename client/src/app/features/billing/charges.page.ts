@@ -1,4 +1,5 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
+import { MonthPicker } from '../../shared/month-picker';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
@@ -23,7 +24,7 @@ interface DiscountEdit {
 /** A month's charges per student and group. Managers create the month's charges and set discounts. */
 @Component({
   selector: 'app-charges-page',
-  imports: [CardLabelsDirective, RouterLink],
+  imports: [CardLabelsDirective, MonthPicker, RouterLink],
   template: `
     <div class="page-header">
       <h1>الاشتراكات</h1>
@@ -39,7 +40,7 @@ interface DiscountEdit {
     <div class="toolbar">
       <label>
         الشهر
-        <input type="month" [value]="month()" [max]="maxMonth" (change)="setMonth($event)" />
+        <app-month-picker [value]="month()" [max]="maxMonth" (valueChange)="setMonth($event)" />
       </label>
       <label>
         الحالة
@@ -210,8 +211,7 @@ export class ChargesPage implements OnInit {
     this.load();
   }
 
-  protected setMonth(event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
+  protected setMonth(value: string): void {
     if (/^\d{4}-\d{2}$/.test(value)) {
       this.month.set(value);
       this.reset();

@@ -345,7 +345,9 @@ describe('billing pages', () => {
       expect(el.textContent).not.toContain('إنشاء اشتراكات');
       expect(button(el, 'خصم')).toBeUndefined();
 
-      const [status, group] = Array.from(el.querySelectorAll('select'));
+      const [status, group] = Array.from(el.querySelectorAll('select')).filter(
+        (s) => !s.closest('app-month-picker'),
+      );
       choose(status, 'غير مدفوع');
       http
         .expectOne('/api/charges?month=2026-12&status=1&pageSize=100')

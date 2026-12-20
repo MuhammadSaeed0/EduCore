@@ -1,4 +1,5 @@
 import { Component, input, output, signal } from '@angular/core';
+import { DateInput } from './date-input';
 
 /**
  * "End" action for an enrollment. Opens in place with an optional leaving date,
@@ -7,17 +8,16 @@ import { Component, input, output, signal } from '@angular/core';
  */
 @Component({
   selector: 'app-end-enrollment',
+  imports: [DateInput],
   template: `
     @if (open()) {
       <span class="end-enrollment">
         <label>
           تاريخ المغادرة
-          <input
-            type="date"
-            dir="ltr"
+          <app-date-input
             [min]="enrolledOn()"
             [value]="leftOn()"
-            (input)="leftOn.set($any($event.target).value)"
+            (valueChange)="leftOn.set($event)"
           />
         </label>
         <button type="button" class="danger" [disabled]="busy()" (click)="confirm()">

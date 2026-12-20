@@ -7,13 +7,14 @@ import { Clock } from '../../shared/clock';
 import { failureText, readApiFailure } from '../../shared/errors';
 import { formatMoney, formatMonth, moneyInput, parseMoney } from '../../shared/format';
 import { StudentPickerComponent } from '../../shared/student-picker';
+import { DateInput } from '../../shared/date-input';
 
 export const paymentNotesMaxLength = 500;
 
 /** Records a payment: the amount is split over the student's unpaid charges, oldest first. */
 @Component({
   selector: 'app-payment-form-page',
-  imports: [CardLabelsDirective, RouterLink, StudentPickerComponent],
+  imports: [DateInput, CardLabelsDirective, RouterLink, StudentPickerComponent],
   template: `
     <h1>تسجيل دفعة</h1>
 
@@ -85,12 +86,11 @@ export const paymentNotesMaxLength = 500;
           <p class="total">الإجمالي: {{ money(totalPiasters()) }}</p>
 
           <label for="payment-date">تاريخ الدفع</label>
-          <input
-            id="payment-date"
-            type="date"
+          <app-date-input
+            inputId="payment-date"
             [max]="today"
             [value]="paidOn()"
-            (change)="paidOn.set($any($event.target).value)"
+            (valueChange)="paidOn.set($event)"
           />
           <label for="payment-notes">ملاحظات</label>
           <textarea

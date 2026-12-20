@@ -1,4 +1,5 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
+import { MonthPicker } from '../../shared/month-picker';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BillingApi } from '../../core/api/billing.api';
@@ -11,7 +12,7 @@ import { ReportTabsComponent } from './report-tabs';
 /** One month's money: charges and what was collected for them, cash received, per group and teacher. */
 @Component({
   selector: 'app-monthly-report-page',
-  imports: [CardLabelsDirective, RouterLink, ReportTabsComponent],
+  imports: [CardLabelsDirective, MonthPicker, RouterLink, ReportTabsComponent],
   template: `
     <h1>التقرير الشهري</h1>
     <app-report-tabs />
@@ -19,7 +20,7 @@ import { ReportTabsComponent } from './report-tabs';
     <div class="toolbar">
       <label>
         الشهر
-        <input type="month" [value]="month()" [max]="maxMonth" (change)="setMonth($event)" />
+        <app-month-picker [value]="month()" [max]="maxMonth" (valueChange)="setMonth($event)" />
       </label>
     </div>
 
@@ -135,8 +136,7 @@ export class MonthlyReportPage implements OnInit {
     this.load();
   }
 
-  protected setMonth(event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
+  protected setMonth(value: string): void {
     if (/^\d{4}-\d{2}$/.test(value)) {
       this.month.set(value);
       this.load();

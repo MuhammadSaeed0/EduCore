@@ -6,6 +6,7 @@ import { GroupsApi } from '../../core/api/groups.api';
 import { AttendanceStatus, Group, SessionSheet } from '../../core/api/models';
 import { Clock, addDays, isIsoDate } from '../../shared/clock';
 import { ConfirmService } from '../../shared/confirm';
+import { DateInput } from '../../shared/date-input';
 import { failureText, readApiFailure } from '../../shared/errors';
 import { attendanceNames, formatDate } from '../../shared/format';
 import { HasUnsavedChanges } from '../../shared/unsaved-changes';
@@ -18,7 +19,7 @@ export const notesMaxLength = 500;
 /** A group's attendance sheet for one day: who was present, absent or excused. */
 @Component({
   selector: 'app-attendance-page',
-  imports: [RouterLink],
+  imports: [DateInput, RouterLink],
   host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
   template: `
     <p><a [routerLink]="['/groups', groupId]">العودة إلى المجموعة</a></p>
@@ -37,12 +38,11 @@ export const notesMaxLength = 500;
         اليوم السابق
       </button>
       <label for="session-date">التاريخ</label>
-      <input
-        id="session-date"
-        type="date"
+      <app-date-input
+        inputId="session-date"
         [value]="validDate() ? date() : ''"
         [max]="today"
-        (change)="pick($event)"
+        (valueChange)="pick($event)"
       />
       <button
         type="button"
@@ -235,12 +235,9 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
     this.go(addDays(this.date(), days));
   }
 
-  protected pick(event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
+  protected pick(value: string): void {
     if (isIsoDate(value) && value <= this.today) {
       this.go(value);
-    } else {
-      (event.target as HTMLInputElement).value = this.validDate() ? this.date() : '';
     }
   }
 

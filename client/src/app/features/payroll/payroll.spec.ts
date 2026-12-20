@@ -17,7 +17,7 @@ import { GroupPayRuleItem, PayrollStatement, Payout } from '../../core/api/payro
 import { describeAudit } from '../../shared/audit';
 import { Clock } from '../../shared/clock';
 import { useCentre } from '../../testing/centre';
-import { choose, signInAs, type } from '../../testing/test-helpers';
+import { choose, pickMonth, shownMonth, signInAs, type } from '../../testing/test-helpers';
 import { PayrollPage } from './payroll.page';
 
 const statement: PayrollStatement = {
@@ -218,9 +218,10 @@ describe('PayrollPage', () => {
       .expectOne((r) => r.method === 'POST' && r.url === '/api/payroll/payouts')
       .flush({ errors: { paidOn: ['in_future'] } }, { status: 400, statusText: 'Bad Request' });
     await harness.fixture.whenStable();
-    expect(el.querySelector('#pay-date ~ app-field-errors')!.textContent).toContain(
-      'لا يمكن اختيار تاريخ لم يأت بعد.',
-    );
+    expect(
+      el.querySelector('#pay-date')!.closest('.field')!.querySelector('app-field-errors')!
+        .textContent,
+    ).toContain('لا يمكن اختيار تاريخ لم يأت بعد.');
   });
 
   it('lists the month’s payouts and voids one only with a reason', async () => {
@@ -256,10 +257,11 @@ describe('PayrollPage', () => {
 
   it('loads another month', async () => {
     const { harness, el } = await open();
-    const input = el.querySelector<HTMLInputElement>('input[type=month]')!;
-    expect(input.max).toBe('2026-12');
-    input.value = '2026-11';
-    input.dispatchEvent(new Event('change'));
+    const picker = el.querySelector('app-month-picker')!;
+    expect(shownMonth(picker)).toBe('2026-12');
+    expect(picker.querySelector('select')!.options[11].disabled).toBe(false);
+    expect(picker.querySelectorAll('select')[1].options[0].value).toBe('2026');
+    pickMonth(picker, '2026-11');
     http
       .expectOne('/api/payroll?month=2026-11')
       .flush({ ...statement, month: '2026-11-01', teachers: [], groupsWithoutRule: [] });
@@ -273,8 +275,7 @@ describe('PayrollPage', () => {
     expect(el.querySelector('#rules-title')!.textContent).toContain('نوفمبر 2026');
 
     // October is picked before November's rules arrive: the late November answer is dropped.
-    input.value = '2026-10';
-    input.dispatchEvent(new Event('change'));
+    pickMonth(picker, '2026-10');
     http.expectOne('/api/payroll?month=2026-10').flush({ ...statement, month: '2026-10-01' });
     http
       .expectOne('/api/payroll/payouts?month=2026-10&pageSize=200')
@@ -429,9 +430,7 @@ describe('PayrollPage', () => {
 
   it('offers no cancel for a change that is already past', async () => {
     const { harness, el } = await open();
-    const input = el.querySelector<HTMLInputElement>('input[type=month]')!;
-    input.value = '2026-10';
-    input.dispatchEvent(new Event('change'));
+    pickMonth(el.querySelector('app-month-picker')!, '2026-10');
     http.expectOne('/api/payroll?month=2026-10').flush({ ...statement, month: '2026-10-01' });
     http
       .expectOne('/api/payroll/payouts?month=2026-10&pageSize=200')
@@ -447,9 +446,7 @@ describe('PayrollPage', () => {
 
   it('starts a change in the month shown when an earlier month is shown', async () => {
     const { harness, el } = await open();
-    const input = el.querySelector<HTMLInputElement>('input[type=month]')!;
-    input.value = '2026-11';
-    input.dispatchEvent(new Event('change'));
+    pickMonth(el.querySelector('app-month-picker')!, '2026-11');
     http.expectOne('/api/payroll?month=2026-11').flush({ ...statement, month: '2026-11-01' });
     http
       .expectOne('/api/payroll/payouts?month=2026-11&pageSize=200')

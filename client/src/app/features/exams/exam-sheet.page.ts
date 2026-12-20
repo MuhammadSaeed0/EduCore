@@ -15,6 +15,7 @@ import { FieldErrors, failureText, readApiFailure } from '../../shared/errors';
 import { FieldErrorsComponent } from '../../shared/field-errors';
 import { formatDate } from '../../shared/format';
 import { HasUnsavedChanges } from '../../shared/unsaved-changes';
+import { DateInput } from '../../shared/date-input';
 
 interface Mark {
   score: string;
@@ -24,7 +25,7 @@ interface Mark {
 /** One exam: its marks sheet (a mark or an absence per student), and changing or deleting it. */
 @Component({
   selector: 'app-exam-sheet-page',
-  imports: [RouterLink, FieldErrorsComponent],
+  imports: [DateInput, RouterLink, FieldErrorsComponent],
   host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
   template: `
     <p><a routerLink="/exams">العودة إلى الامتحانات</a></p>
@@ -72,11 +73,10 @@ interface Mark {
             </div>
             <div class="field">
               <label for="edit-date">التاريخ</label>
-              <input
-                id="edit-date"
-                type="date"
+              <app-date-input
+                inputId="edit-date"
                 [value]="editDate()"
-                (change)="editDate.set($any($event.target).value)"
+                (valueChange)="editDate.set($event)"
               />
               <app-field-errors [errors]="editErrors()" field="heldOn" />
             </div>

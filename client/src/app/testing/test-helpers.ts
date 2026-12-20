@@ -43,3 +43,24 @@ export function choose(select: HTMLSelectElement, text: string): void {
   select.value = option.value;
   select.dispatchEvent(new Event('change'));
 }
+
+/**
+ * Picks "yyyy-MM" in an app-month-picker: the year first, then the month,
+ * as a person would, firing a change for each select that moves.
+ */
+export function pickMonth(picker: Element, value: string): void {
+  const [year, month] = value.split('-').map(Number);
+  const [monthSelect, yearSelect] = Array.from(picker.querySelectorAll('select'));
+  if (yearSelect.value !== String(year)) {
+    yearSelect.value = String(year);
+    yearSelect.dispatchEvent(new Event('change'));
+  }
+  monthSelect.value = String(month);
+  monthSelect.dispatchEvent(new Event('change'));
+}
+
+/** The "yyyy-MM" an app-month-picker shows, read from its two selects. */
+export function shownMonth(picker: Element): string {
+  const [monthSelect, yearSelect] = Array.from(picker.querySelectorAll('select'));
+  return `${yearSelect.value}-${monthSelect.value.padStart(2, '0')}`;
+}

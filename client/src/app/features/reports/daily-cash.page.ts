@@ -7,11 +7,12 @@ import { Clock } from '../../shared/clock';
 import { failureText } from '../../shared/errors';
 import { formatDate, formatDateTime, formatMoney } from '../../shared/format';
 import { ReportTabsComponent } from './report-tabs';
+import { DateInput } from '../../shared/date-input';
 
 /** One day's cash: the payments received that day, by who took them, for closing the drawer. */
 @Component({
   selector: 'app-daily-cash-page',
-  imports: [CardLabelsDirective, RouterLink, ReportTabsComponent],
+  imports: [DateInput, CardLabelsDirective, RouterLink, ReportTabsComponent],
   template: `
     <h1>خزنة اليوم</h1>
     <app-report-tabs />
@@ -19,7 +20,7 @@ import { ReportTabsComponent } from './report-tabs';
     <div class="toolbar">
       <label>
         اليوم
-        <input type="date" [value]="date()" [max]="today" (change)="setDate($event)" />
+        <app-date-input [value]="date()" [max]="today" (valueChange)="setDate($event)" />
       </label>
       <button type="button" (click)="print()" [disabled]="!report()">طباعة</button>
     </div>
@@ -139,8 +140,7 @@ export class DailyCashPage implements OnInit {
     this.load();
   }
 
-  protected setDate(event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
+  protected setDate(value: string): void {
     if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
       this.date.set(value);
       this.load();

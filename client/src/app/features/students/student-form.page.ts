@@ -7,11 +7,12 @@ import { Grade, SimilarStudent, Student, StudentInput } from '../../core/api/mod
 import { StudentsApi } from '../../core/api/students.api';
 import { FieldErrors, readApiFailure } from '../../shared/errors';
 import { FieldErrorsComponent } from '../../shared/field-errors';
+import { DateInput } from '../../shared/date-input';
 
 /** Add or edit a student (managers and employees). */
 @Component({
   selector: 'app-student-form-page',
-  imports: [ReactiveFormsModule, RouterLink, FieldErrorsComponent],
+  imports: [DateInput, ReactiveFormsModule, RouterLink, FieldErrorsComponent],
   template: `
     <h1>{{ studentId === null ? 'طالب جديد' : 'تعديل بيانات الطالب' }}</h1>
 
@@ -64,7 +65,7 @@ import { FieldErrorsComponent } from '../../shared/field-errors';
           </div>
           <div class="field">
             <label for="student-joined">تاريخ الالتحاق</label>
-            <input id="student-joined" type="date" formControlName="joinedOn" dir="ltr" />
+            <app-date-input inputId="student-joined" formControlName="joinedOn" />
             @if (studentId === null) {
               <p class="muted">اتركه فارغًا ليكون تاريخ اليوم.</p>
             }

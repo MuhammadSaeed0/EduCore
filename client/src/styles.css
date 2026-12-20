@@ -874,6 +874,40 @@ fieldset.schedules > button {
   min-width: 10rem;
 }
 
+/* Arabic month chooser: month name and year stay on one line, in RTL order. */
+.month-picker {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+}
+
+.month-picker select {
+  width: auto;
+  min-width: 0;
+}
+
+/* Native date field with its dd/mm/yyyy reading beside it. */
+.date-input {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.date-input input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.date-text {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .toolbar .search {
   flex: 1 1 16rem;
 }

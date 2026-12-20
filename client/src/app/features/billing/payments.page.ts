@@ -6,13 +6,14 @@ import { PagedResult, PaymentListItem, PaymentQuery } from '../../core/api/model
 import { Clock } from '../../shared/clock';
 import { readApiFailure } from '../../shared/errors';
 import { formatDate, formatMoney } from '../../shared/format';
+import { DateInput } from '../../shared/date-input';
 
 const pageSize = 50;
 
 /** Payments received, newest first, for a date range (this month by default). */
 @Component({
   selector: 'app-payments-page',
-  imports: [CardLabelsDirective, RouterLink],
+  imports: [DateInput, CardLabelsDirective, RouterLink],
   template: `
     <div class="page-header">
       <h1>المدفوعات</h1>
@@ -22,11 +23,11 @@ const pageSize = 50;
     <div class="toolbar">
       <label>
         من
-        <input type="date" [value]="query().from" [max]="today" (change)="set('from', $event)" />
+        <app-date-input [value]="query().from" [max]="today" (valueChange)="set('from', $event)" />
       </label>
       <label>
         إلى
-        <input type="date" [value]="query().to" [max]="today" (change)="set('to', $event)" />
+        <app-date-input [value]="query().to" [max]="today" (valueChange)="set('to', $event)" />
       </label>
       <label class="toggle">
         <input type="checkbox" [checked]="query().includeVoided" (change)="toggleVoided()" />
@@ -115,8 +116,7 @@ export class PaymentsPage implements OnInit {
     this.load();
   }
 
-  protected set(key: 'from' | 'to', event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
+  protected set(key: 'from' | 'to', value: string): void {
     this.query.update((q) => ({ ...q, [key]: value, page: 1 }));
     this.load();
   }

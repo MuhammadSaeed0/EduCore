@@ -1,4 +1,5 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
+import { MonthPicker } from '../../shared/month-picker';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import {
   GroupPayRuleItem,
@@ -23,6 +24,7 @@ import {
   nextMonth,
   parseMoney,
 } from '../../shared/format';
+import { DateInput } from '../../shared/date-input';
 
 export const payoutNotesMaxLength = 500;
 export const payoutVoidReasonMaxLength = 200;
@@ -33,14 +35,14 @@ export const payoutVoidReasonMaxLength = 200;
  */
 @Component({
   selector: 'app-payroll-page',
-  imports: [CardLabelsDirective, FieldErrorsComponent],
+  imports: [DateInput, CardLabelsDirective, MonthPicker, FieldErrorsComponent],
   template: `
     <h1>مرتبات المدرسين</h1>
 
     <div class="toolbar">
       <label>
         الشهر
-        <input type="month" [value]="month()" [max]="maxMonth" (change)="setMonth($event)" />
+        <app-month-picker [value]="month()" [max]="maxMonth" (valueChange)="setMonth($event)" />
       </label>
     </div>
 
@@ -131,12 +133,11 @@ export const payoutVoidReasonMaxLength = 200;
           </div>
           <div class="field">
             <label for="pay-date">تاريخ الصرف</label>
-            <input
-              id="pay-date"
-              type="date"
+            <app-date-input
+              inputId="pay-date"
               [max]="today"
               [value]="payDate()"
-              (change)="payDate.set($any($event.target).value)"
+              (valueChange)="payDate.set($event)"
             />
             <app-field-errors [errors]="payErrors()" field="paidOn" />
           </div>
@@ -379,8 +380,7 @@ export class PayrollPage implements OnInit {
     this.loadRules();
   }
 
-  protected setMonth(event: Event): void {
-    const value = (event.target as HTMLInputElement).value;
+  protected setMonth(value: string): void {
     if (/^\d{4}-\d{2}$/.test(value)) {
       this.month.set(value);
       this.paying.set(null);

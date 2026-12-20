@@ -13,11 +13,12 @@ import { Clock } from '../../shared/clock';
 import { FieldErrors, readApiFailure } from '../../shared/errors';
 import { FieldErrorsComponent } from '../../shared/field-errors';
 import { formatDate } from '../../shared/format';
+import { DateInput } from '../../shared/date-input';
 
 /** The centre's exams, newest first, by group; set up a new one and go to its marks sheet. */
 @Component({
   selector: 'app-exams-page',
-  imports: [RouterLink, FieldErrorsComponent],
+  imports: [DateInput, RouterLink, FieldErrorsComponent],
   template: `
     <div class="page-header">
       <h1>الامتحانات</h1>
@@ -53,11 +54,10 @@ import { formatDate } from '../../shared/format';
         </div>
         <div class="field">
           <label for="exam-date">التاريخ</label>
-          <input
-            id="exam-date"
-            type="date"
+          <app-date-input
+            inputId="exam-date"
             [value]="heldOn()"
-            (change)="heldOn.set($any($event.target).value)"
+            (valueChange)="heldOn.set($event)"
           />
           <app-field-errors [errors]="errors()" field="heldOn" />
         </div>
