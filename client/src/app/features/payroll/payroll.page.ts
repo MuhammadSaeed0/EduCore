@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import {
   GroupPayRuleItem,
@@ -32,7 +33,7 @@ export const payoutVoidReasonMaxLength = 200;
  */
 @Component({
   selector: 'app-payroll-page',
-  imports: [FieldErrorsComponent],
+  imports: [CardLabelsDirective, FieldErrorsComponent],
   template: `
     <h1>مرتبات المدرسين</h1>
 
@@ -50,7 +51,7 @@ export const payoutVoidReasonMaxLength = 200;
     @if (statement(); as s) {
       <section class="card" aria-labelledby="statement-title">
         <h2 id="statement-title">كشف الشهر</h2>
-        <table class="data statement">
+        <table appCardLabels class="data statement">
           <thead>
             <tr>
               <th scope="col">المدرس والمجموعة</th>
@@ -162,7 +163,7 @@ export const payoutVoidReasonMaxLength = 200;
 
     <section class="card" aria-labelledby="payouts-title">
       <h2 id="payouts-title">المبالغ المصروفة عن الشهر</h2>
-      <table class="data payouts">
+      <table appCardLabels class="data payouts">
         <thead>
           <tr>
             <th scope="col">رقم</th>
@@ -233,7 +234,7 @@ export const payoutVoidReasonMaxLength = 200;
         التعديل يسري من الشهر المختار وما بعده، والشهور السابقة تحتفظ بطريقة حسابها. في الشهر الحالي
         يمكن أن يبدأ التعديل من الشهر القادم.
       </p>
-      <table class="data rules">
+      <table appCardLabels class="data rules">
         <thead>
           <tr>
             <th scope="col">المجموعة</th>

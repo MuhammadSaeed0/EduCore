@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
@@ -22,7 +23,7 @@ interface DiscountEdit {
 /** A month's charges per student and group. Managers create the month's charges and set discounts. */
 @Component({
   selector: 'app-charges-page',
-  imports: [RouterLink],
+  imports: [CardLabelsDirective, RouterLink],
   template: `
     <div class="page-header">
       <h1>الاشتراكات</h1>
@@ -66,7 +67,7 @@ interface DiscountEdit {
       <p class="status error" role="alert">{{ text }}</p>
     }
 
-    <table class="data">
+    <table appCardLabels class="data">
       <thead>
         <tr>
           <th scope="col">الطالب</th>

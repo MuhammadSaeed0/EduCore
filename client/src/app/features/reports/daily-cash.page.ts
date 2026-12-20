@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BillingApi } from '../../core/api/billing.api';
@@ -10,7 +11,7 @@ import { ReportTabsComponent } from './report-tabs';
 /** One day's cash: the payments received that day, by who took them, for closing the drawer. */
 @Component({
   selector: 'app-daily-cash-page',
-  imports: [RouterLink, ReportTabsComponent],
+  imports: [CardLabelsDirective, RouterLink, ReportTabsComponent],
   template: `
     <h1>خزنة اليوم</h1>
     <app-report-tabs />
@@ -59,7 +60,7 @@ import { ReportTabsComponent } from './report-tabs';
 
       <section class="card" aria-labelledby="recorders-title">
         <h2 id="recorders-title">حسب الموظف</h2>
-        <table class="data recorders">
+        <table appCardLabels class="data recorders">
           <thead>
             <tr>
               <th scope="col">الموظف</th>
@@ -85,7 +86,7 @@ import { ReportTabsComponent } from './report-tabs';
 
       <section class="card" aria-labelledby="receipts-title">
         <h2 id="receipts-title">الإيصالات</h2>
-        <table class="data receipts">
+        <table appCardLabels class="data receipts">
           <thead>
             <tr>
               <th scope="col">رقم الإيصال</th>

@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BillingApi } from '../../core/api/billing.api';
@@ -11,7 +12,7 @@ const pageSize = 50;
 /** Payments received, newest first, for a date range (this month by default). */
 @Component({
   selector: 'app-payments-page',
-  imports: [RouterLink],
+  imports: [CardLabelsDirective, RouterLink],
   template: `
     <div class="page-header">
       <h1>المدفوعات</h1>
@@ -37,7 +38,7 @@ const pageSize = 50;
       <p class="status error" role="alert">{{ message }}</p>
     }
 
-    <table class="data">
+    <table appCardLabels class="data">
       <thead>
         <tr>
           <th scope="col">رقم الإيصال</th>

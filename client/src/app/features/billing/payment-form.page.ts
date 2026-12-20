@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { BillingApi } from '../../core/api/billing.api';
@@ -12,7 +13,7 @@ export const paymentNotesMaxLength = 500;
 /** Records a payment: the amount is split over the student's unpaid charges, oldest first. */
 @Component({
   selector: 'app-payment-form-page',
-  imports: [RouterLink, StudentPickerComponent],
+  imports: [CardLabelsDirective, RouterLink, StudentPickerComponent],
   template: `
     <h1>تسجيل دفعة</h1>
 
@@ -47,7 +48,7 @@ export const paymentNotesMaxLength = 500;
           />
           <p class="muted">يتوزع المبلغ على الاشتراكات من الأقدم للأحدث، ويمكن تعديل التوزيع.</p>
 
-          <table class="data">
+          <table appCardLabels class="data">
             <thead>
               <tr>
                 <th scope="col">الشهر</th>

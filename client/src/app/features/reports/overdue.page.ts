@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BillingApi } from '../../core/api/billing.api';
@@ -9,7 +10,7 @@ import { ReportTabsComponent } from './report-tabs';
 /** Students with unpaid charges up to this month, largest amount first, with what is owed by age. */
 @Component({
   selector: 'app-overdue-page',
-  imports: [RouterLink, ReportTabsComponent],
+  imports: [CardLabelsDirective, RouterLink, ReportTabsComponent],
   template: `
     <h1>المتأخرات</h1>
     <app-report-tabs />
@@ -21,7 +22,7 @@ import { ReportTabsComponent } from './report-tabs';
     @if (aging(); as a) {
       <section class="card" aria-labelledby="aging-title">
         <h2 id="aging-title">أعمار الديون حتى {{ month(a.month) }}</h2>
-        <table class="data aging">
+        <table appCardLabels class="data aging">
           <thead>
             <tr>
               <th scope="col">العمر</th>
@@ -58,7 +59,7 @@ import { ReportTabsComponent } from './report-tabs';
       </select>
     </div>
 
-    <table class="data overdue">
+    <table appCardLabels class="data overdue">
       <thead>
         <tr>
           <th scope="col">الطالب</th>

@@ -2407,14 +2407,17 @@ table.data td {
     border-radius: var(--radius-lg);
   }
 
-  table.cards-on-phone tbody td[data-label] {
+  table.cards-on-phone tbody :is(td, th)[data-label],
+  table.cards-on-phone tfoot :is(td, th)[data-label] {
     display: grid;
-    grid-template-columns: 7rem 1fr;
+    grid-template-columns: 7rem minmax(0, 1fr);
     gap: 0.5rem;
     align-items: baseline;
+    text-align: start;
   }
 
-  table.cards-on-phone tbody td[data-label]::before {
+  table.cards-on-phone tbody :is(td, th)[data-label]::before,
+  table.cards-on-phone tfoot :is(td, th)[data-label]::before {
     content: attr(data-label);
     color: var(--text-muted);
     font-size: 0.82rem;

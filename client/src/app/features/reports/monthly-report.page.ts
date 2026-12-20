@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BillingApi } from '../../core/api/billing.api';
@@ -10,7 +11,7 @@ import { ReportTabsComponent } from './report-tabs';
 /** One month's money: charges and what was collected for them, cash received, per group and teacher. */
 @Component({
   selector: 'app-monthly-report-page',
-  imports: [RouterLink, ReportTabsComponent],
+  imports: [CardLabelsDirective, RouterLink, ReportTabsComponent],
   template: `
     <h1>التقرير الشهري</h1>
     <app-report-tabs />
@@ -55,7 +56,7 @@ import { ReportTabsComponent } from './report-tabs';
 
       <section class="card" aria-labelledby="groups-title">
         <h2 id="groups-title">حسب المجموعة</h2>
-        <table class="data groups">
+        <table appCardLabels class="data groups">
           <thead>
             <tr>
               <th scope="col">المجموعة</th>
@@ -89,7 +90,7 @@ import { ReportTabsComponent } from './report-tabs';
 
       <section class="card" aria-labelledby="teachers-title">
         <h2 id="teachers-title">حسب المدرس</h2>
-        <table class="data teachers">
+        <table appCardLabels class="data teachers">
           <thead>
             <tr>
               <th scope="col">المدرس</th>

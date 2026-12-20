@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { DOCUMENT } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -14,7 +15,7 @@ import { formatDate, formatMoney, formatMonth } from '../../shared/format';
  */
 @Component({
   selector: 'app-family-statement-page',
-  imports: [RouterLink],
+  imports: [CardLabelsDirective, RouterLink],
   template: `
     @if (error(); as message) {
       <p class="status error" role="alert">{{ message }}</p>
@@ -64,7 +65,7 @@ import { formatDate, formatMoney, formatMonth } from '../../shared/format';
               }
             </h2>
             @if (m.lines.length) {
-              <table class="data">
+              <table appCardLabels class="data">
                 <thead>
                   <tr>
                     <th scope="col">الشهر</th>

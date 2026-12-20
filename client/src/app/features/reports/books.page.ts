@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { BillingApi } from '../../core/api/billing.api';
 import { Books } from '../../core/api/models';
@@ -14,7 +15,7 @@ export const reopenReasonMaxLength = 200;
  */
 @Component({
   selector: 'app-books-page',
-  imports: [ReportTabsComponent],
+  imports: [CardLabelsDirective, ReportTabsComponent],
   template: `
     <h1>إقفال الشهور</h1>
     <app-report-tabs />
@@ -66,7 +67,7 @@ export const reopenReasonMaxLength = 200;
       @if (b.closed.length) {
         <section class="card" aria-labelledby="closed-title">
           <h2 id="closed-title">الشهور المقفولة</h2>
-          <table class="data closed">
+          <table appCardLabels class="data closed">
             <thead>
               <tr>
                 <th scope="col">الشهر</th>

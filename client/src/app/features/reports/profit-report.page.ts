@@ -1,3 +1,4 @@
+import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ExpensesApi, ProfitReport, expenseCategoryNames } from '../../core/api/expenses.api';
@@ -9,7 +10,7 @@ import { ReportTabsComponent } from './report-tabs';
 /** One month's money in and out by date: cash received minus expenses. */
 @Component({
   selector: 'app-profit-report-page',
-  imports: [RouterLink, ReportTabsComponent],
+  imports: [CardLabelsDirective, RouterLink, ReportTabsComponent],
   template: `
     <h1>صافي الربح الشهري</h1>
     <app-report-tabs />
@@ -47,7 +48,7 @@ import { ReportTabsComponent } from './report-tabs';
 
       <section class="card" aria-labelledby="categories-title">
         <h2 id="categories-title">المصروفات حسب البند</h2>
-        <table class="data categories">
+        <table appCardLabels class="data categories">
           <thead>
             <tr>
               <th scope="col">البند</th>
