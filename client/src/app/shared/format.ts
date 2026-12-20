@@ -6,6 +6,12 @@ const numberFormat = new Intl.NumberFormat('ar-EG-u-nu-latn', {
   maximumFractionDigits: 2,
 });
 
+/** Amounts with piasters always show both digits ("350.50"), whole pounds none ("300"). */
+const piastersFormat = new Intl.NumberFormat('ar-EG-u-nu-latn', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
 export const dayNames: Record<DayOfWeek, string> = {
   0: 'الأحد',
   1: 'الاثنين',
@@ -19,9 +25,10 @@ export const dayNames: Record<DayOfWeek, string> = {
 /** Days in the order an Egyptian week is read (Saturday first). */
 export const weekOrder: DayOfWeek[] = [6, 0, 1, 2, 3, 4, 5];
 
-/** 30000 → "300 ج.م" */
+/** 30000 → "300 ج.م", 35050 → "350.50 ج.م" */
 export function formatMoney(piasters: number): string {
-  return `${numberFormat.format(piasters / 100)} ج.م`;
+  const format = piasters % 100 === 0 ? numberFormat : piastersFormat;
+  return `${format.format(piasters / 100)} ج.م`;
 }
 
 /** Pounds as typed by a user ("300", "275.5", "٣٠٠") → piasters, or null when not a valid amount. */

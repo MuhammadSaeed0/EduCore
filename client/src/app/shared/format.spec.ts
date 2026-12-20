@@ -13,7 +13,10 @@ import {
 describe('format', () => {
   it('formats piasters as pounds with western digits', () => {
     expect(formatMoney(30000)).toBe('300 ج.م');
-    expect(formatMoney(27550)).toBe('275.5 ج.م');
+    expect(formatMoney(27550)).toBe('275.50 ج.م');
+    expect(formatMoney(35005)).toBe('350.05 ج.م');
+    expect(formatMoney(150050)).toBe('1,500.50 ج.م');
+    expect(formatMoney(-220050)).toBe('\u200e-2,200.50 ج.م');
     expect(formatMoney(0)).toBe('0 ج.م');
   });
 

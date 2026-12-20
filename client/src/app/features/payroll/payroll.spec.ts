@@ -156,7 +156,7 @@ describe('PayrollPage', () => {
       '',
       '2,000 ج.م',
       '500 ج.م',
-      '1,500.5 ج.م',
+      '1,500.50 ج.م',
     ]);
     expect(cells(table.querySelector('tr.line[data-group="5"]')!).slice(0, 3)).toEqual([
       'رياضيات أولى',
