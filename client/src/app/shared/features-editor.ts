@@ -6,6 +6,8 @@ import { featureNames } from '../core/features';
 import { failureText } from './errors';
 import { planName } from './format';
 
+let editorCount = 0;
+
 /**
  * The centre's plan and its features, switched on or off within the plan: by the signed-in
  * manager for their own centre, or with `centreId` by a platform admin for any centre.
@@ -33,18 +35,20 @@ import { planName } from './format';
         <tbody>
           @for (f of visible(); track f.key) {
             <tr [attr.data-key]="f.key">
-              <td>{{ name(f.key) }}</td>
+              <td [id]="ids + '-' + f.key">{{ name(f.key) }}</td>
               <td>
                 @if (!f.isAvailable) {
                   <span class="badge">قريبًا</span>
                 } @else if (!f.inPlan) {
                   <span class="badge">غير متاحة في خطة السنتر</span>
                 } @else {
+                  <!-- Named after the feature; the state stays its own text. -->
                   <label>
                     <input
                       type="checkbox"
+                      [attr.aria-labelledby]="ids + '-' + f.key"
                       [checked]="f.isEnabled"
-                      [disabled]="busy()"
+                      [attr.aria-disabled]="busy() || null"
                       (change)="toggle(f, $any($event.target))"
                     />
                     {{ f.isEnabled ? 'مفعلة' : 'غير مفعلة' }}
@@ -59,6 +63,9 @@ import { planName } from './format';
   `,
 })
 export class FeaturesEditorComponent {
+  /** Prefix for the name cells, so two editors on one page never share an id. */
+  protected readonly ids = `feature-${++editorCount}`;
+
   private readonly api = inject(FeaturesApi);
   private readonly centres = inject(CentreService);
 
@@ -91,7 +98,15 @@ export class FeaturesEditorComponent {
     return featureNames[key] ?? key;
   }
 
+  /**
+   * While a save is under way the switches stay focusable (a disabled box
+   * would drop keyboard focus to the page), so a second press is put back.
+   */
   protected toggle(feature: FeatureState, box: HTMLInputElement): void {
+    if (this.busy()) {
+      box.checked = !box.checked;
+      return;
+    }
     const enabled = box.checked;
     this.busy.set(true);
     this.error.set(null);

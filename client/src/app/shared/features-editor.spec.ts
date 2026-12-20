@@ -70,6 +70,24 @@ describe('FeaturesEditorComponent', () => {
   const row = (fixture: ComponentFixture<unknown>, key: string) =>
     el(fixture).querySelector(`tr[data-key="${key}"]`)!;
 
+  it('names each switch after its feature, not its state', async () => {
+    const fixture = await render();
+    const boxes = Array.from(
+      el(fixture).querySelectorAll<HTMLInputElement>('input[type=checkbox]'),
+    );
+    const names = boxes.map((box) =>
+      box
+        .getAttribute('aria-labelledby')!
+        .split(' ')
+        .map((id) => el(fixture).querySelector(`[id="${id}"]`)!.textContent!.trim())
+        .join(' '),
+    );
+    expect(names).toEqual(['الحضور والغياب', 'الاشتراكات والمدفوعات']);
+    // The state is still shown beside the switch, as its own text.
+    expect(boxes[0].closest('label')!.textContent!.trim()).toBe('مفعلة');
+    expect(boxes[1].closest('label')!.textContent!.trim()).toBe('غير مفعلة');
+  });
+
   it('shows the plan, toggles for its features and why the others cannot be switched', async () => {
     const fixture = await render();
     expect(el(fixture).textContent).toContain('الأساسية');
@@ -87,6 +105,15 @@ describe('FeaturesEditorComponent', () => {
     const box = row(fixture, 'billing').querySelector<HTMLInputElement>('input')!;
     box.checked = true;
     box.dispatchEvent(new Event('change'));
+
+    await fixture.whenStable();
+    // A second press while saving keeps focus but is put back, with no second request.
+    expect(box.disabled).toBe(false);
+    expect(box.getAttribute('aria-disabled')).toBe('true');
+    const other = row(fixture, 'attendance').querySelector<HTMLInputElement>('input')!;
+    other.checked = false;
+    other.dispatchEvent(new Event('change'));
+    expect(other.checked).toBe(true);
 
     const put = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/features/billing');
     expect(put.request.body).toEqual({ enabled: true });
