@@ -438,7 +438,7 @@ describe('exam audit descriptions', () => {
       ),
     ).toBe('الباب الأول، رياضيات: حضر 2 وغاب 1');
     expect(describeAudit(entry('exams.deleted', { ...exam, results: 3 }))).toBe(
-      'الباب الأول، رياضيات، ومعه 3 نتيجة',
+      'الباب الأول، رياضيات، ومعه 3 نتائج',
     );
   });
 });

@@ -10,7 +10,7 @@ import { Clock, nextMonth } from '../../shared/clock';
 import { ConfirmService } from '../../shared/confirm';
 import { failureText, readApiFailure } from '../../shared/errors';
 import { ListStart } from '../../shared/list-start';
-import { formatMoney, formatMonth, moneyInput, parseMoney } from '../../shared/format';
+import { countOf, formatMoney, formatMonth, moneyInput, parseMoney } from '../../shared/format';
 
 const pageSize = 100;
 export const discountReasonMaxLength = 200;
@@ -165,7 +165,7 @@ interface DiscountEdit {
         >
           السابق
         </button>
-        <span>صفحة {{ p.page }} من {{ pageCount() }} · {{ p.total }} اشتراك</span>
+        <span>صفحة {{ p.page }} من {{ pageCount() }} · {{ count(p.total, 'charges') }}</span>
         <button
           type="button"
           class="secondary"
@@ -198,6 +198,7 @@ export class ChargesPage implements OnInit {
   protected readonly busy = signal(false);
   protected readonly message = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
+  protected readonly count = countOf;
   protected readonly pageCount = computed(() => {
     const p = this.page();
     return p ? Math.max(1, Math.ceil(p.total / p.pageSize)) : 1;
@@ -254,7 +255,7 @@ export class ChargesPage implements OnInit {
       next: (result) => {
         this.busy.set(false);
         this.message.set(
-          `تم إنشاء ${result.created} اشتراك جديد، وكان موجودًا من قبل ${result.alreadyExisting}.`,
+          `تم إنشاء ${countOf(result.created, 'newCharges')}، وكان موجودًا من قبل ${result.alreadyExisting}.`,
         );
         this.load();
       },

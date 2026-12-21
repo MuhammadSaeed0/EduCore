@@ -171,7 +171,7 @@ describe('student pages', () => {
         'الحالة',
       ]);
       expect(el.querySelector('.pager span')!.textContent).toContain('صفحة 1 من 3');
-      expect(el.querySelector('.list-footer')!.textContent).toContain('يعرض 1–50 من 120 طالب');
+      expect(el.querySelector('.list-footer')!.textContent).toContain('يعرض 1–50 من 120 طالبًا');
       const [previous, next] = Array.from(el.querySelectorAll<HTMLButtonElement>('.pager button'));
       expect(previous.disabled).toBe(true);
 
@@ -693,7 +693,7 @@ describe('student pages', () => {
         .click();
       await harness.fixture.whenStable();
 
-      expect(ask.mock.calls[0][0]).toContain('سيتم إنهاء تسجيله في 1 مجموعة');
+      expect(ask.mock.calls[0][0]).toContain('سيتم إنهاء تسجيله في مجموعة واحدة');
       http.expectOne('/api/students/7/archive').flush({ ...student, isActive: false });
       await harness.fixture.whenStable();
       expect(el.querySelector('h1 .badge')!.textContent).toBe('مؤرشف');

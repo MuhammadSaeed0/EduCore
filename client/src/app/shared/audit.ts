@@ -10,6 +10,7 @@ import {
   formatMonth,
   planName,
   roleName,
+  countOf,
 } from './format';
 
 export const auditAreaNames: Record<AuditArea, string> = {
@@ -97,6 +98,8 @@ function parse(details: string | null): Details {
 const text = (value: unknown): string =>
   typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 const money = (value: unknown): string => (typeof value === 'number' ? formatMoney(value) : '');
+const count = (value: unknown, noun: Parameters<typeof countOf>[1]): string =>
+  typeof value === 'number' ? countOf(value, noun) : '';
 const score = (value: unknown): string => (typeof value === 'number' ? formatScore(value) : '');
 const withReason = (line: string, reason: unknown): string =>
   text(reason) ? `${line}، السبب: ${text(reason)}` : line;
@@ -180,11 +183,11 @@ function describe(item: AuditItem): string {
     case 'exams.updated':
       return `${text(d['title'])}، ${text(d['group'])}، يوم ${formatDate(text(d['heldOn']))}، من ${score(d['maxScore'])}`;
     case 'exams.deleted':
-      return `${text(d['title'])}، ${text(d['group'])}، ومعه ${text(d['results'])} نتيجة`;
+      return `${text(d['title'])}، ${text(d['group'])}، ومعه ${count(d['results'], 'results')}`;
     case 'exams.results_saved':
       return `${text(d['title'])}، ${text(d['group'])}: حضر ${text(d['sat'])} وغاب ${text(d['absent'])}`;
     case 'charges.generated':
-      return `شهر ${formatMonth(ref)}: ${text(d['created'])} اشتراك جديد`;
+      return `شهر ${formatMonth(ref)}: ${count(d['created'], 'newCharges')}`;
     case 'charges.discount_set':
       return withReason(
         `خصم ${money(d['discountPiasters'])} على اشتراك شهر ${formatMonth(text(d['month']))}`,

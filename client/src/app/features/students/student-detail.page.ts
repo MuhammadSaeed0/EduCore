@@ -21,7 +21,13 @@ import { StudentsApi } from '../../core/api/students.api';
 import { ConfirmService } from '../../shared/confirm';
 import { EndEnrollmentComponent } from '../../shared/end-enrollment';
 import { failureText, readApiFailure } from '../../shared/errors';
-import { attendanceNames, formatDate, formatMoney, formatMonth } from '../../shared/format';
+import {
+  attendanceNames,
+  countOf,
+  formatDate,
+  formatMoney,
+  formatMonth,
+} from '../../shared/format';
 import { DateInput } from '../../shared/date-input';
 
 /** One student: details, guardian, groups, account and attendance; enroll in or leave groups. */
@@ -470,7 +476,7 @@ export class StudentDetailPage implements OnInit {
       const open = student.enrollments.filter((e) => e.leftOn === null).length;
       const message =
         open > 0
-          ? `أرشفة الطالب "${student.fullName}"؟ سيتم إنهاء تسجيله في ${open} مجموعة بتاريخ اليوم.`
+          ? `أرشفة الطالب "${student.fullName}"؟ سيتم إنهاء تسجيله في ${countOf(open, 'inGroups')} بتاريخ اليوم.`
           : `أرشفة الطالب "${student.fullName}"؟`;
       if (!(await this.confirm.ask(message, 'أرشفة'))) {
         return;

@@ -10,7 +10,7 @@ import { readApiFailure } from '../../shared/errors';
 import { CentreService } from '../../core/centre.service';
 import { Clock } from '../../shared/clock';
 import { ListStart } from '../../shared/list-start';
-import { formatLongDate } from '../../shared/format';
+import { countOf, formatLongDate } from '../../shared/format';
 
 const pageSize = 50;
 
@@ -190,7 +190,7 @@ export class StudentsPage implements OnInit {
     }
     const first = (p.page - 1) * p.pageSize + 1;
     const last = Math.min(p.total, p.page * p.pageSize);
-    return `يعرض ${first}–${last} من ${p.total} طالب`;
+    return `يعرض ${first}–${last} من ${countOf(p.total, 'ofStudents')}`;
   });
   protected readonly pageCount = computed(() => {
     const p = this.page();
@@ -250,13 +250,7 @@ export class StudentsPage implements OnInit {
   }
 
   protected groupCount(count: number): string {
-    return count === 0
-      ? '—'
-      : count === 1
-        ? 'مجموعة واحدة'
-        : count === 2
-          ? 'مجموعتان'
-          : `${count} مجموعات`;
+    return count === 0 ? '—' : countOf(count, 'groups');
   }
 
   goTo(page: number): void {

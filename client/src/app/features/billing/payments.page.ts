@@ -6,7 +6,7 @@ import { PagedResult, PaymentListItem, PaymentQuery } from '../../core/api/model
 import { Clock } from '../../shared/clock';
 import { readApiFailure } from '../../shared/errors';
 import { ListStart } from '../../shared/list-start';
-import { formatDate, formatMoney } from '../../shared/format';
+import { countOf, formatDate, formatMoney } from '../../shared/format';
 import { DateInput } from '../../shared/date-input';
 
 const pageSize = 50;
@@ -81,7 +81,7 @@ const pageSize = 50;
         <button type="button" class="secondary" [disabled]="p.page <= 1" (click)="goTo(p.page - 1)">
           السابق
         </button>
-        <span>صفحة {{ p.page }} من {{ pageCount() }} · {{ p.total }} إيصال</span>
+        <span>صفحة {{ p.page }} من {{ pageCount() }} · {{ count(p.total, 'receipts') }}</span>
         <button
           type="button"
           class="secondary"
@@ -106,6 +106,7 @@ export class PaymentsPage implements OnInit {
   >({ from: `${this.today.slice(0, 7)}-01`, to: this.today, includeVoided: true, page: 1 });
   protected readonly page = signal<PagedResult<PaymentListItem> | null>(null);
   protected readonly error = signal<string | null>(null);
+  protected readonly count = countOf;
   protected readonly pageCount = computed(() => {
     const p = this.page();
     return p ? Math.max(1, Math.ceil(p.total / p.pageSize)) : 1;

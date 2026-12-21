@@ -171,7 +171,8 @@ describe('unknown and unavailable addresses', () => {
       expect(TestBed.inject(Router).url, url).toBe(url);
       expect(landed(), url).toBe(path);
     }
-  });
+    // It loads the code of every screen, which takes a while on a busy machine.
+  }, 20_000);
 
   it('shows "not found" on the platform site too', async () => {
     await signInAs('PlatformOperator');

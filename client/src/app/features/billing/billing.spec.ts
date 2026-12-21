@@ -376,7 +376,9 @@ describe('billing pages', () => {
         .expectOne('/api/charges?month=2026-12&pageSize=100')
         .flush({ items: [], total: 0, page: 1, pageSize: 100 });
       await harness.fixture.whenStable();
-      expect(el.querySelector('.status.success')!.textContent).toContain('تم إنشاء 4 اشتراك جديد');
+      expect(el.querySelector('.status.success')!.textContent).toContain(
+        'تم إنشاء 4 اشتراكات جديدة',
+      );
     });
 
     it('lets a manager set a discount and shows why the server refused one', async () => {

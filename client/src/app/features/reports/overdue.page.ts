@@ -5,7 +5,7 @@ import { BillingApi } from '../../core/api/billing.api';
 import { AgingSummary, OverdueItem, PagedResult } from '../../core/api/models';
 import { readApiFailure } from '../../shared/errors';
 import { ListStart } from '../../shared/list-start';
-import { formatMoney, formatMonth } from '../../shared/format';
+import { countOf, formatMoney, formatMonth } from '../../shared/format';
 import { ReportTabsComponent } from './report-tabs';
 
 /** Students with unpaid charges up to this month, largest amount first, with what is owed by age. */
@@ -125,7 +125,7 @@ import { ReportTabsComponent } from './report-tabs';
         >
           السابق
         </button>
-        <span>صفحة {{ p.page }} من {{ pageCount() }} · {{ p.total }} طالب</span>
+        <span>صفحة {{ p.page }} من {{ pageCount() }} · {{ count(p.total, 'students') }}</span>
         <button
           type="button"
           class="secondary"
@@ -155,6 +155,7 @@ export class OverduePage implements OnInit {
   protected readonly minAge = signal(0);
   protected readonly page = signal<PagedResult<OverdueItem> | null>(null);
   protected readonly error = signal<string | null>(null);
+  protected readonly count = countOf;
   protected readonly pageCount = computed(() => {
     const p = this.page();
     return p ? Math.max(1, Math.ceil(p.total / p.pageSize)) : 1;

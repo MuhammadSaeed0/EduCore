@@ -169,14 +169,39 @@ export function nextMonth(month: string): string {
   return m === 12 ? `${year + 1}-01` : `${year}-${String(m + 1).padStart(2, '0')}`;
 }
 
-/** "عملية واحدة", "عمليتان", "3 عمليات", "73 عملية": the noun follows the number. */
-export function countOperations(count: number): string {
+/** The forms a counted noun takes: for 1, for 2, after 3–10, after 11–99 and after whole hundreds. */
+type CountedNoun = readonly [one: string, two: string, few: string, many: string, hundred: string];
+
+const countedNouns = {
+  operations: ['عملية واحدة', 'عمليتان', 'عمليات', 'عملية', 'عملية'],
+  charges: ['اشتراك واحد', 'اشتراكان', 'اشتراكات', 'اشتراكًا', 'اشتراك'],
+  newCharges: [
+    'اشتراك جديد واحد',
+    'اشتراكين جديدين',
+    'اشتراكات جديدة',
+    'اشتراكًا جديدًا',
+    'اشتراك جديد',
+  ],
+  receipts: ['إيصال واحد', 'إيصالان', 'إيصالات', 'إيصالًا', 'إيصال'],
+  expenses: ['مصروف واحد', 'مصروفان', 'مصروفات', 'مصروفًا', 'مصروف'],
+  students: ['طالب واحد', 'طالبان', 'طلاب', 'طالبًا', 'طالب'],
+  /** After a preposition: "من طالبين", "في مجموعتين". */
+  ofStudents: ['طالب واحد', 'طالبين', 'طلاب', 'طالبًا', 'طالب'],
+  inGroups: ['مجموعة واحدة', 'مجموعتين', 'مجموعات', 'مجموعة', 'مجموعة'],
+  groups: ['مجموعة واحدة', 'مجموعتان', 'مجموعات', 'مجموعة', 'مجموعة'],
+  sessions: ['حصة واحدة', 'حصتان', 'حصص', 'حصة', 'حصة'],
+  results: ['نتيجة واحدة', 'نتيجتان', 'نتائج', 'نتيجة', 'نتيجة'],
+} satisfies Record<string, CountedNoun>;
+
+/** "اشتراك واحد", "اشتراكان", "3 اشتراكات", "73 اشتراكًا", "100 اشتراك": the noun follows the number. */
+export function countOf(count: number, noun: keyof typeof countedNouns): string {
+  const [one, two, few, many, hundred] = countedNouns[noun];
   if (count === 1) {
-    return 'عملية واحدة';
+    return one;
   }
   if (count === 2) {
-    return 'عمليتان';
+    return two;
   }
   const rest = count % 100;
-  return `${count} ${rest >= 3 && rest <= 10 ? 'عمليات' : 'عملية'}`;
+  return `${count} ${rest >= 11 ? many : rest >= 3 ? few : hundred}`;
 }

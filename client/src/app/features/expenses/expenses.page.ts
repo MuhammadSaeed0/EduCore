@@ -13,7 +13,7 @@ import { Clock } from '../../shared/clock';
 import { FieldErrors, errorMessage, readApiFailure } from '../../shared/errors';
 import { FieldErrorsComponent } from '../../shared/field-errors';
 import { ListStart } from '../../shared/list-start';
-import { formatDate, formatMoney, parseMoney } from '../../shared/format';
+import { countOf, formatDate, formatMoney, parseMoney } from '../../shared/format';
 import { DateInput } from '../../shared/date-input';
 
 export const expenseDescriptionMaxLength = 200;
@@ -175,7 +175,7 @@ const pageSize = 50;
         <button type="button" class="secondary" [disabled]="p.page <= 1" (click)="goTo(p.page - 1)">
           السابق
         </button>
-        <span>صفحة {{ p.page }} من {{ pageCount() }} · {{ p.total }} مصروف</span>
+        <span>صفحة {{ p.page }} من {{ pageCount() }} · {{ count(p.total, 'expenses') }}</span>
         <button
           type="button"
           class="secondary"
@@ -247,6 +247,7 @@ export class ExpensesPage implements OnInit {
   });
   protected readonly page = signal<ExpensePage | null>(null);
   protected readonly error = signal<string | null>(null);
+  protected readonly count = countOf;
   protected readonly pageCount = computed(() => {
     const p = this.page();
     return p ? Math.max(1, Math.ceil(p.total / p.pageSize)) : 1;

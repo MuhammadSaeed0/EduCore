@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AuditItem, PagedResult } from '../../core/api/models';
 import { actionNames, describeAudit } from '../../shared/audit';
-import { countOperations, formatDateTime } from '../../shared/format';
+import { countOf, formatDateTime } from '../../shared/format';
 import { AuditPage } from './audit.page';
 
 function entry(overrides: Partial<AuditItem>): AuditItem {
@@ -132,7 +132,7 @@ describe('audit trail', () => {
 
 describe('audit descriptions', () => {
   it('counts operations as Arabic does', () => {
-    expect([0, 1, 2, 3, 10, 11, 73, 100, 103, 111].map(countOperations)).toEqual([
+    expect([0, 1, 2, 3, 10, 11, 73, 100, 103, 111].map((n) => countOf(n, 'operations'))).toEqual([
       '0 عملية',
       'عملية واحدة',
       'عمليتان',
@@ -173,7 +173,7 @@ describe('audit descriptions', () => {
           details: JSON.stringify({ created: 14, existing: 2 }),
         }),
       ),
-    ).toBe('شهر ديسمبر 2026: 14 اشتراك جديد');
+    ).toBe('شهر ديسمبر 2026: 14 اشتراكًا جديدًا');
     expect(
       describeAudit(
         entry({

@@ -23,6 +23,7 @@ import {
   moneyInput,
   nextMonth,
   parseMoney,
+  countOf,
 } from '../../shared/format';
 import { DateInput } from '../../shared/date-input';
 
@@ -579,7 +580,7 @@ export class PayrollPage implements OnInit {
       case 1:
         return `${formatPercent(rule.percentBasisPoints ?? 0)} من ${formatMoney(collected)}`;
       case 2:
-        return `${sessions} حصة × ${formatMoney(rule.amountPiasters ?? 0)}`;
+        return `${countOf(sessions, 'sessions')} × ${formatMoney(rule.amountPiasters ?? 0)}`;
       default:
         return 'مبلغ شهري ثابت';
     }

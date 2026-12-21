@@ -4,7 +4,7 @@ import { AuditApi } from '../core/api/audit.api';
 import { AuditArea, AuditItem, PagedResult } from '../core/api/models';
 import { auditActionName, auditAreaNames, describeAudit } from './audit';
 import { readApiFailure } from './errors';
-import { countOperations, formatDateTime } from './format';
+import { countOf, formatDateTime } from './format';
 import { ListStart } from './list-start';
 
 /**
@@ -73,7 +73,7 @@ import { ListStart } from './list-start';
         >
           السابق
         </button>
-        <span>صفحة {{ p.page }} من {{ pageCount() }} · {{ count(p.total) }}</span>
+        <span>صفحة {{ p.page }} من {{ pageCount() }} · {{ count(p.total, 'operations') }}</span>
         <button
           type="button"
           class="secondary"
@@ -94,7 +94,7 @@ export class AuditTrailComponent implements OnInit {
   readonly centreId = input<number | null>(null);
 
   protected readonly areaNames = auditAreaNames;
-  protected readonly count = countOperations;
+  protected readonly count = countOf;
   protected readonly areas = computed<AuditArea[]>(() =>
     this.centreId() === null
       ? ['payments', 'charges', 'expenses', 'payroll', 'exams', 'students', 'settings', 'platform']
