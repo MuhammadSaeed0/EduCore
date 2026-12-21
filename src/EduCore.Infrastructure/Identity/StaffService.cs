@@ -12,6 +12,8 @@ public sealed record StaffView(int Id, string FullName, string? Email, string? P
 
 public sealed record NewStaffInput(string? FullName, string? Email, string? Phone, string? Role, string? Password);
 
+public sealed record StaffDetailsInput(string? FullName, string? Email, string? Phone);
+
 public sealed record StaffRoleInput(string? Role);
 
 public sealed record StaffActiveInput(bool? Active);
@@ -20,8 +22,9 @@ public sealed record StaffPasswordInput(string? Password);
 
 /// <summary>
 /// The staff accounts of the request's centre, managed by its managers: add a manager or an
-/// employee with a temporary password, change the role, deactivate or reactivate, and set a new
-/// temporary password. A manager never changes their own account here (they use their own
+/// employee with a temporary password, edit the details, change the role, deactivate or reactivate,
+/// set a new temporary password, and delete an account that recorded nothing (rows of money or
+/// settings name the account that made them, so such an account is deactivated instead). A manager never changes their own account here (they use their own
 /// password page), so a centre always keeps the active manager making the change. Changes that should
 /// end a person's sessions (role, deactivation, new password) change the security stamp, so
 /// open sessions end at their next stamp check.
@@ -108,6 +111,52 @@ public sealed class StaffService(
         return Result<StaffView>.Ok(new StaffView(user.Id, user.FullName, user.Email, user.PhoneNumber, role, user.IsActive));
     }
 
+    public Task<Result<StaffView>> UpdateAsync(int id, StaffDetailsInput input, int actorId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return ChangeAsync(id, actorId, async (user, _) =>
+        {
+            var profile = await accounts.UpdateProfileAsync(user, input.FullName, input.Email, input.Phone, cancellationToken);
+            if (profile.Errors.Count > 0)
+            {
+                var errors = new ValidationErrors();
+                foreach (var (field, code) in profile.Errors.Select(AccountErrors.ToField).Distinct())
+                {
+                    errors.Add(field, code);
+                }
+
+                return Result<StaffView>.Invalid(errors);
+            }
+
+            if (profile.Changed.Count > 0)
+            {
+                Check(await users.UpdateAsync(user));
+                await audit.RecordNowAsync(AuditActions.StaffUpdated, "user", user.Id, new { user.FullName, profile.Changed }, cancellationToken);
+            }
+
+            return null;
+        }, cancellationToken);
+    }
+
+    /// <summary>Deletes an account; the answer is the account as it was.</summary>
+    public async Task<Result<StaffView>> DeleteAsync(int id, int actorId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await ChangeAsync(id, actorId, async (user, current) =>
+            {
+                var view = new StaffView(user.Id, user.FullName, user.Email, user.PhoneNumber, current, user.IsActive);
+                Check(await users.DeleteAsync(user));
+                await audit.RecordNowAsync(AuditActions.StaffRemoved, "user", id, new { user.FullName }, cancellationToken);
+                return Result<StaffView>.Ok(view);
+            }, cancellationToken);
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsReferenceViolation(exception))
+        {
+            return Result<StaffView>.Conflict("id", ErrorCodes.HasRecords);
+        }
+    }
+
     public async Task<Result<StaffView>> SetRoleAsync(int id, StaffRoleInput input, int actorId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -179,7 +228,8 @@ public sealed class StaffService(
     }
 
     /// <summary>
-    /// Loads a staff member of this centre (not the actor) and applies a change; null from the change means done.
+    /// Loads a staff member of this centre (not the actor) and applies a change; null from the change
+    /// means done (the account is read again), anything else is the answer.
     /// Changes run one at a time per centre, and each first checks that the actor is still an active
     /// manager: two managers deactivating or demoting each other at once cannot both succeed.
     /// </summary>
@@ -208,10 +258,9 @@ public sealed class StaffService(
         }
 
         var current = (await users.GetRolesAsync(user)).FirstOrDefault(Roles.CentreRoles.Contains) ?? "";
-        var failure = await change(user, current);
-        if (failure is not null)
+        if (await change(user, current) is { } answer)
         {
-            return failure;
+            return answer;
         }
 
         var view = (await ListAsync(cancellationToken)).Single(s => s.Id == id);

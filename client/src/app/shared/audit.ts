@@ -62,6 +62,8 @@ export const actionNames: Record<string, string> = {
   'settings.login_image_set': 'رفع صورة صفحة الدخول',
   'settings.login_image_removed': 'حذف صورة صفحة الدخول',
   'settings.staff_added': 'إضافة حساب',
+  'settings.staff_updated': 'تعديل بيانات حساب',
+  'settings.staff_removed': 'حذف حساب',
   'settings.staff_role_set': 'تغيير صلاحية حساب',
   'settings.staff_deactivated': 'إيقاف حساب',
   'settings.staff_reactivated': 'تفعيل حساب',
@@ -131,8 +133,8 @@ const studentFields: Record<string, string> = {
   joinedOn: 'تاريخ الالتحاق',
 };
 
-/** The manager fields the platform can change; the password itself is never recorded. */
-const managerFields: Record<string, string> = {
+/** The account fields that can be edited; the password itself is never recorded. */
+const accountFields: Record<string, string> = {
   fullName: 'الاسم',
   email: 'البريد الإلكتروني',
   phone: 'الموبايل',
@@ -245,6 +247,7 @@ function describe(item: AuditItem): string {
       return `${text(d['fullName'])}، ${roleName(text(d['role']))}`;
     case 'settings.staff_role_set':
       return `${text(d['fullName'])}: من ${roleName(text(d['from']))} إلى ${roleName(text(d['to']))}`;
+    case 'settings.staff_removed':
     case 'settings.staff_deactivated':
     case 'settings.staff_reactivated':
     case 'settings.staff_password_set':
@@ -261,8 +264,9 @@ function describe(item: AuditItem): string {
     case 'platform.domain_removed':
     case 'platform.domain_primary_set':
       return ref;
+    case 'settings.staff_updated':
     case 'platform.manager_updated':
-      return `${text(d['fullName'])}: ${changedFields(d['changed'], managerFields)}`;
+      return `${text(d['fullName'])}: ${changedFields(d['changed'], accountFields)}`;
     case 'platform.manager_added':
     case 'platform.manager_deactivated':
     case 'platform.manager_reactivated':

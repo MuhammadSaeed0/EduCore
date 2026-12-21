@@ -1,5 +1,5 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, Injector, OnInit, afterNextRender, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 import { StaffUser } from '../../core/api/models';
@@ -11,22 +11,15 @@ import { FieldErrorsComponent } from '../../shared/field-errors';
 import { roleName } from '../../shared/format';
 
 /**
- * The centre's staff accounts: add a manager or an employee with a temporary password, change
- * a role, deactivate or reactivate, and give a new temporary password. Your own account is
- * changed from the password page, not here.
+ * The centre's staff accounts: add a manager or an employee with a temporary password, edit the
+ * details, change a role, deactivate or reactivate, give a new temporary password, and delete an
+ * account that recorded nothing. Your own account is changed from the password page, not here.
  */
 @Component({
   selector: 'app-staff-page',
   imports: [CardLabelsDirective, ReactiveFormsModule, FieldErrorsComponent],
   template: `
     <h1>الحسابات</h1>
-
-    @if (error(); as message) {
-      <p class="status error" role="alert">{{ message }}</p>
-    }
-    @if (done(); as message) {
-      <p class="status success" role="status">{{ message }}</p>
-    }
 
     <section class="card" aria-labelledby="staff-title">
       <h2 id="staff-title">مستخدمو السنتر</h2>
@@ -54,6 +47,9 @@ import { roleName } from '../../shared/format';
               <td class="state">{{ u.isActive ? 'نشط' : 'موقوف' }}</td>
               <td class="row-actions">
                 @if (!isMe(u)) {
+                  <button type="button" class="edit" (click)="startEdit(u)" [disabled]="busy()">
+                    تعديل
+                  </button>
                   <button type="button" class="role" (click)="toggleRole(u)" [disabled]="busy()">
                     {{ u.role === 'Manager' ? 'اجعله موظفًا' : 'اجعله مديرًا' }}
                   </button>
@@ -73,6 +69,9 @@ import { roleName } from '../../shared/format';
                   >
                     كلمة مرور جديدة
                   </button>
+                  <button type="button" class="danger" (click)="remove(u)" [disabled]="busy()">
+                    حذف
+                  </button>
                 }
               </td>
             </tr>
@@ -83,6 +82,41 @@ import { roleName } from '../../shared/format';
           }
         </tbody>
       </table>
+
+      @if (error(); as message) {
+        <p class="status error" role="alert">{{ message }}</p>
+      }
+      @if (done(); as message) {
+        <p class="status success" role="status">{{ message }}</p>
+      }
+
+      @if (editing(); as u) {
+        <form class="edit" [formGroup]="details" (ngSubmit)="saveDetails(u)" novalidate>
+          <h3>تعديل بيانات {{ u.fullName }}</h3>
+          <div class="form-grid">
+            <div class="field">
+              <label for="edit-name">الاسم</label>
+              <input id="edit-name" formControlName="fullName" maxlength="150" />
+              <app-field-errors [errors]="editErrors()" field="fullName" />
+            </div>
+            <div class="field">
+              <label for="edit-email">البريد الإلكتروني</label>
+              <input id="edit-email" formControlName="email" dir="ltr" autocomplete="off" />
+              <app-field-errors [errors]="editErrors()" field="email" />
+            </div>
+            <div class="field">
+              <label for="edit-phone">الموبايل</label>
+              <input id="edit-phone" formControlName="phone" dir="ltr" inputmode="tel" />
+              <app-field-errors [errors]="editErrors()" field="phone" />
+            </div>
+          </div>
+          <p class="muted">الدخول بالبريد أو بالموبايل، وكلمة المرور تبقى كما هي.</p>
+          <div class="actions">
+            <button type="submit" [disabled]="busy()">حفظ التعديل</button>
+            <button type="button" class="secondary" (click)="editing.set(null)">إلغاء</button>
+          </div>
+        </form>
+      }
 
       @if (resetting(); as u) {
         <form class="reset" (submit)="$event.preventDefault(); savePassword(u)" novalidate>
@@ -165,6 +199,7 @@ export class StaffPage implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly confirm = inject(ConfirmService);
   private readonly fb = inject(NonNullableFormBuilder);
+  private readonly injector = inject(Injector);
 
   protected readonly users = signal<StaffUser[]>([]);
   protected readonly loaded = signal(false);
@@ -172,6 +207,8 @@ export class StaffPage implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly done = signal<string | null>(null);
   protected readonly addErrors = signal<FieldErrors>({});
+  protected readonly editing = signal<StaffUser | null>(null);
+  protected readonly editErrors = signal<FieldErrors>({});
   protected readonly resetting = signal<StaffUser | null>(null);
   protected readonly newPassword = signal('');
   protected readonly resetErrors = signal<FieldErrors>({});
@@ -183,6 +220,8 @@ export class StaffPage implements OnInit {
     role: 'Employee',
     password: '',
   });
+
+  protected readonly details = this.fb.group({ fullName: '', email: '', phone: '' });
 
   ngOnInit(): void {
     this.load();
@@ -198,13 +237,7 @@ export class StaffPage implements OnInit {
 
   protected add(): void {
     const value = this.form.getRawValue();
-    const local: FieldErrors = {};
-    if (!value.fullName.trim()) {
-      local['fullName'] = ['required'];
-    }
-    if (!value.email.trim() && !value.phone.trim()) {
-      local['email'] = ['required'];
-    }
+    const local = this.missingDetails(value);
     if (!value.password) {
       local['password'] = ['required'];
     }
@@ -225,6 +258,49 @@ export class StaffPage implements OnInit {
       this.addErrors,
       () => this.form.reset(),
     );
+  }
+
+  protected startEdit(user: StaffUser): void {
+    this.openForm();
+    this.editErrors.set({});
+    this.details.setValue({
+      fullName: user.fullName,
+      email: user.email ?? '',
+      phone: user.phone ?? '',
+    });
+    this.editing.set(user);
+    this.focus('edit-name');
+  }
+
+  protected saveDetails(user: StaffUser): void {
+    const value = this.details.getRawValue();
+    const local = this.missingDetails(value);
+    this.editErrors.set(local);
+    if (Object.keys(local).length > 0) {
+      return;
+    }
+    this.run(
+      this.api.update(user.id, {
+        fullName: value.fullName.trim(),
+        email: value.email.trim() || null,
+        phone: value.phone.trim() || null,
+      }),
+      `تم حفظ بيانات ${value.fullName.trim()}.`,
+      this.editErrors,
+      () => this.editing.set(null),
+    );
+  }
+
+  protected async remove(user: StaffUser): Promise<void> {
+    const ok = await this.confirm.ask(
+      `حذف حساب ${user.fullName} نهائيًا؟ لا يمكن التراجع عن الحذف.`,
+      'حذف',
+    );
+    if (ok) {
+      this.run(this.api.delete(user.id), `تم حذف حساب ${user.fullName}.`, undefined, () =>
+        this.closeForms(),
+      );
+    }
   }
 
   protected toggleRole(user: StaffUser): void {
@@ -249,9 +325,11 @@ export class StaffPage implements OnInit {
   }
 
   protected startPassword(user: StaffUser): void {
+    this.openForm();
     this.newPassword.set('');
     this.resetErrors.set({});
     this.resetting.set(user);
+    this.focus('reset-password');
   }
 
   protected savePassword(user: StaffUser): void {
@@ -265,6 +343,35 @@ export class StaffPage implements OnInit {
       this.resetErrors,
       () => this.resetting.set(null),
     );
+  }
+
+  /** Name, and an e-mail or a phone to sign in with. */
+  private missingDetails(value: { fullName: string; email: string; phone: string }): FieldErrors {
+    const missing: FieldErrors = {};
+    if (!value.fullName.trim()) {
+      missing['fullName'] = ['required'];
+    }
+    if (!value.email.trim() && !value.phone.trim()) {
+      missing['email'] = ['required'];
+    }
+    return missing;
+  }
+
+  private closeForms(): void {
+    this.editing.set(null);
+    this.resetting.set(null);
+  }
+
+  /** One form at a time, without the previous change's message above it. */
+  private openForm(): void {
+    this.closeForms();
+    this.error.set(null);
+    this.done.set(null);
+  }
+
+  /** The forms open below the list, which may be off a phone's screen: go to the first field. */
+  private focus(id: string): void {
+    afterNextRender(() => document.getElementById(id)?.focus(), { injector: this.injector });
   }
 
   /** Runs a change, then reloads the list; field errors go to the given form, others to the page. */

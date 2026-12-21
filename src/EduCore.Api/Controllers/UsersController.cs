@@ -17,6 +17,14 @@ public sealed class UsersController(StaffService staff) : EduCoreControllerBase
     public async Task<ActionResult<StaffView>> Add(NewStaffInput request, CancellationToken cancellationToken) =>
         FromResult(await staff.AddAsync(request, CurrentActor().UserId, cancellationToken), created: true);
 
+    [HttpPut("{id:int}")]
+    public async Task<ActionResult<StaffView>> Update(int id, StaffDetailsInput request, CancellationToken cancellationToken) =>
+        FromResult(await staff.UpdateAsync(id, request, CurrentActor().UserId, cancellationToken));
+
+    [HttpDelete("{id:int}")]
+    public async Task<ActionResult<StaffView>> Delete(int id, CancellationToken cancellationToken) =>
+        FromResult(await staff.DeleteAsync(id, CurrentActor().UserId, cancellationToken));
+
     [HttpPut("{id:int}/role")]
     public async Task<ActionResult<StaffView>> SetRole(int id, StaffRoleInput request, CancellationToken cancellationToken) =>
         FromResult(await staff.SetRoleAsync(id, request, CurrentActor().UserId, cancellationToken));

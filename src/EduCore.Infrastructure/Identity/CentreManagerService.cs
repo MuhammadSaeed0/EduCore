@@ -29,10 +29,9 @@ public sealed class CentreManagerService(
         ArgumentNullException.ThrowIfNull(input);
         return ChangeAsync(userId, async user =>
         {
-            var before = (user.FullName, user.Email, user.PhoneNumber);
+            var profile = await accounts.UpdateProfileAsync(user, input.FullName, input.Email, input.Phone, cancellationToken);
             var errors = new ValidationErrors();
-            foreach (var (field, code) in (await accounts.UpdateProfileAsync(user, input.FullName, input.Email, input.Phone, cancellationToken))
-                .Select(AccountErrors.ToField).Distinct())
+            foreach (var (field, code) in profile.Errors.Select(AccountErrors.ToField).Distinct())
             {
                 errors.Add(field, code);
             }
@@ -50,9 +49,7 @@ public sealed class CentreManagerService(
 
             string[] changed =
             [
-                .. before.FullName != user.FullName ? ["fullName"] : Array.Empty<string>(),
-                .. before.Email != user.Email ? ["email"] : Array.Empty<string>(),
-                .. before.PhoneNumber != user.PhoneNumber ? ["phone"] : Array.Empty<string>(),
+                .. profile.Changed,
                 .. newPassword ? ["password"] : Array.Empty<string>(),
             ];
             if (changed.Length == 0)

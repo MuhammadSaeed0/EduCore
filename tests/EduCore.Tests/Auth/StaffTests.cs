@@ -218,26 +218,99 @@ public sealed class StaffTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task An_account_is_edited_and_signs_in_with_the_new_details()
+    {
+        var centre = await CentreAsync();
+        using var manager = centre.Manager;
+        var added = await ReadAsync<StaffView>(await AddAsync(manager), HttpStatusCode.Created);
+        Task<HttpResponseMessage> Edit(object body) => manager.SendAsync(HttpMethod.Put, $"/api/users/{added.Id}", body);
+
+        Assert.Contains(ErrorCodes.Required, await ErrorsAsync(await Edit(new { fullName = "Desk", email = "", phone = "" }), "email"));
+        Assert.NotEmpty(await ErrorsAsync(await Edit(new { fullName = " ", phone = "01000000005" }), "fullName"));
+        Assert.Contains(ErrorCodes.InvalidPhone, await ErrorsAsync(await Edit(new { fullName = "Desk", phone = "12" }), "phone"));
+        Assert.Contains(ErrorCodes.Duplicate, await ErrorsAsync(await Edit(new { fullName = "Desk", email = $"MANAGER@{centre.Host}" }), "email"));
+
+        var edited = await ReadAsync<StaffView>(await Edit(new { fullName = "  New Name ", email = $"desk@{centre.Host}", phone = "01000000008" }));
+        Assert.Equal(new StaffView(added.Id, "New Name", $"desk@{centre.Host}", "01000000008", Roles.Employee, true), edited);
+        Assert.Equal(HttpStatusCode.Unauthorized, await SignInStatusAsync(centre.Host, "01000000005", Temporary));
+        Assert.Equal(HttpStatusCode.OK, await SignInStatusAsync(centre.Host, "01000000008", Temporary));
+        Assert.Equal(HttpStatusCode.OK, await SignInStatusAsync(centre.Host, $"desk@{centre.Host}", Temporary));
+
+        // Saving the same details again changes nothing and records nothing.
+        await ReadAsync<StaffView>(await Edit(new { fullName = "New Name", email = $"desk@{centre.Host}", phone = "01000000008" }));
+        var trail = await ReadAsync<PagedResult<AuditItem>>(await manager.GetAsync("/api/audit?area=settings"));
+        Assert.Equal([AuditActions.StaffUpdated, AuditActions.StaffAdded], trail.Items.Select(i => i.Action));
+        using var details = JsonDocument.Parse(trail.Items[0].Details!);
+        Assert.Equal("New Name", details.RootElement.GetProperty("fullName").GetString());
+        Assert.Equal(["fullName", "email", "phone"], details.RootElement.GetProperty("changed").EnumerateArray().Select(c => c.GetString()));
+    }
+
+    [Fact]
+    public async Task A_deleted_account_is_gone_and_its_phone_is_free_again()
+    {
+        var centre = await CentreAsync();
+        using var manager = centre.Manager;
+        var added = await ReadAsync<StaffView>(await AddAsync(manager), HttpStatusCode.Created);
+
+        Assert.Equal(added, await ReadAsync<StaffView>(await manager.SendAsync(HttpMethod.Delete, $"/api/users/{added.Id}", null)));
+        Assert.Equal(centre.ManagerId, Assert.Single(await ReadAsync<List<StaffView>>(await manager.GetAsync("/api/users"))).Id);
+        Assert.Equal(HttpStatusCode.Unauthorized, await SignInStatusAsync(centre.Host, "01000000005", Temporary));
+        using (var again = await manager.SendAsync(HttpMethod.Delete, $"/api/users/{added.Id}", null))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
+        }
+
+        var trail = await ReadAsync<PagedResult<AuditItem>>(await manager.GetAsync("/api/audit?area=settings"));
+        Assert.Equal([AuditActions.StaffRemoved, AuditActions.StaffAdded], trail.Items.Select(i => i.Action));
+        Assert.Contains("Desk Employee", trail.Items[0].Details!, StringComparison.Ordinal);
+
+        await ReadAsync<StaffView>(await AddAsync(manager, fullName: "Next Employee"), HttpStatusCode.Created);
+    }
+
+    [Fact]
+    public async Task An_account_that_recorded_something_is_kept()
+    {
+        var centre = await CentreAsync();
+        using var manager = centre.Manager;
+        var added = await ReadAsync<StaffView>(await AddAsync(manager, role: Roles.Manager), HttpStatusCode.Created);
+        using (var other = await SignInAsync(centre.Host, "01000000005", Temporary))
+        using (var closed = await other.PostAsync("/api/books/2026-09/close", new { }))
+        {
+            Assert.True(closed.IsSuccessStatusCode, $"Closing a month: {closed.StatusCode}");
+        }
+
+        Assert.Equal([ErrorCodes.HasRecords], await ErrorsAsync(
+            await manager.SendAsync(HttpMethod.Delete, $"/api/users/{added.Id}", null), "id", HttpStatusCode.Conflict));
+
+        Assert.Contains(added, await ReadAsync<List<StaffView>>(await manager.GetAsync("/api/users")));
+        Assert.Equal(HttpStatusCode.OK, await SignInStatusAsync(centre.Host, "01000000005", Temporary));
+        var trail = await ReadAsync<PagedResult<AuditItem>>(await manager.GetAsync("/api/audit?area=settings"));
+        Assert.DoesNotContain(trail.Items, i => i.Action == AuditActions.StaffRemoved);
+    }
+
+    [Fact]
     public async Task Managers_change_other_accounts_of_their_own_centre_only()
     {
         var centre = await CentreAsync();
         using var manager = centre.Manager;
         var own = centre.ManagerId;
 
-        foreach (var (path, body) in new (string, object)[]
+        foreach (var (method, path, body) in new (HttpMethod, string, object?)[]
         {
-            ("role", new { role = Roles.Employee }),
-            ("active", new { active = false }),
-            ("password", new { password = "Another-pass-9" }),
+            (HttpMethod.Put, "/role", new { role = Roles.Employee }),
+            (HttpMethod.Put, "/active", new { active = false }),
+            (HttpMethod.Put, "/password", new { password = "Another-pass-9" }),
+            (HttpMethod.Put, "", new { fullName = "Someone", phone = "01000000009" }),
+            (HttpMethod.Delete, "", null),
         })
         {
             Assert.Contains("self", await ErrorsAsync(
-                await manager.SendAsync(HttpMethod.Put, $"/api/users/{own}/{path}", body), "id", HttpStatusCode.Conflict));
+                await manager.SendAsync(method, $"/api/users/{own}{path}", body), "id", HttpStatusCode.Conflict));
 
             // Another centre's account, or one that does not exist.
-            using var other = await manager.SendAsync(HttpMethod.Put, $"/api/users/{fixture.Users.AlnoorEmployee.Id}/{path}", body);
+            using var other = await manager.SendAsync(method, $"/api/users/{fixture.Users.AlnoorEmployee.Id}{path}", body);
             Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
-            using var platform = await manager.SendAsync(HttpMethod.Put, $"/api/users/{fixture.Users.PlatformAdmin.Id}/{path}", body);
+            using var platform = await manager.SendAsync(method, $"/api/users/{fixture.Users.PlatformAdmin.Id}{path}", body);
             Assert.Equal(HttpStatusCode.NotFound, platform.StatusCode);
         }
 
@@ -256,6 +329,8 @@ public sealed class StaffTests(ApiFixture fixture)
             await employee.GetAsync("/api/users"),
             await AddAsync(employee),
             await employee.SendAsync(HttpMethod.Put, $"/api/users/{fixture.Users.AlnoorManager.Id}/active", new { active = false }),
+            await employee.SendAsync(HttpMethod.Put, $"/api/users/{fixture.Users.AlnoorManager.Id}", new { fullName = "Someone", phone = "01000000009" }),
+            await employee.SendAsync(HttpMethod.Delete, $"/api/users/{fixture.Users.AlnoorManager.Id}", null),
         })
         {
             using (response)
@@ -282,6 +357,8 @@ public sealed class StaffTests(ApiFixture fixture)
                 await other.SendAsync(HttpMethod.Put, $"/api/users/{centre.ManagerId}/active", new { active = false }), "id", HttpStatusCode.Conflict));
             Assert.Equal([ErrorCodes.NotManager], await ErrorsAsync(
                 await other.SendAsync(HttpMethod.Put, $"/api/users/{centre.ManagerId}/role", new { role = Roles.Employee }), "id", HttpStatusCode.Conflict));
+            Assert.Equal([ErrorCodes.NotManager], await ErrorsAsync(
+                await other.SendAsync(HttpMethod.Delete, $"/api/users/{centre.ManagerId}", null), "id", HttpStatusCode.Conflict));
 
             // Nor can they add themselves a new manager account to keep access.
             Assert.Equal([ErrorCodes.NotManager], await ErrorsAsync(

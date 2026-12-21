@@ -56,6 +56,8 @@ public static class AuditActions
     public const string LoginImageSet = "settings.login_image_set";
     public const string LoginImageRemoved = "settings.login_image_removed";
     public const string StaffAdded = "settings.staff_added";
+    public const string StaffUpdated = "settings.staff_updated";
+    public const string StaffRemoved = "settings.staff_removed";
     public const string StaffRoleSet = "settings.staff_role_set";
     public const string StaffDeactivated = "settings.staff_deactivated";
     public const string StaffReactivated = "settings.staff_reactivated";

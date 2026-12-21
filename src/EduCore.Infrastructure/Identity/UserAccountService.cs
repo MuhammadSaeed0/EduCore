@@ -12,6 +12,9 @@ public sealed record AccountResult(bool Succeeded, ApplicationUser? User, IReadO
     public static AccountResult Fail(params string[] errors) => new(false, null, errors);
 }
 
+/// <summary>The error codes, or, when there are none, the names of the details that changed.</summary>
+public sealed record ProfileChange(IReadOnlyList<string> Errors, IReadOnlyList<string> Changed);
+
 /// <summary>
 /// Creates users and finds them for sign-in. Every lookup is scoped to one centre
 /// (or to platform administrators when the centre is null).
@@ -74,21 +77,38 @@ public sealed class UserAccountService(UserManager<ApplicationUser> users, EduCo
 
     /// <summary>
     /// Checks new details as for a new account and, when they are fine, puts them on the user
-    /// (the caller saves). Returns the error codes; empty means done.
+    /// (the caller saves).
     /// </summary>
-    public async Task<IReadOnlyList<string>> UpdateProfileAsync(
+    public async Task<ProfileChange> UpdateProfileAsync(
         ApplicationUser user, string? fullName, string? email, string? phone, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
         var profile = await CheckAsync(user.CentreId, fullName, email, phone, user.Id, cancellationToken);
-        if (profile.Errors.Count == 0)
+        if (profile.Errors.Count > 0)
         {
-            user.FullName = profile.FullName;
-            user.Email = profile.Email;
-            user.PhoneNumber = profile.Phone;
+            return new ProfileChange(profile.Errors, []);
         }
 
-        return profile.Errors;
+        var changed = new List<string>();
+        if (user.FullName != profile.FullName)
+        {
+            changed.Add("fullName");
+        }
+
+        if (user.Email != profile.Email)
+        {
+            changed.Add("email");
+        }
+
+        if (user.PhoneNumber != profile.Phone)
+        {
+            changed.Add("phone");
+        }
+
+        user.FullName = profile.FullName;
+        user.Email = profile.Email;
+        user.PhoneNumber = profile.Phone;
+        return new ProfileChange([], changed);
     }
 
     public async Task<bool> IsPasswordAllowedAsync(ApplicationUser user, string password)

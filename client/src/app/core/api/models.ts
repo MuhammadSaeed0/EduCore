@@ -89,10 +89,13 @@ export interface StaffUser {
   isActive: boolean;
 }
 
-export interface NewStaffInput {
+export interface StaffDetailsInput {
   fullName: string;
   email: string | null;
   phone: string | null;
+}
+
+export interface NewStaffInput extends StaffDetailsInput {
   role: string;
   password: string;
 }

@@ -196,6 +196,83 @@ describe('staff page', () => {
     expect(text(el, '[role=status]')).toBe('تم تفعيل حساب كريم عادل.');
   });
 
+  it('edits an account, keeping what the server refused', async () => {
+    const { harness, el } = await open();
+    button(el, 2, 'edit')!.click();
+    await harness.fixture.whenStable();
+    const input = (id: string) => el.querySelector<HTMLInputElement>(id)!;
+    const submit = () =>
+      el.querySelector<HTMLFormElement>('form.edit')!.dispatchEvent(new Event('submit'));
+    expect(text(el, 'form.edit h3')).toBe('تعديل بيانات منى السيد');
+    expect(['#edit-name', '#edit-email', '#edit-phone'].map((id) => input(id).value)).toEqual([
+      'منى السيد',
+      '',
+      '01000000002',
+    ]);
+
+    type(input('#edit-name'), ' ');
+    type(input('#edit-phone'), '');
+    submit();
+    await harness.fixture.whenStable();
+    http.expectNone('/api/users/2');
+    expect(text(el, '#edit-name + app-field-errors')).toBe('هذا الحقل مطلوب.');
+    expect(text(el, '#edit-email + app-field-errors')).toBe('هذا الحقل مطلوب.');
+
+    type(input('#edit-name'), ' منى علي ');
+    type(input('#edit-email'), 'manager@alnoor.test');
+    submit();
+    const put = http.expectOne('/api/users/2');
+    expect([put.request.method, put.request.body]).toEqual([
+      'PUT',
+      { fullName: 'منى علي', email: 'manager@alnoor.test', phone: null },
+    ]);
+    put.flush({ errors: { email: ['duplicate'] } }, { status: 400, statusText: 'Bad Request' });
+    await harness.fixture.whenStable();
+    expect(text(el, '#edit-email + app-field-errors')).toBe('هذه القيمة مستخدمة بالفعل.');
+
+    type(input('#edit-email'), 'mona@alnoor.test');
+    submit();
+    http.expectOne('/api/users/2').flush({ ...staff[1], fullName: 'منى علي' });
+    http.expectOne('/api/users').flush(staff);
+    await harness.fixture.whenStable();
+    expect(el.querySelector('form.edit')).toBeNull();
+    expect(text(el, '[role=status]')).toBe('تم حفظ بيانات منى علي.');
+
+    // Only one form is open at a time.
+    button(el, 2, 'edit')!.click();
+    await harness.fixture.whenStable();
+    button(el, 3, 'password')!.click();
+    await harness.fixture.whenStable();
+    expect(el.querySelector('form.edit')).toBeNull();
+    expect(el.querySelector('form.reset')).not.toBeNull();
+  });
+
+  it('deletes only after confirming, and says why an account must stay', async () => {
+    const { harness, el } = await open();
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false);
+    button(el, 2, 'danger')!.click();
+    await harness.fixture.whenStable();
+    expect(ask.mock.calls[0][0]).toContain('منى السيد');
+    http.expectNone('/api/users/2');
+
+    ask.mockResolvedValue(true);
+    button(el, 2, 'danger')!.click();
+    await harness.fixture.whenStable();
+    http
+      .expectOne((r) => r.method === 'DELETE' && r.url === '/api/users/2')
+      .flush({ errors: { id: ['has_records'] } }, { status: 409, statusText: 'Conflict' });
+    await harness.fixture.whenStable();
+    expect(text(el, '[role=alert]')).toContain('يمكنك إيقافه');
+
+    button(el, 2, 'danger')!.click();
+    await harness.fixture.whenStable();
+    http.expectOne((r) => r.method === 'DELETE' && r.url === '/api/users/2').flush(staff[1]);
+    http.expectOne('/api/users').flush([staff[0], staff[2]]);
+    await harness.fixture.whenStable();
+    expect(el.querySelector('tr[data-user="2"]')).toBeNull();
+    expect(text(el, '[role=status]')).toBe('تم حذف حساب منى السيد.');
+  });
+
   it('gives an account a new temporary password', async () => {
     const { harness, el } = await open();
     button(el, 2, 'password')!.click();
@@ -253,7 +330,15 @@ describe('staff audit entries', () => {
     expect(auditActionName('settings.staff_deactivated')).toBe('إيقاف حساب');
     expect(auditActionName('settings.staff_reactivated')).toBe('تفعيل حساب');
     expect(auditActionName('settings.staff_password_set')).toBe('كلمة مرور مؤقتة لحساب');
+    expect(auditActionName('settings.staff_updated')).toBe('تعديل بيانات حساب');
+    expect(
+      describeAudit(
+        entry('settings.staff_updated', { fullName: 'منى', changed: ['email', 'phone'] }),
+      ),
+    ).toBe('منى: تعديل البريد الإلكتروني، الموبايل');
+    expect(auditActionName('settings.staff_removed')).toBe('حذف حساب');
     for (const action of [
+      'settings.staff_removed',
       'settings.staff_deactivated',
       'settings.staff_reactivated',
       'settings.staff_password_set',
