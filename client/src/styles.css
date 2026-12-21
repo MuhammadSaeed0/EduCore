@@ -1269,9 +1269,13 @@ table.data tr.archived td {
   margin: 0;
 }
 
-/* Beside the sidebar on a laptop or tablet, a row's buttons may share two lines so the list
-   still fits. */
+/* Beside the sidebar on a laptop, cells are tighter and a row's buttons may share two lines so
+   the list still fits. */
 @media (min-width: 60.01rem) and (max-width: 80rem) {
+  table.data :is(th, td) {
+    padding-inline: 0.5rem;
+  }
+
   td.row-actions {
     white-space: normal;
   }
