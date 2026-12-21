@@ -5,7 +5,12 @@ import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { PlatformApi } from '../../core/api/platform.api';
-import { PlatformCentre, PlatformDomain, PlatformPlan } from '../../core/api/models';
+import {
+  PlatformCentre,
+  PlatformDomain,
+  PlatformManager,
+  PlatformPlan,
+} from '../../core/api/models';
 import { ConfirmService } from '../../shared/confirm';
 import { FieldErrors, failureText, readApiFailure } from '../../shared/errors';
 import { FieldErrorsComponent } from '../../shared/field-errors';
@@ -189,22 +194,108 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
               <th scope="col">الاسم</th>
               <th scope="col">الدخول</th>
               <th scope="col">الحالة</th>
+              <th scope="col"><span class="visually-hidden">إجراءات</span></th>
             </tr>
           </thead>
           <tbody>
             @for (m of c.managers; track m.id) {
-              <tr>
+              <tr [attr.data-manager]="m.id">
                 <td>{{ m.fullName }}</td>
                 <td dir="ltr">{{ m.email ?? m.phone }}</td>
                 <td>{{ m.isActive ? 'نشط' : 'موقوف' }}</td>
+                <td class="row-actions">
+                  <button
+                    type="button"
+                    class="secondary"
+                    [disabled]="busy()"
+                    (click)="editManager(m)"
+                  >
+                    تعديل
+                  </button>
+                  <button
+                    type="button"
+                    class="secondary"
+                    [disabled]="busy()"
+                    (click)="toggleManager(c, m)"
+                  >
+                    {{ m.isActive ? 'إيقاف' : 'تفعيل' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="danger"
+                    [disabled]="busy()"
+                    (click)="deleteManager(c, m)"
+                  >
+                    حذف
+                  </button>
+                </td>
               </tr>
             } @empty {
               <tr>
-                <td colspan="3">لا يوجد مدير بعد.</td>
+                <td colspan="4">لا يوجد مدير بعد.</td>
               </tr>
             }
           </tbody>
         </table>
+
+        @if (managerError(); as message) {
+          <p class="status error" role="alert">{{ message }}</p>
+        }
+        @if (managerDone(); as message) {
+          <p class="status success" role="status">{{ message }}</p>
+        }
+
+        @if (editing(); as m) {
+          <form
+            class="edit-manager"
+            [formGroup]="managerEdit"
+            (ngSubmit)="saveManager(c, m)"
+            novalidate
+          >
+            <h3>تعديل بيانات {{ m.fullName }}</h3>
+            <div class="form-grid">
+              <div class="field">
+                <label for="edit-manager-name">الاسم</label>
+                <input id="edit-manager-name" formControlName="fullName" maxlength="150" />
+                <app-field-errors [errors]="editErrors()" field="fullName" />
+              </div>
+              <div class="field">
+                <label for="edit-manager-email">البريد الإلكتروني</label>
+                <input
+                  id="edit-manager-email"
+                  formControlName="email"
+                  dir="ltr"
+                  autocomplete="off"
+                />
+                <app-field-errors [errors]="editErrors()" field="email" />
+              </div>
+              <div class="field">
+                <label for="edit-manager-phone">الموبايل</label>
+                <input id="edit-manager-phone" formControlName="phone" dir="ltr" inputmode="tel" />
+                <app-field-errors [errors]="editErrors()" field="phone" />
+              </div>
+              <div class="field">
+                <label for="edit-manager-password">كلمة مرور مؤقتة جديدة</label>
+                <input
+                  id="edit-manager-password"
+                  type="password"
+                  formControlName="password"
+                  dir="ltr"
+                  autocomplete="new-password"
+                />
+                <app-field-errors [errors]="editErrors()" field="password" />
+              </div>
+            </div>
+            <p class="muted">
+              اترك كلمة المرور فارغة لتبقى كما هي. لو غيّرتها تنتهي جلسات المدير المفتوحة خلال
+              دقيقتين.
+            </p>
+            <div class="actions">
+              <button type="submit" [disabled]="busy()">حفظ التعديل</button>
+              <button type="button" class="secondary" (click)="editing.set(null)">رجوع</button>
+            </div>
+          </form>
+        }
 
         <form [formGroup]="manager" (ngSubmit)="addManager(c)" novalidate>
           <h3>إضافة مدير</h3>
@@ -239,9 +330,6 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
           <p class="muted">
             أرسل كلمة المرور المؤقتة للمدير بطريقة آمنة، واطلب منه تغييرها بعد أول دخول.
           </p>
-          @if (managerAdded()) {
-            <p class="status success" role="status">تمت إضافة المدير.</p>
-          }
           <div class="actions">
             <button type="submit" [disabled]="busy()">إضافة المدير</button>
           </div>
@@ -298,13 +386,23 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
   protected readonly detailErrors = signal<FieldErrors>({});
   protected readonly domainErrors = signal<FieldErrors>({});
   protected readonly managerErrors = signal<FieldErrors>({});
-  protected readonly managerAdded = signal(false);
+  protected readonly managerError = signal<string | null>(null);
+  protected readonly managerDone = signal<string | null>(null);
+  protected readonly editing = signal<PlatformManager | null>(null);
+  protected readonly editErrors = signal<FieldErrors>({});
   protected readonly selectedPlan = signal<number | null>(null);
   protected readonly statusNames = centreStatusNames;
 
   protected readonly details = this.fb.group({ name: '', phone: '', address: '' });
   protected readonly domain = this.fb.group({ hostName: '' });
   protected readonly manager = this.fb.group({ fullName: '', email: '', phone: '', password: '' });
+
+  protected readonly managerEdit = this.fb.group({
+    fullName: '',
+    email: '',
+    phone: '',
+    password: '',
+  });
 
   ngOnInit(): void {
     this.api.centre(this.id).subscribe({
@@ -384,17 +482,12 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
 
   addManager(c: PlatformCentre): void {
     const value = this.manager.getRawValue();
-    const local: FieldErrors = {};
-    if (!value.fullName.trim()) {
-      local['fullName'] = ['required'];
-    }
-    if (!value.email.trim() && !value.phone.trim()) {
-      local['email'] = ['required'];
-    }
+    const local = this.missingDetails(value);
     if (!value.password) {
       local['password'] = ['required'];
     }
-    this.managerAdded.set(false);
+    this.managerDone.set(null);
+    this.managerError.set(null);
     this.managerErrors.set(local);
     if (Object.keys(local).length > 0) {
       return;
@@ -412,16 +505,109 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
         next: () => {
           this.busy.set(false);
           this.manager.reset();
-          this.managerAdded.set(true);
+          this.managerDone.set('تمت إضافة المدير.');
           this.reload();
         },
         error: (error: unknown) => {
           this.busy.set(false);
           const failure = readApiFailure(error);
           this.managerErrors.set(failure.fields);
-          this.actionError.set(failure.general);
+          this.managerError.set(failure.general);
         },
       });
+  }
+
+  editManager(m: PlatformManager): void {
+    this.managerDone.set(null);
+    this.managerError.set(null);
+    this.editErrors.set({});
+    this.managerEdit.setValue({
+      fullName: m.fullName,
+      email: m.email ?? '',
+      phone: m.phone ?? '',
+      password: '',
+    });
+    this.editing.set(m);
+  }
+
+  saveManager(c: PlatformCentre, m: PlatformManager): void {
+    const value = this.managerEdit.getRawValue();
+    const local = this.missingDetails(value);
+    this.editErrors.set(local);
+    if (Object.keys(local).length > 0) {
+      return;
+    }
+    this.changeManager(
+      this.api.updateManager(c.id, m.id, {
+        fullName: value.fullName.trim(),
+        email: value.email.trim() || null,
+        phone: value.phone.trim() || null,
+        password: value.password || null,
+      }),
+      `تم حفظ بيانات ${value.fullName.trim()}.`,
+      this.editErrors,
+    );
+  }
+
+  async toggleManager(c: PlatformCentre, m: PlatformManager): Promise<void> {
+    if (
+      m.isActive &&
+      !(await this.confirm.ask(
+        `إيقاف حساب ${m.fullName}؟ لن يستطيع الدخول، وتنتهي جلساته المفتوحة خلال دقيقتين.${this.lastManagerNote(c, m)}`,
+        'إيقاف',
+      ))
+    ) {
+      return;
+    }
+    this.changeManager(
+      this.api.setManagerActive(c.id, m.id, !m.isActive),
+      m.isActive ? `تم إيقاف حساب ${m.fullName}.` : `تم تفعيل حساب ${m.fullName}.`,
+    );
+  }
+
+  async deleteManager(c: PlatformCentre, m: PlatformManager): Promise<void> {
+    const ok = await this.confirm.ask(
+      `حذف حساب ${m.fullName} نهائيًا؟ لا يمكن التراجع عن الحذف.${this.lastManagerNote(c, m)}`,
+      'حذف',
+    );
+    if (ok) {
+      this.changeManager(this.api.deleteManager(c.id, m.id), `تم حذف حساب ${m.fullName}.`);
+    }
+  }
+
+  /** Warns before the centre is left with nobody to manage it. */
+  private lastManagerNote(c: PlatformCentre, m: PlatformManager): string {
+    return m.isActive && !c.managers.some((other) => other.isActive && other.id !== m.id)
+      ? ' هذا آخر مدير نشط، ولن يدير السنتر أحد حتى تضيف مديرًا أو تفعّله.'
+      : '';
+  }
+
+  private missingDetails(value: { fullName: string; email: string; phone: string }): FieldErrors {
+    const missing: FieldErrors = {};
+    if (!value.fullName.trim()) {
+      missing['fullName'] = ['required'];
+    }
+    if (!value.email.trim() && !value.phone.trim()) {
+      missing['email'] = ['required'];
+    }
+    return missing;
+  }
+
+  private changeManager(
+    request: Observable<PlatformCentre>,
+    message: string,
+    fieldErrors?: WritableSignal<FieldErrors>,
+  ): void {
+    this.managerDone.set(null);
+    this.run(
+      request,
+      fieldErrors,
+      () => {
+        this.editing.set(null);
+        this.managerDone.set(message);
+      },
+      this.managerError,
+    );
   }
 
   /** Runs a change that answers with the centre; shows field errors in the given form, if any. */
@@ -429,9 +615,10 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
     request: Observable<PlatformCentre>,
     fieldErrors?: WritableSignal<FieldErrors>,
     done?: () => void,
+    general: WritableSignal<string | null> = this.actionError,
   ): void {
     this.busy.set(true);
-    this.actionError.set(null);
+    general.set(null);
     fieldErrors?.set({});
     request.subscribe({
       next: (centre) => {
@@ -442,10 +629,11 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
       error: (error: unknown) => {
         this.busy.set(false);
         const failure = readApiFailure(error);
-        if (fieldErrors && Object.keys(failure.fields).length > 0) {
+        // An error about the row itself ("id") has no field to sit under.
+        if (fieldErrors && Object.keys(failure.fields).some((field) => field !== 'id')) {
           fieldErrors.set(failure.fields);
         } else {
-          this.actionError.set(failureText(error));
+          general.set(failureText(error));
         }
       },
     });

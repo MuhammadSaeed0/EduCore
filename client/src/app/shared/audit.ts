@@ -74,6 +74,10 @@ export const actionNames: Record<string, string> = {
   'platform.domain_removed': 'حذف نطاق',
   'platform.domain_primary_set': 'تعيين النطاق الأساسي',
   'platform.manager_added': 'إضافة مدير',
+  'platform.manager_updated': 'تعديل بيانات مدير',
+  'platform.manager_deactivated': 'إيقاف مدير',
+  'platform.manager_reactivated': 'تفعيل مدير',
+  'platform.manager_removed': 'حذف مدير',
   'platform.limit_set': 'تغيير حد',
 };
 
@@ -127,8 +131,16 @@ const studentFields: Record<string, string> = {
   joinedOn: 'تاريخ الالتحاق',
 };
 
-function changedFields(value: unknown): string {
-  const names = Array.isArray(value) ? value.map((f) => studentFields[text(f)] ?? text(f)) : [];
+/** The manager fields the platform can change; the password itself is never recorded. */
+const managerFields: Record<string, string> = {
+  fullName: 'الاسم',
+  email: 'البريد الإلكتروني',
+  phone: 'الموبايل',
+  password: 'كلمة المرور',
+};
+
+function changedFields(value: unknown, fields: Record<string, string>): string {
+  const names = Array.isArray(value) ? value.map((f) => fields[text(f)] ?? text(f)) : [];
   return names.length ? `تعديل ${names.join('، ')}` : 'بدون تغيير في البيانات';
 }
 
@@ -205,7 +217,7 @@ function describe(item: AuditItem): string {
     case 'students.student_created':
       return `${text(d['name'])}، ${text(d['grade'])}، التحق يوم ${formatDate(text(d['joinedOn']))}`;
     case 'students.student_updated':
-      return `${text(d['name'])}: ${changedFields(d['changed'])}`;
+      return `${text(d['name'])}: ${changedFields(d['changed'], studentFields)}`;
     case 'students.teacher_created':
       return text(d['name']);
     case 'students.group_created':
@@ -249,7 +261,12 @@ function describe(item: AuditItem): string {
     case 'platform.domain_removed':
     case 'platform.domain_primary_set':
       return ref;
+    case 'platform.manager_updated':
+      return `${text(d['fullName'])}: ${changedFields(d['changed'], managerFields)}`;
     case 'platform.manager_added':
+    case 'platform.manager_deactivated':
+    case 'platform.manager_reactivated':
+    case 'platform.manager_removed':
       return text(d['fullName']);
     case 'platform.limit_set':
       return `${text(d['name']) || ref}: من ${limitText(d['old'])} إلى ${limitText(d['new'])}`;

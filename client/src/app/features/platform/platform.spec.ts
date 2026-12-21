@@ -267,11 +267,15 @@ describe('platform pages', () => {
       expect(
         Array.from(other.querySelectorAll('button')).map((b) => b.textContent!.trim()),
       ).toEqual(['جعله أساسيًا', 'حذف']);
-      expect(rows(el.querySelector('section[aria-labelledby="managers-title"]')!)[0]).toEqual([
-        'أحمد',
-        'a@alnoor.com',
-        'نشط',
-      ]);
+      const manager = el.querySelector('tr[data-manager="3"]')!;
+      expect(
+        Array.from(manager.querySelectorAll('td'))
+          .slice(0, 3)
+          .map((td) => td.textContent!.trim()),
+      ).toEqual(['أحمد', 'a@alnoor.com', 'نشط']);
+      expect(
+        Array.from(manager.querySelectorAll('button')).map((b) => b.textContent!.trim()),
+      ).toEqual(['تعديل', 'إيقاف', 'حذف']);
     });
 
     it('adds a domain and clears the field; shows why one was refused', async () => {
@@ -407,6 +411,98 @@ describe('platform pages', () => {
       expect(el.querySelector('[role="status"]')!.textContent).toContain('تمت إضافة المدير');
       expect(el.querySelector<HTMLInputElement>('#manager-password')!.value).toBe('');
       expect(rows(el.querySelector('section[aria-labelledby="managers-title"]')!).length).toBe(2);
+    });
+
+    const managersSection = (el: Element) =>
+      el.querySelector('section[aria-labelledby="managers-title"]')!;
+
+    it('edits a manager, keeping the password when it is left empty', async () => {
+      const { harness, el } = await openDetail();
+      button(managersSection(el), 'تعديل').click();
+      await harness.fixture.whenStable();
+      const name = el.querySelector<HTMLInputElement>('#edit-manager-name')!;
+      expect(name.value).toBe('أحمد');
+      expect(el.querySelector<HTMLInputElement>('#edit-manager-email')!.value).toBe('a@alnoor.com');
+
+      type(name, 'أحمد علي');
+      type(el.querySelector<HTMLInputElement>('#edit-manager-phone')!, '01011112222');
+      button(managersSection(el), 'حفظ التعديل').click();
+      const refused = http.expectOne('/api/platform/centres/5/managers/3');
+      expect(refused.request.method).toBe('PUT');
+      expect(refused.request.body).toEqual({
+        fullName: 'أحمد علي',
+        email: 'a@alnoor.com',
+        phone: '01011112222',
+        password: null,
+      });
+      refused.flush(
+        { status: 400, errors: { phone: ['duplicate'] } },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      await harness.fixture.whenStable();
+      expect(el.querySelector('.edit-manager .field-error')!.textContent).toBe(
+        'هذه القيمة مستخدمة بالفعل.',
+      );
+
+      button(managersSection(el), 'حفظ التعديل').click();
+      http.expectOne('/api/platform/centres/5/managers/3').flush({
+        ...centre,
+        managers: [{ ...centre.managers[0], fullName: 'أحمد علي', phone: '01011112222' }],
+      });
+      await harness.fixture.whenStable();
+      expect(el.querySelector('.edit-manager')).toBeNull();
+      expect(rows(managersSection(el))[0][0]).toBe('أحمد علي');
+      expect(managersSection(el).querySelector('[role="status"]')!.textContent).toContain(
+        'أحمد علي',
+      );
+    });
+
+    it('stops a manager after confirmation, warning that nobody else manages the centre', async () => {
+      const { harness, el } = await openDetail();
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      button(managersSection(el), 'إيقاف').click();
+      await harness.fixture.whenStable();
+      expect(ask.mock.calls[0][0]).toContain('آخر مدير نشط');
+      const put = http.expectOne('/api/platform/centres/5/managers/3/active');
+      expect(put.request.body).toEqual({ active: false });
+      put.flush({ ...centre, managers: [{ ...centre.managers[0], isActive: false }] });
+      await harness.fixture.whenStable();
+
+      // Bringing one back needs no confirmation.
+      button(managersSection(el), 'تفعيل').click();
+      const back = http.expectOne('/api/platform/centres/5/managers/3/active');
+      expect(back.request.body).toEqual({ active: true });
+      back.flush(centre);
+      expect(ask).toHaveBeenCalledTimes(1);
+    });
+
+    it('deletes a manager only after confirmation, and says why one must stay', async () => {
+      const { harness, el } = await openDetail();
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false);
+      button(managersSection(el), 'حذف').click();
+      await harness.fixture.whenStable();
+      http.expectNone('/api/platform/centres/5/managers/3');
+
+      ask.mockResolvedValue(true);
+      button(managersSection(el), 'حذف').click();
+      await harness.fixture.whenStable();
+      http
+        .expectOne((r) => r.method === 'DELETE' && r.url === '/api/platform/centres/5/managers/3')
+        .flush(
+          { status: 409, errors: { id: ['has_records'] } },
+          { status: 409, statusText: 'Conflict' },
+        );
+      await harness.fixture.whenStable();
+      expect(managersSection(el).querySelector('[role="alert"]')!.textContent).toContain(
+        'يمكنك إيقافه',
+      );
+
+      button(managersSection(el), 'حذف').click();
+      await harness.fixture.whenStable();
+      http.expectOne('/api/platform/centres/5/managers/3').flush({ ...centre, managers: [] });
+      await harness.fixture.whenStable();
+      expect(managersSection(el).querySelector('[role="alert"]')).toBeNull();
+      expect(rows(managersSection(el))).toEqual([['لا يوجد مدير بعد.']]);
     });
   });
 });

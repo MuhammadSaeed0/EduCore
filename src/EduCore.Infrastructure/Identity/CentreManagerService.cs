@@ -1,0 +1,132 @@
+using EduCore.Infrastructure.Auditing;
+using EduCore.Infrastructure.Common;
+using EduCore.Infrastructure.Tenancy;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+
+namespace EduCore.Infrastructure.Identity;
+
+/// <summary>An empty password keeps the current one.</summary>
+public sealed record ManagerInput(string? FullName, string? Email, string? Phone, string? Password);
+
+public sealed record ManagerActiveInput(bool? Active);
+
+/// <summary>
+/// Changes to a centre's manager accounts made by the platform. Runs in a scope bound to the
+/// centre, under the same lock as the centre's own staff changes. Only managers of that centre are
+/// found; employees and other centres' accounts read as missing. An account that recorded money or
+/// settings cannot be deleted, because those rows name it: it is deactivated instead.
+/// </summary>
+public sealed class CentreManagerService(
+    UserManager<ApplicationUser> users,
+    UserAccountService accounts,
+    ITenantContext tenant,
+    AuditLog audit,
+    CentreLocks locks)
+{
+    public Task<Result<bool>> UpdateAsync(int userId, ManagerInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        return ChangeAsync(userId, async user =>
+        {
+            var before = (user.FullName, user.Email, user.PhoneNumber);
+            var errors = new ValidationErrors();
+            foreach (var (field, code) in (await accounts.UpdateProfileAsync(user, input.FullName, input.Email, input.Phone, cancellationToken))
+                .Select(AccountErrors.ToField).Distinct())
+            {
+                errors.Add(field, code);
+            }
+
+            var newPassword = !string.IsNullOrEmpty(input.Password);
+            if (newPassword && !await accounts.IsPasswordAllowedAsync(user, input.Password!))
+            {
+                errors.Add("password", ErrorCodes.WeakPassword);
+            }
+
+            if (errors.Any)
+            {
+                return Result<bool>.Invalid(errors);
+            }
+
+            string[] changed =
+            [
+                .. before.FullName != user.FullName ? ["fullName"] : Array.Empty<string>(),
+                .. before.Email != user.Email ? ["email"] : Array.Empty<string>(),
+                .. before.PhoneNumber != user.PhoneNumber ? ["phone"] : Array.Empty<string>(),
+                .. newPassword ? ["password"] : Array.Empty<string>(),
+            ];
+            if (changed.Length == 0)
+            {
+                return Result<bool>.Ok(true);
+            }
+
+            Check(await users.UpdateAsync(user));
+            if (newPassword)
+            {
+                // Also ends the person's open sessions (new security stamp).
+                await accounts.ReplacePasswordAsync(user, input.Password!);
+            }
+
+            await audit.RecordNowAsync(AuditActions.ManagerUpdated, "user", user.Id, new { user.FullName, Changed = changed }, cancellationToken);
+            return Result<bool>.Ok(true);
+        }, cancellationToken);
+    }
+
+    public Task<Result<bool>> SetActiveAsync(int userId, ManagerActiveInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (input.Active is not { } active)
+        {
+            return Task.FromResult(Result<bool>.Invalid("active", ErrorCodes.Required));
+        }
+
+        return ChangeAsync(userId, async user =>
+        {
+            if (user.IsActive != active)
+            {
+                user.IsActive = active;
+                Check(await users.UpdateAsync(user));
+                Check(await users.UpdateSecurityStampAsync(user));
+                await audit.RecordNowAsync(
+                    active ? AuditActions.ManagerReactivated : AuditActions.ManagerDeactivated, "user", user.Id, new { user.FullName }, cancellationToken);
+            }
+
+            return Result<bool>.Ok(true);
+        }, cancellationToken);
+    }
+
+    public async Task<Result<bool>> DeleteAsync(int userId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await ChangeAsync(userId, async user =>
+            {
+                Check(await users.DeleteAsync(user));
+                await audit.RecordNowAsync(AuditActions.ManagerRemoved, "user", userId, new { user.FullName }, cancellationToken);
+                return Result<bool>.Ok(true);
+            }, cancellationToken);
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsReferenceViolation(exception))
+        {
+            return Result<bool>.Conflict("id", ErrorCodes.HasRecords);
+        }
+    }
+
+    private Task<Result<bool>> ChangeAsync(int userId, Func<ApplicationUser, Task<Result<bool>>> change, CancellationToken cancellationToken) =>
+        locks.RunAsync(CentreLocks.Staff, exclusive: true, "id", async ct =>
+        {
+            var centreId = tenant.CentreId;
+            var user = await users.Users.FirstOrDefaultAsync(u => u.Id == userId && u.CentreId == centreId, ct);
+            return user is null || !await users.IsInRoleAsync(user, Roles.Manager)
+                ? Result<bool>.NotFound()
+                : await change(user);
+        }, cancellationToken);
+
+    private static void Check(IdentityResult result)
+    {
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException("Identity refused a manager change: " + string.Join(", ", result.Errors.Select(e => e.Code)));
+        }
+    }
+}

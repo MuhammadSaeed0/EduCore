@@ -167,17 +167,12 @@ public sealed class StaffService(
 
         return await ChangeAsync(id, actorId, async (user, _) =>
         {
-            foreach (var validator in users.PasswordValidators)
+            if (!await accounts.IsPasswordAllowedAsync(user, input.Password))
             {
-                if (!(await validator.ValidateAsync(users, user, input.Password)).Succeeded)
-                {
-                    return Result<StaffView>.Invalid("password", ErrorCodes.WeakPassword);
-                }
+                return Result<StaffView>.Invalid("password", ErrorCodes.WeakPassword);
             }
 
-            Check(await users.RemovePasswordAsync(user));
-            Check(await users.AddPasswordAsync(user, input.Password));
-            // AddPasswordAsync changes the security stamp, so the person's open sessions end.
+            await accounts.ReplacePasswordAsync(user, input.Password);
             await audit.RecordNowAsync(AuditActions.StaffPasswordSet, "user", user.Id, new { user.FullName }, cancellationToken);
             return null;
         }, cancellationToken);

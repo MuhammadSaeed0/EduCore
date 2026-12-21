@@ -148,4 +148,25 @@ public sealed class PlatformController(PlatformCentreService centres, AuditLog a
     [HttpPost("centres/{id:int}/managers")]
     public async Task<ActionResult<ManagerView>> AddManager(int id, NewManagerInput request, CancellationToken cancellationToken) =>
         FromResult(await centres.AddManagerAsync(id, request, cancellationToken), created: true);
+
+    [HttpPut("centres/{id:int}/managers/{userId:int}")]
+    public Task<ActionResult<CentreDetail>> UpdateManager(int id, int userId, ManagerInput request, CancellationToken cancellationToken) =>
+        ChangeManagerAsync(id, managers => managers.UpdateAsync(userId, request, cancellationToken), cancellationToken);
+
+    [HttpPut("centres/{id:int}/managers/{userId:int}/active")]
+    public Task<ActionResult<CentreDetail>> SetManagerActive(int id, int userId, ManagerActiveInput request, CancellationToken cancellationToken) =>
+        ChangeManagerAsync(id, managers => managers.SetActiveAsync(userId, request, cancellationToken), cancellationToken);
+
+    [HttpDelete("centres/{id:int}/managers/{userId:int}")]
+    public Task<ActionResult<CentreDetail>> DeleteManager(int id, int userId, CancellationToken cancellationToken) =>
+        ChangeManagerAsync(id, managers => managers.DeleteAsync(userId, cancellationToken), cancellationToken);
+
+    /// <summary>Changes a manager in the centre's scope and answers with the centre as it is now.</summary>
+    private async Task<ActionResult<CentreDetail>> ChangeManagerAsync(
+        int id, Func<CentreManagerService, Task<Result<bool>>> change, CancellationToken cancellationToken)
+    {
+        var result = await centres.InCentreAsync(id, services =>
+            change(services.GetRequiredService<CentreManagerService>()), cancellationToken);
+        return FromResult(result.Succeeded ? await centres.GetAsync(id, cancellationToken) : result.As<CentreDetail>());
+    }
 }

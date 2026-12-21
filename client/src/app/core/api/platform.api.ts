@@ -9,6 +9,7 @@ import {
   PlatformCentreInput,
   PlatformCentreSummary,
   PlatformManager,
+  PlatformManagerInput,
   PlatformPlan,
 } from './models';
 
@@ -63,5 +64,24 @@ export class PlatformApi {
 
   addManager(id: number, input: NewPlatformManager): Observable<PlatformManager> {
     return this.http.post<PlatformManager>(`${this.base}/centres/${id}/managers`, input);
+  }
+
+  updateManager(
+    id: number,
+    managerId: number,
+    input: PlatformManagerInput,
+  ): Observable<PlatformCentre> {
+    return this.http.put<PlatformCentre>(`${this.base}/centres/${id}/managers/${managerId}`, input);
+  }
+
+  setManagerActive(id: number, managerId: number, active: boolean): Observable<PlatformCentre> {
+    return this.http.put<PlatformCentre>(
+      `${this.base}/centres/${id}/managers/${managerId}/active`,
+      { active },
+    );
+  }
+
+  deleteManager(id: number, managerId: number): Observable<PlatformCentre> {
+    return this.http.delete<PlatformCentre>(`${this.base}/centres/${id}/managers/${managerId}`);
   }
 }

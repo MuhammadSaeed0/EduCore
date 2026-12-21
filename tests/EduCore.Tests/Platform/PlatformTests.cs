@@ -374,6 +374,148 @@ public sealed class PlatformTests(ApiFixture fixture)
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
     }
 
+    private static Task<HttpResponseMessage> ManagerAsync(BrowserSession admin, HttpMethod method, CentreDetail centre, int userId, object? body, string suffix = "") =>
+        admin.SendAsync(method, $"{Centres}/{centre.Id}/managers/{userId}{suffix}", body);
+
+    private async Task<HttpStatusCode> SignInAsync(CentreDetail centre, string login, string password)
+    {
+        using var browser = new BrowserSession(fixture.Factory, centre.Slug + ".test");
+        using var response = await browser.LoginAsync(login, password);
+        return response.StatusCode;
+    }
+
+    [Fact]
+    public async Task Editing_a_manager_changes_the_details_they_sign_in_with()
+    {
+        using var admin = await AdminAsync();
+        var centre = await CreateCentreAsync(admin, NewSlug());
+        using var _ = await CentreManagerAsync(admin, centre);
+        var id = (await ReadAsync<CentreDetail>(await admin.GetAsync($"{Centres}/{centre.Id}"))).Managers.Single().Id;
+
+        // An empty password keeps the current one.
+        var edited = await ReadAsync<CentreDetail>(await ManagerAsync(admin, HttpMethod.Put, centre, id,
+            new { fullName = " Sara ", email = "sara@x.test", phone = "01055556666", password = "" }));
+        Assert.Equal(new ManagerView(id, "Sara", "sara@x.test", "01055556666", true), Assert.Single(edited.Managers));
+        Assert.Equal(HttpStatusCode.OK, await SignInAsync(centre, "sara@x.test", TestUsers.Password));
+        Assert.Equal(HttpStatusCode.OK, await SignInAsync(centre, "01055556666", TestUsers.Password));
+        Assert.NotEqual(HttpStatusCode.OK, await SignInAsync(centre, $"manager@{centre.Slug}.test", TestUsers.Password));
+
+        await ReadAsync<CentreDetail>(await ManagerAsync(admin, HttpMethod.Put, centre, id,
+            new { fullName = "Sara", email = "sara@x.test", password = "New-pass-456" }));
+        Assert.Equal(HttpStatusCode.OK, await SignInAsync(centre, "sara@x.test", "New-pass-456"));
+        Assert.NotEqual(HttpStatusCode.OK, await SignInAsync(centre, "sara@x.test", TestUsers.Password));
+
+        var trail = await admin.GetAsync($"{Centres}/{centre.Id}/audit?area=platform");
+        var body = await trail.Content.ReadAsStringAsync();
+        trail.Dispose();
+        Assert.Contains(AuditActions.ManagerUpdated, body, StringComparison.Ordinal);
+        Assert.DoesNotContain("New-pass-456", body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Editing_a_manager_checks_the_values_and_changes_nothing_when_one_is_wrong()
+    {
+        using var admin = await AdminAsync();
+        var centre = await CreateCentreAsync(admin, NewSlug());
+        using var _ = await CentreManagerAsync(admin, centre);
+        var second = await ReadAsync<ManagerView>(await admin.PostAsync($"{Centres}/{centre.Id}/managers",
+            new { fullName = "Second", email = "second@x.test", phone = "01055556666", password = TestUsers.Password }), HttpStatusCode.Created);
+
+        Assert.Equal(["duplicate"], await ErrorCodesAsync(await ManagerAsync(admin, HttpMethod.Put, centre, second.Id,
+            new { fullName = "Second", email = $"MANAGER@{centre.Slug}.test" }), HttpStatusCode.BadRequest, "email"));
+        Assert.Equal(["required"], await ErrorCodesAsync(await ManagerAsync(admin, HttpMethod.Put, centre, second.Id,
+            new { fullName = " ", email = "second@x.test" }), HttpStatusCode.BadRequest, "fullName"));
+        Assert.Equal(["required"], await ErrorCodesAsync(await ManagerAsync(admin, HttpMethod.Put, centre, second.Id,
+            new { fullName = "Second" }), HttpStatusCode.BadRequest, "email"));
+        Assert.Equal(["weak_password"], await ErrorCodesAsync(await ManagerAsync(admin, HttpMethod.Put, centre, second.Id,
+            new { fullName = "Changed", email = "changed@x.test", password = "short" }), HttpStatusCode.BadRequest, "password"));
+
+        var detail = await ReadAsync<CentreDetail>(await admin.GetAsync($"{Centres}/{centre.Id}"));
+        Assert.Contains(second, detail.Managers);
+    }
+
+    [Fact]
+    public async Task A_manager_is_stopped_restored_and_deleted()
+    {
+        using var admin = await AdminAsync();
+        var centre = await CreateCentreAsync(admin, NewSlug());
+        using var _ = await CentreManagerAsync(admin, centre);
+        var login = $"manager@{centre.Slug}.test";
+        var id = (await ReadAsync<CentreDetail>(await admin.GetAsync($"{Centres}/{centre.Id}"))).Managers.Single().Id;
+
+        var stopped = await ReadAsync<CentreDetail>(await ManagerAsync(admin, HttpMethod.Put, centre, id, new { active = false }, "/active"));
+        Assert.False(stopped.Managers.Single().IsActive);
+        Assert.NotEqual(HttpStatusCode.OK, await SignInAsync(centre, login, TestUsers.Password));
+
+        await ReadAsync<CentreDetail>(await ManagerAsync(admin, HttpMethod.Put, centre, id, new { active = true }, "/active"));
+        Assert.Equal(HttpStatusCode.OK, await SignInAsync(centre, login, TestUsers.Password));
+
+        var deleted = await ReadAsync<CentreDetail>(await ManagerAsync(admin, HttpMethod.Delete, centre, id, null));
+        Assert.Empty(deleted.Managers);
+        Assert.NotEqual(HttpStatusCode.OK, await SignInAsync(centre, login, TestUsers.Password));
+        using (var again = await ManagerAsync(admin, HttpMethod.Delete, centre, id, null))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, again.StatusCode);
+        }
+
+        var trail = await ReadAsync<EduCore.Infrastructure.Students.PagedResult<AuditItem>>(await admin.GetAsync($"{Centres}/{centre.Id}/audit?area=platform"));
+        Assert.Equal(
+            [AuditActions.ManagerRemoved, AuditActions.ManagerReactivated, AuditActions.ManagerDeactivated, AuditActions.ManagerAdded, AuditActions.CentreCreated],
+            trail.Items.Select(i => i.Action));
+
+        // The e-mail is free again.
+        await ReadAsync<ManagerView>(await admin.PostAsync($"{Centres}/{centre.Id}/managers",
+            new { fullName = "Again", email = login, password = TestUsers.Password }), HttpStatusCode.Created);
+    }
+
+    [Fact]
+    public async Task A_manager_who_recorded_something_is_kept()
+    {
+        using var admin = await AdminAsync();
+        var centre = await CreateCentreAsync(admin, NewSlug(), Plan.FullId);
+        using var manager = await CentreManagerAsync(admin, centre);
+        await ReadAsync<FeatureState>(await manager.SendAsync(HttpMethod.Put, $"/api/features/{FeatureKeys.Exams}", new { enabled = true }));
+        var before = await ReadAsync<CentreDetail>(await admin.GetAsync($"{Centres}/{centre.Id}"));
+
+        Assert.Equal(["has_records"], await ErrorCodesAsync(
+            await ManagerAsync(admin, HttpMethod.Delete, centre, before.Managers.Single().Id, null), HttpStatusCode.Conflict, "id"));
+
+        var after = await ReadAsync<CentreDetail>(await admin.GetAsync($"{Centres}/{centre.Id}"));
+        Assert.Equal(before.Managers, after.Managers);
+        Assert.Equal(HttpStatusCode.OK, await SignInAsync(centre, $"manager@{centre.Slug}.test", TestUsers.Password));
+    }
+
+    [Fact]
+    public async Task Managers_are_changed_only_through_their_own_centre_and_only_by_the_platform()
+    {
+        using var admin = await AdminAsync();
+        var centre = await CreateCentreAsync(admin, NewSlug());
+        using var manager = await CentreManagerAsync(admin, centre);
+        var valid = new { fullName = "Taken over", email = "x@x.test" };
+
+        // Another centre's manager, and an employee of the named centre.
+        foreach (var (centreId, userId) in new[]
+        {
+            (centre.Id, fixture.Users.AlnoorManager.Id),
+            (fixture.Centres.Alnoor.Id, fixture.Users.AlnoorEmployee.Id),
+            (centre.Id, fixture.Users.PlatformAdmin.Id),
+            (999999, fixture.Users.AlnoorManager.Id),
+        })
+        {
+            var path = $"{Centres}/{centreId}/managers/{userId}";
+            using var edit = await admin.SendAsync(HttpMethod.Put, path, valid);
+            using var stop = await admin.SendAsync(HttpMethod.Put, path + "/active", new { active = false });
+            using var delete = await admin.SendAsync(HttpMethod.Delete, path, null);
+            Assert.Equal(
+                (HttpStatusCode.NotFound, HttpStatusCode.NotFound, HttpStatusCode.NotFound),
+                (edit.StatusCode, stop.StatusCode, delete.StatusCode));
+        }
+
+        var own = (await ReadAsync<CentreDetail>(await admin.GetAsync($"{Centres}/{centre.Id}"))).Managers.Single();
+        using var denied = await ManagerAsync(manager, HttpMethod.Delete, centre, own.Id, null);
+        Assert.Equal(HttpStatusCode.NotFound, denied.StatusCode);
+    }
+
     // ---- A centre's features, switched by the platform ----------------------------------------
 
     [Fact]

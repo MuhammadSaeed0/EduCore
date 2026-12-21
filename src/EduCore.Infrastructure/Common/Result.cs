@@ -125,6 +125,9 @@ public static class ErrorCodes
 
     /// <summary>The change would apply to the signed-in user's own account.</summary>
     public const string Self = "self";
+
+    /// <summary>The account recorded payments, expenses or settings, so it can only be deactivated.</summary>
+    public const string HasRecords = "has_records";
     public const string InvalidColor = "invalid_color";
     public const string LowContrast = "low_contrast";
     public const string MissingImage = "missing_image";

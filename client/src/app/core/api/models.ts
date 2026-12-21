@@ -570,6 +570,14 @@ export interface PlatformCentreInput {
   address: string | null;
 }
 
+/** An edited manager; a null password keeps the current one. */
+export interface PlatformManagerInput {
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  password: string | null;
+}
+
 export interface NewPlatformManager {
   fullName: string;
   email: string | null;

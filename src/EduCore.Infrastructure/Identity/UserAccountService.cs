@@ -72,11 +72,59 @@ public sealed class UserAccountService(UserManager<ApplicationUser> users, EduCo
             : await query.FirstOrDefaultAsync(u => u.PhoneNumber == phone, cancellationToken);
     }
 
-    private async Task<AccountResult> CreateAsync(int? centreId, NewUser input, CancellationToken cancellationToken)
+    /// <summary>
+    /// Checks new details as for a new account and, when they are fine, puts them on the user
+    /// (the caller saves). Returns the error codes; empty means done.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> UpdateProfileAsync(
+        ApplicationUser user, string? fullName, string? email, string? phone, CancellationToken cancellationToken = default)
     {
-        var fullName = input.FullName?.Trim() ?? "";
-        var email = string.IsNullOrWhiteSpace(input.Email) ? null : input.Email.Trim();
-        var phone = string.IsNullOrWhiteSpace(input.Phone) ? null : LoginIdentifier.NormalizePhone(input.Phone);
+        ArgumentNullException.ThrowIfNull(user);
+        var profile = await CheckAsync(user.CentreId, fullName, email, phone, user.Id, cancellationToken);
+        if (profile.Errors.Count == 0)
+        {
+            user.FullName = profile.FullName;
+            user.Email = profile.Email;
+            user.PhoneNumber = profile.Phone;
+        }
+
+        return profile.Errors;
+    }
+
+    public async Task<bool> IsPasswordAllowedAsync(ApplicationUser user, string password)
+    {
+        foreach (var validator in users.PasswordValidators)
+        {
+            if (!(await validator.ValidateAsync(users, user, password)).Succeeded)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>Sets an allowed password. The security stamp changes, so the person's open sessions end.</summary>
+    public async Task ReplacePasswordAsync(ApplicationUser user, string password)
+    {
+        foreach (var result in new[] { await users.RemovePasswordAsync(user), await users.AddPasswordAsync(user, password) })
+        {
+            if (!result.Succeeded)
+            {
+                throw new InvalidOperationException("Identity refused a password: " + string.Join(", ", result.Errors.Select(e => e.Code)));
+            }
+        }
+    }
+
+    private sealed record Profile(string FullName, string? Email, string? Phone, List<string> Errors);
+
+    /// <summary>Tidies and checks an account's details; <paramref name="exceptId"/> is the account being edited.</summary>
+    private async Task<Profile> CheckAsync(
+        int? centreId, string? newName, string? newEmail, string? newPhone, int? exceptId, CancellationToken cancellationToken)
+    {
+        var fullName = newName?.Trim() ?? "";
+        var email = string.IsNullOrWhiteSpace(newEmail) ? null : newEmail.Trim();
+        var phone = string.IsNullOrWhiteSpace(newPhone) ? null : LoginIdentifier.NormalizePhone(newPhone);
 
         var errors = new List<string>();
         if (fullName.Length == 0 || fullName.Length > ApplicationUser.FullNameMaxLength)
@@ -86,10 +134,10 @@ public sealed class UserAccountService(UserManager<ApplicationUser> users, EduCo
 
         if (email is null && phone is null)
         {
-            errors.Add(string.IsNullOrWhiteSpace(input.Phone) ? "email_or_phone_required" : "invalid_phone");
+            errors.Add(string.IsNullOrWhiteSpace(newPhone) ? "email_or_phone_required" : "invalid_phone");
         }
 
-        if (!string.IsNullOrWhiteSpace(input.Phone) && phone is null)
+        if (!string.IsNullOrWhiteSpace(newPhone) && phone is null)
         {
             errors.Add("invalid_phone");
         }
@@ -106,31 +154,37 @@ public sealed class UserAccountService(UserManager<ApplicationUser> users, EduCo
 
         if (errors.Count > 0)
         {
-            return new AccountResult(false, null, errors.Distinct().ToList());
+            return new Profile(fullName, email, phone, errors.Distinct().ToList());
         }
 
-        if (email is not null && await FindForLoginAsync(centreId, email, cancellationToken) is not null)
+        if (email is not null && await FindForLoginAsync(centreId, email, cancellationToken) is { } emailOwner && emailOwner.Id != exceptId)
         {
             errors.Add("duplicate_email");
         }
 
-        if (phone is not null && await FindForLoginAsync(centreId, phone, cancellationToken) is not null)
+        if (phone is not null && await FindForLoginAsync(centreId, phone, cancellationToken) is { } phoneOwner && phoneOwner.Id != exceptId)
         {
             errors.Add("duplicate_phone");
         }
 
-        if (errors.Count > 0)
+        return new Profile(fullName, email, phone, errors);
+    }
+
+    private async Task<AccountResult> CreateAsync(int? centreId, NewUser input, CancellationToken cancellationToken)
+    {
+        var profile = await CheckAsync(centreId, input.FullName, input.Email, input.Phone, exceptId: null, cancellationToken);
+        if (profile.Errors.Count > 0)
         {
-            return new AccountResult(false, null, errors);
+            return new AccountResult(false, null, profile.Errors);
         }
 
         var user = new ApplicationUser
         {
             UserName = $"u_{Guid.NewGuid():N}",
             CentreId = centreId,
-            FullName = fullName,
-            Email = email,
-            PhoneNumber = phone,
+            FullName = profile.FullName,
+            Email = profile.Email,
+            PhoneNumber = profile.Phone,
             IsActive = true,
         };
 
