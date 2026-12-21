@@ -1280,6 +1280,42 @@ table.data tr.archived td {
   margin-inline-end: 0.75rem;
 }
 
+/* Accounts: the name and the login keep room to read on one line; the row's buttons share two
+   lines instead of squeezing them. */
+@media (min-width: 60.01rem) {
+  table.data.staff td:first-child {
+    min-width: 11rem;
+  }
+
+  table.data.staff td[dir='ltr'] {
+    min-width: 15rem;
+    overflow-wrap: anywhere;
+  }
+
+  table.data.staff td.row-actions {
+    white-space: normal;
+  }
+
+  table.data.staff td.row-actions > button {
+    margin-block: 0.15rem;
+  }
+}
+
+/* Beside the sidebar on a laptop the three share the room, so the buttons keep two lines. */
+@media (min-width: 60.01rem) and (max-width: 80rem) {
+  table.data.staff td:first-child {
+    min-width: 8rem;
+  }
+
+  table.data.staff td[dir='ltr'] {
+    min-width: 10rem;
+  }
+
+  table.data.staff td.row-actions {
+    min-width: 16rem;
+  }
+}
+
 /* A note under a value in a cell, like why a payout was cancelled. */
 .cell-note {
   display: block;
