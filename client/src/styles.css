@@ -1280,18 +1280,10 @@ table.data tr.archived td {
   margin-inline-end: 0.75rem;
 }
 
-/* Accounts: the name and the login keep room to read on one line; the row's buttons share two
-   lines instead of squeezing them. */
+/* Accounts: a row's buttons share lines instead of squeezing the name and the login, and an
+   e-mail breaks only before its "@" (see the page). On a wide screen the two also keep room to
+   read on one line; beside the sidebar on a laptop there is no room to spare. */
 @media (min-width: 60.01rem) {
-  table.data.staff td:first-child {
-    min-width: 11rem;
-  }
-
-  table.data.staff td[dir='ltr'] {
-    min-width: 15rem;
-    overflow-wrap: anywhere;
-  }
-
   table.data.staff td.row-actions {
     white-space: normal;
   }
@@ -1301,18 +1293,20 @@ table.data tr.archived td {
   }
 }
 
-/* Beside the sidebar on a laptop the three share the room, so the buttons keep two lines. */
+/* Beside the sidebar: two buttons to a line at least, so a row does not grow tall. */
 @media (min-width: 60.01rem) and (max-width: 80rem) {
-  table.data.staff td:first-child {
-    min-width: 8rem;
-  }
-
-  table.data.staff td[dir='ltr'] {
-    min-width: 10rem;
-  }
-
   table.data.staff td.row-actions {
-    min-width: 16rem;
+    min-width: 13rem;
+  }
+}
+
+@media (min-width: 80.01rem) {
+  table.data.staff td:first-child {
+    min-width: 11rem;
+  }
+
+  table.data.staff td.login {
+    min-width: 15rem;
   }
 }
 

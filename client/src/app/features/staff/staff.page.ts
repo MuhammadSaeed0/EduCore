@@ -42,7 +42,16 @@ import { roleName } from '../../shared/format';
                   <span class="badge">أنت</span>
                 }
               </td>
-              <td dir="ltr">{{ u.email ?? u.phone }}</td>
+              <td dir="ltr" class="login">
+                @if (u.email; as email) {
+                  <span class="email"
+                    ><span>{{ beforeAt(email) }}</span
+                    ><wbr /><span>{{ fromAt(email) }}</span></span
+                  >
+                } @else {
+                  {{ u.phone }}
+                }
+              </td>
               <td class="role">{{ role(u.role) }}</td>
               <td class="state">{{ u.isActive ? 'نشط' : 'موقوف' }}</td>
               <td class="row-actions">
@@ -229,6 +238,17 @@ export class StaffPage implements OnInit {
 
   protected isMe(user: StaffUser): boolean {
     return user.id === this.auth.user()?.id;
+  }
+
+  /** An e-mail in two parts, so a narrow column breaks it before the "@" and nowhere else. */
+  protected beforeAt(email: string): string {
+    const at = email.lastIndexOf('@');
+    return at > 0 ? email.slice(0, at) : email;
+  }
+
+  protected fromAt(email: string): string {
+    const at = email.lastIndexOf('@');
+    return at > 0 ? email.slice(at) : '';
   }
 
   protected role(role: string): string {
