@@ -168,3 +168,15 @@ export function nextMonth(month: string): string {
   const [year, m] = month.split('-').map(Number);
   return m === 12 ? `${year + 1}-01` : `${year}-${String(m + 1).padStart(2, '0')}`;
 }
+
+/** "عملية واحدة", "عمليتان", "3 عمليات", "73 عملية": the noun follows the number. */
+export function countOperations(count: number): string {
+  if (count === 1) {
+    return 'عملية واحدة';
+  }
+  if (count === 2) {
+    return 'عمليتان';
+  }
+  const rest = count % 100;
+  return `${count} ${rest >= 3 && rest <= 10 ? 'عمليات' : 'عملية'}`;
+}

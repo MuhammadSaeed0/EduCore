@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AuditItem, PagedResult } from '../../core/api/models';
 import { actionNames, describeAudit } from '../../shared/audit';
-import { formatDateTime } from '../../shared/format';
+import { countOperations, formatDateTime } from '../../shared/format';
 import { AuditPage } from './audit.page';
 
 function entry(overrides: Partial<AuditItem>): AuditItem {
@@ -87,7 +87,7 @@ describe('audit trail', () => {
       ],
       ['14/12/2026 10:05', 'مدير المنصة إدارة المنصة', 'تغيير الخطة', 'الكاملة'],
     ]);
-    expect(el.querySelector('.pager')!.textContent).toContain('صفحة 1 من 1 · 2 عملية');
+    expect(el.querySelector('.pager')!.textContent).toContain('صفحة 1 من 1 · عمليتان');
   });
 
   it('filters by area on the server and starts again from the first page', async () => {
@@ -104,6 +104,24 @@ describe('audit trail', () => {
     expect(rows(el)).toEqual([['لا توجد عمليات مسجلة.']]);
   });
 
+  it('shows a new page from its start, but stays put when filtering or refreshing', async () => {
+    const { harness, el } = await open(page([entry({})], 120));
+    const scrolled: string[] = [];
+    const trail = el.querySelector('app-audit-trail')!;
+    trail.scrollIntoView = () => scrolled.push(rows(el)[0][1]);
+
+    el.querySelector<HTMLButtonElement>('.toolbar button')!.click();
+    http.expectOne('/api/audit?page=1').flush(page([entry({})], 120));
+    await harness.fixture.whenStable();
+    expect(scrolled).toEqual([]);
+
+    el.querySelector<HTMLButtonElement>('.pager button:last-of-type')!.click();
+    http.expectOne('/api/audit?page=2').flush(page([entry({ id: 9, actorName: 'منى' })], 120, 2));
+    await harness.fixture.whenStable();
+    // Once, and only after the new page's entries are on screen.
+    expect(scrolled).toEqual(['منى']);
+  });
+
   it('says why the trail could not be loaded', async () => {
     const harness = await RouterTestingHarness.create('/audit');
     http.expectOne('/api/audit?page=1').flush(null, { status: 403, statusText: 'Forbidden' });
@@ -113,6 +131,21 @@ describe('audit trail', () => {
 });
 
 describe('audit descriptions', () => {
+  it('counts operations as Arabic does', () => {
+    expect([0, 1, 2, 3, 10, 11, 73, 100, 103, 111].map(countOperations)).toEqual([
+      '0 عملية',
+      'عملية واحدة',
+      'عمليتان',
+      '3 عمليات',
+      '10 عمليات',
+      '11 عملية',
+      '73 عملية',
+      '100 عملية',
+      '103 عمليات',
+      '111 عملية',
+    ]);
+  });
+
   it('describes each kind of change', () => {
     expect(
       describeAudit(

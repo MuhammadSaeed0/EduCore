@@ -1115,8 +1115,34 @@ table.data {
   border-spacing: 0;
 }
 
+/* The audit trail, on its own page or inside a card on the platform site. */
+app-audit-trail {
+  display: block;
+  scroll-margin-top: 1rem;
+}
+
+.content > * > app-audit-trail {
+  margin-top: 1.25rem;
+}
+
+/* The centre's section links stay at the top of the platform page. */
+.card > app-audit-trail {
+  scroll-margin-top: 5rem;
+}
+
+/* On phones the header stays at the top too. */
+@media (max-width: 48rem) {
+  app-audit-trail {
+    scroll-margin-top: 4.5rem;
+  }
+
+  .card > app-audit-trail {
+    scroll-margin-top: 7rem;
+  }
+}
+
 /* A list that stands on its own in a page sits in a card, like the students list. */
-:is(.content > * > table.data, table.data.card) {
+:is(.content > * > table.data, .content > * > app-audit-trail > table.data, table.data.card) {
   display: table;
   margin-block: 1rem;
   padding: 0.5rem 1rem;

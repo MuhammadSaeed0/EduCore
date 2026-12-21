@@ -1,10 +1,20 @@
 import { CardLabelsDirective } from './card-labels';
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  OnInit,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { AuditApi } from '../core/api/audit.api';
 import { AuditArea, AuditItem, PagedResult } from '../core/api/models';
 import { auditActionName, auditAreaNames, describeAudit } from './audit';
 import { readApiFailure } from './errors';
-import { formatDateTime } from './format';
+import { countOperations, formatDateTime } from './format';
 
 /**
  * The audit trail, newest first, filterable by area. Shows the signed-in manager's centre, or,
@@ -63,15 +73,20 @@ import { formatDateTime } from './format';
 
     @if (page(); as p) {
       <nav class="pager" aria-label="صفحات السجل">
-        <button type="button" class="secondary" [disabled]="p.page <= 1" (click)="goTo(p.page - 1)">
+        <button
+          type="button"
+          class="secondary"
+          [disabled]="p.page <= 1"
+          (click)="turnTo(p.page - 1)"
+        >
           السابق
         </button>
-        <span>صفحة {{ p.page }} من {{ pageCount() }} · {{ p.total }} عملية</span>
+        <span>صفحة {{ p.page }} من {{ pageCount() }} · {{ count(p.total) }}</span>
         <button
           type="button"
           class="secondary"
           [disabled]="p.page >= pageCount()"
-          (click)="goTo(p.page + 1)"
+          (click)="turnTo(p.page + 1)"
         >
           التالي
         </button>
@@ -81,11 +96,14 @@ import { formatDateTime } from './format';
 })
 export class AuditTrailComponent implements OnInit {
   private readonly api = inject(AuditApi);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   /** A centre on the platform site; leave out for the signed-in manager's own centre. */
   readonly centreId = input<number | null>(null);
 
   protected readonly areaNames = auditAreaNames;
+  protected readonly count = countOperations;
   protected readonly areas = computed<AuditArea[]>(() =>
     this.centreId() === null
       ? ['payments', 'charges', 'expenses', 'payroll', 'exams', 'students', 'settings', 'platform']
@@ -108,7 +126,12 @@ export class AuditTrailComponent implements OnInit {
     this.goTo(1);
   }
 
-  protected goTo(page: number): void {
+  /** The pager sits under a long list: the new page is read from its first entry. */
+  protected turnTo(page: number): void {
+    this.goTo(page, () => this.host.nativeElement.scrollIntoView?.({ block: 'start' }));
+  }
+
+  protected goTo(page: number, shown?: () => void): void {
     this.error.set(null);
     const centreId = this.centreId();
     const request =
@@ -116,7 +139,12 @@ export class AuditTrailComponent implements OnInit {
         ? this.api.list(this.area, page)
         : this.api.forCentre(centreId, this.area, page);
     request.subscribe({
-      next: (result) => this.page.set(result),
+      next: (result) => {
+        this.page.set(result);
+        if (shown) {
+          afterNextRender(shown, { injector: this.injector });
+        }
+      },
       error: (error: unknown) => this.error.set(readApiFailure(error).general),
     });
   }
