@@ -1268,8 +1268,9 @@ table.data tr.archived td {
   white-space: nowrap;
 }
 
-.row-actions button + button {
-  margin-inline-start: 0.75rem;
+/* The gap follows a button, so one that wraps to a second line still starts at the edge. */
+.row-actions > :is(button, .button):not(:last-child) {
+  margin-inline-end: 0.75rem;
 }
 
 /* A note under a value in a cell, like why a payout was cancelled. */
@@ -2662,8 +2663,8 @@ table.data td {
     white-space: normal;
   }
 
-  table.cards-on-phone td.row-actions button + button {
-    margin-inline-start: 0;
+  table.cards-on-phone td.row-actions > :is(button, .button):not(:last-child) {
+    margin-inline-end: 0;
   }
 }
 

@@ -52,12 +52,14 @@ import { ReportTabsComponent } from './report-tabs';
     }
 
     <div class="toolbar">
-      <label for="min-age">عرض</label>
-      <select id="min-age" (change)="setMinAge($any($event.target).value)">
-        @for (age of ages; track age) {
-          <option [value]="age" [selected]="age === minAge()">{{ filterNames[age] }}</option>
-        }
-      </select>
+      <label>
+        عرض
+        <select id="min-age" (change)="setMinAge($any($event.target).value)">
+          @for (age of ages; track age) {
+            <option [value]="age" [selected]="age === minAge()">{{ filterNames[age] }}</option>
+          }
+        </select>
+      </label>
     </div>
 
     <div appListStart class="table-scroll">

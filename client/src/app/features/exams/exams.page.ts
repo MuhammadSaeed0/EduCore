@@ -85,17 +85,19 @@ import { DateInput } from '../../shared/date-input';
     <section class="card" aria-labelledby="exams-title">
       <h2 id="exams-title">الامتحانات المسجلة</h2>
       <div class="toolbar">
-        <label for="exams-filter">المجموعة</label>
-        <select
-          id="exams-filter"
-          [value]="filter()"
-          (change)="setFilter($any($event.target).value)"
-        >
-          <option value="">كل المجموعات</option>
-          @for (g of groups(); track g.id) {
-            <option [value]="g.id">{{ g.name }}</option>
-          }
-        </select>
+        <label>
+          المجموعة
+          <select
+            id="exams-filter"
+            [value]="filter()"
+            (change)="setFilter($any($event.target).value)"
+          >
+            <option value="">كل المجموعات</option>
+            @for (g of groups(); track g.id) {
+              <option [value]="g.id">{{ g.name }}</option>
+            }
+          </select>
+        </label>
       </div>
       @if (listError(); as message) {
         <p class="status error" role="alert">{{ message }}</p>
