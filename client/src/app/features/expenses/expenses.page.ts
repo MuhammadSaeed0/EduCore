@@ -1,5 +1,5 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
   Expense,
@@ -12,6 +12,7 @@ import {
 import { Clock } from '../../shared/clock';
 import { FieldErrors, errorMessage, readApiFailure } from '../../shared/errors';
 import { FieldErrorsComponent } from '../../shared/field-errors';
+import { ListStart } from '../../shared/list-start';
 import { formatDate, formatMoney, parseMoney } from '../../shared/format';
 import { DateInput } from '../../shared/date-input';
 
@@ -25,7 +26,7 @@ const pageSize = 50;
  */
 @Component({
   selector: 'app-expenses-page',
-  imports: [CardLabelsDirective, DateInput, RouterLink, FieldErrorsComponent],
+  imports: [CardLabelsDirective, ListStart, DateInput, RouterLink, FieldErrorsComponent],
   template: `
     <div class="page-header">
       <h1>المصروفات</h1>
@@ -124,7 +125,7 @@ const pageSize = 50;
       <p class="total">إجمالي المصروفات في هذه الفترة: {{ money(p.amountPiasters) }}</p>
     }
 
-    <table appCardLabels class="data">
+    <table appCardLabels appListStart class="data">
       <thead>
         <tr>
           <th scope="col">رقم</th>
@@ -255,6 +256,7 @@ export class ExpensesPage implements OnInit {
   protected readonly reason = signal('');
   protected readonly voidError = signal<string | null>(null);
 
+  private readonly listStart = viewChild.required(ListStart);
   private request: { unsubscribe(): void } | null = null;
 
   ngOnInit(): void {
@@ -355,7 +357,7 @@ export class ExpensesPage implements OnInit {
 
   protected goTo(page: number): void {
     this.query.update((q) => ({ ...q, page }));
-    this.load();
+    this.load(true);
   }
 
   protected money(piasters: number): string {
@@ -366,7 +368,7 @@ export class ExpensesPage implements OnInit {
     return formatDate(value);
   }
 
-  private load(): void {
+  private load(turned = false): void {
     const q = this.query();
     this.request?.unsubscribe();
     this.error.set(null);
@@ -380,7 +382,12 @@ export class ExpensesPage implements OnInit {
         pageSize,
       })
       .subscribe({
-        next: (page) => this.page.set(page),
+        next: (page) => {
+          this.page.set(page);
+          if (turned) {
+            this.listStart().show();
+          }
+        },
         error: (error: unknown) => this.error.set(readApiFailure(error).general),
       });
   }

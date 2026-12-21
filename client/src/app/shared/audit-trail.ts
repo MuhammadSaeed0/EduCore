@@ -1,20 +1,11 @@
 import { CardLabelsDirective } from './card-labels';
-import {
-  Component,
-  ElementRef,
-  Injector,
-  OnInit,
-  afterNextRender,
-  computed,
-  inject,
-  input,
-  signal,
-} from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { AuditApi } from '../core/api/audit.api';
 import { AuditArea, AuditItem, PagedResult } from '../core/api/models';
 import { auditActionName, auditAreaNames, describeAudit } from './audit';
 import { readApiFailure } from './errors';
 import { countOperations, formatDateTime } from './format';
+import { ListStart } from './list-start';
 
 /**
  * The audit trail, newest first, filterable by area. Shows the signed-in manager's centre, or,
@@ -23,6 +14,7 @@ import { countOperations, formatDateTime } from './format';
 @Component({
   imports: [CardLabelsDirective],
   selector: 'app-audit-trail',
+  hostDirectives: [ListStart],
   template: `
     <div class="toolbar">
       <label>
@@ -96,8 +88,7 @@ import { countOperations, formatDateTime } from './format';
 })
 export class AuditTrailComponent implements OnInit {
   private readonly api = inject(AuditApi);
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  private readonly injector = inject(Injector);
+  private readonly listStart = inject(ListStart);
 
   /** A centre on the platform site; leave out for the signed-in manager's own centre. */
   readonly centreId = input<number | null>(null);
@@ -128,10 +119,10 @@ export class AuditTrailComponent implements OnInit {
 
   /** The pager sits under a long list: the new page is read from its first entry. */
   protected turnTo(page: number): void {
-    this.goTo(page, () => this.host.nativeElement.scrollIntoView?.({ block: 'start' }));
+    this.goTo(page, true);
   }
 
-  protected goTo(page: number, shown?: () => void): void {
+  protected goTo(page: number, turned = false): void {
     this.error.set(null);
     const centreId = this.centreId();
     const request =
@@ -141,8 +132,8 @@ export class AuditTrailComponent implements OnInit {
     request.subscribe({
       next: (result) => {
         this.page.set(result);
-        if (shown) {
-          afterNextRender(shown, { injector: this.injector });
+        if (turned) {
+          this.listStart.show();
         }
       },
       error: (error: unknown) => this.error.set(readApiFailure(error).general),

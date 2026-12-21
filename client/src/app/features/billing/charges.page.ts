@@ -1,6 +1,6 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
 import { MonthPicker } from '../../shared/month-picker';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { BillingApi } from '../../core/api/billing.api';
@@ -9,6 +9,7 @@ import { Charge, ChargeStatusFilter, Group, PagedResult } from '../../core/api/m
 import { Clock, nextMonth } from '../../shared/clock';
 import { ConfirmService } from '../../shared/confirm';
 import { failureText, readApiFailure } from '../../shared/errors';
+import { ListStart } from '../../shared/list-start';
 import { formatMoney, formatMonth, moneyInput, parseMoney } from '../../shared/format';
 
 const pageSize = 100;
@@ -24,7 +25,7 @@ interface DiscountEdit {
 /** A month's charges per student and group. Managers create the month's charges and set discounts. */
 @Component({
   selector: 'app-charges-page',
-  imports: [CardLabelsDirective, MonthPicker, RouterLink],
+  imports: [CardLabelsDirective, ListStart, MonthPicker, RouterLink],
   template: `
     <div class="page-header">
       <h1>الاشتراكات</h1>
@@ -68,7 +69,7 @@ interface DiscountEdit {
       <p class="status error" role="alert">{{ text }}</p>
     }
 
-    <table appCardLabels class="data">
+    <table appCardLabels appListStart class="data">
       <thead>
         <tr>
           <th scope="col">الطالب</th>
@@ -202,6 +203,7 @@ export class ChargesPage implements OnInit {
     return p ? Math.max(1, Math.ceil(p.total / p.pageSize)) : 1;
   });
 
+  private readonly listStart = viewChild.required(ListStart);
   private request: { unsubscribe(): void } | null = null;
 
   ngOnInit(): void {
@@ -231,7 +233,7 @@ export class ChargesPage implements OnInit {
 
   protected goTo(page: number): void {
     this.pageNumber.set(page);
-    this.load();
+    this.load(true);
   }
 
   protected async generate(): Promise<void> {
@@ -325,7 +327,7 @@ export class ChargesPage implements OnInit {
     this.load();
   }
 
-  private load(): void {
+  private load(turned = false): void {
     this.request?.unsubscribe();
     this.error.set(null);
     this.request = this.api
@@ -337,7 +339,12 @@ export class ChargesPage implements OnInit {
         pageSize,
       })
       .subscribe({
-        next: (page) => this.page.set(page),
+        next: (page) => {
+          this.page.set(page);
+          if (turned) {
+            this.listStart().show();
+          }
+        },
         error: (error: unknown) => this.error.set(readApiFailure(error).general),
       });
   }

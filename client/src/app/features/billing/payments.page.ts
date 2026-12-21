@@ -1,10 +1,11 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BillingApi } from '../../core/api/billing.api';
 import { PagedResult, PaymentListItem, PaymentQuery } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
 import { readApiFailure } from '../../shared/errors';
+import { ListStart } from '../../shared/list-start';
 import { formatDate, formatMoney } from '../../shared/format';
 import { DateInput } from '../../shared/date-input';
 
@@ -13,7 +14,7 @@ const pageSize = 50;
 /** Payments received, newest first, for a date range (this month by default). */
 @Component({
   selector: 'app-payments-page',
-  imports: [DateInput, CardLabelsDirective, RouterLink],
+  imports: [DateInput, CardLabelsDirective, ListStart, RouterLink],
   template: `
     <div class="page-header">
       <h1>المدفوعات</h1>
@@ -39,7 +40,7 @@ const pageSize = 50;
       <p class="status error" role="alert">{{ message }}</p>
     }
 
-    <table appCardLabels class="data">
+    <table appCardLabels appListStart class="data">
       <thead>
         <tr>
           <th scope="col">رقم الإيصال</th>
@@ -110,6 +111,7 @@ export class PaymentsPage implements OnInit {
     return p ? Math.max(1, Math.ceil(p.total / p.pageSize)) : 1;
   });
 
+  private readonly listStart = viewChild.required(ListStart);
   private request: { unsubscribe(): void } | null = null;
 
   ngOnInit(): void {
@@ -128,7 +130,7 @@ export class PaymentsPage implements OnInit {
 
   protected goTo(page: number): void {
     this.query.update((q) => ({ ...q, page }));
-    this.load();
+    this.load(true);
   }
 
   protected money(piasters: number): string {
@@ -139,7 +141,7 @@ export class PaymentsPage implements OnInit {
     return formatDate(value);
   }
 
-  private load(): void {
+  private load(turned = false): void {
     const q = this.query();
     this.request?.unsubscribe();
     this.error.set(null);
@@ -152,7 +154,12 @@ export class PaymentsPage implements OnInit {
         pageSize,
       })
       .subscribe({
-        next: (page) => this.page.set(page),
+        next: (page) => {
+          this.page.set(page);
+          if (turned) {
+            this.listStart().show();
+          }
+        },
         error: (error: unknown) => this.error.set(readApiFailure(error).general),
       });
   }

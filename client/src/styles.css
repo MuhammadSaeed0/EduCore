@@ -1118,6 +1118,10 @@ table.data {
 /* The audit trail, on its own page or inside a card on the platform site. */
 app-audit-trail {
   display: block;
+}
+
+/* Where a paged list starts: turning its page scrolls here. */
+.list-start {
   scroll-margin-top: 1rem;
 }
 
@@ -1132,7 +1136,7 @@ app-audit-trail {
 
 /* On phones the header stays at the top too. */
 @media (max-width: 48rem) {
-  app-audit-trail {
+  .list-start {
     scroll-margin-top: 4.5rem;
   }
 

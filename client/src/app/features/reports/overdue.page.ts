@@ -1,16 +1,17 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BillingApi } from '../../core/api/billing.api';
 import { AgingSummary, OverdueItem, PagedResult } from '../../core/api/models';
 import { readApiFailure } from '../../shared/errors';
+import { ListStart } from '../../shared/list-start';
 import { formatMoney, formatMonth } from '../../shared/format';
 import { ReportTabsComponent } from './report-tabs';
 
 /** Students with unpaid charges up to this month, largest amount first, with what is owed by age. */
 @Component({
   selector: 'app-overdue-page',
-  imports: [CardLabelsDirective, RouterLink, ReportTabsComponent],
+  imports: [CardLabelsDirective, ListStart, RouterLink, ReportTabsComponent],
   template: `
     <h1>المتأخرات</h1>
     <app-report-tabs />
@@ -59,7 +60,7 @@ import { ReportTabsComponent } from './report-tabs';
       </select>
     </div>
 
-    <div class="table-scroll">
+    <div appListStart class="table-scroll">
       <table appCardLabels class="data overdue">
         <thead>
           <tr>
@@ -116,7 +117,12 @@ import { ReportTabsComponent } from './report-tabs';
 
     @if (page(); as p) {
       <nav class="pager" aria-label="صفحات المتأخرات">
-        <button type="button" class="secondary" [disabled]="p.page <= 1" (click)="goTo(p.page - 1)">
+        <button
+          type="button"
+          class="secondary"
+          [disabled]="p.page <= 1"
+          (click)="turnTo(p.page - 1)"
+        >
           السابق
         </button>
         <span>صفحة {{ p.page }} من {{ pageCount() }} · {{ p.total }} طالب</span>
@@ -124,7 +130,7 @@ import { ReportTabsComponent } from './report-tabs';
           type="button"
           class="secondary"
           [disabled]="p.page >= pageCount()"
-          (click)="goTo(p.page + 1)"
+          (click)="turnTo(p.page + 1)"
         >
           التالي
         </button>
@@ -134,6 +140,7 @@ import { ReportTabsComponent } from './report-tabs';
 })
 export class OverduePage implements OnInit {
   private readonly api = inject(BillingApi);
+  private readonly listStart = viewChild.required(ListStart);
 
   protected readonly ages = [0, 1, 2, 3];
   protected readonly ageNames = ['هذا الشهر', 'متأخر شهر', 'متأخر شهرين', 'متأخر 3 شهور فأكثر'];
@@ -167,7 +174,11 @@ export class OverduePage implements OnInit {
     this.goTo(1);
   }
 
-  protected goTo(page: number): void {
+  protected turnTo(page: number): void {
+    this.goTo(page, true);
+  }
+
+  private goTo(page: number, turned = false): void {
     this.error.set(null);
     const minAge = this.minAge();
     this.api.overdue(page, undefined, minAge).subscribe({
@@ -175,6 +186,9 @@ export class OverduePage implements OnInit {
       next: (result) => {
         if (minAge === this.minAge()) {
           this.page.set(result);
+          if (turned) {
+            this.listStart().show();
+          }
         }
       },
       error: (error: unknown) => this.error.set(readApiFailure(error).general),

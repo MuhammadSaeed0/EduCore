@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Subject, catchError, debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
@@ -9,17 +9,19 @@ import { StudentsApi } from '../../core/api/students.api';
 import { readApiFailure } from '../../shared/errors';
 import { CentreService } from '../../core/centre.service';
 import { Clock } from '../../shared/clock';
+import { ListStart } from '../../shared/list-start';
 import { formatLongDate } from '../../shared/format';
 
 const pageSize = 50;
 
 type Loaded =
-  { ok: true; page: PagedResult<StudentListItem> } | { ok: false; message: string | null };
+  | { ok: true; page: PagedResult<StudentListItem>; turned: boolean }
+  | { ok: false; message: string | null };
 
 /** Students of the centre: search, filters and pages, all done by the server. */
 @Component({
   selector: 'app-students-page',
-  imports: [RouterLink],
+  imports: [ListStart, RouterLink],
   template: `
     <div class="page-header">
       <div>
@@ -90,7 +92,7 @@ type Loaded =
         <p class="status error" role="alert">{{ message }}</p>
       }
 
-      <table class="data cards-on-phone">
+      <table appListStart class="data cards-on-phone">
         <thead>
           <tr>
             <th scope="col">الطالب</th>
@@ -167,7 +169,8 @@ export class StudentsPage implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly centres = inject(CentreService);
 
-  private readonly requests = new Subject<StudentQuery>();
+  private readonly requests = new Subject<{ query: StudentQuery; turned: boolean }>();
+  private readonly listStart = viewChild.required(ListStart);
   private readonly searches = new Subject<string>();
 
   protected readonly grades = signal<Grade[]>([]);
@@ -198,9 +201,9 @@ export class StudentsPage implements OnInit {
     // switchMap drops the answer of an older request when a newer one was sent.
     this.requests
       .pipe(
-        switchMap((query) =>
+        switchMap(({ query, turned }) =>
           this.api.list(query).pipe(
-            map((page): Loaded => ({ ok: true, page })),
+            map((page): Loaded => ({ ok: true, page, turned })),
             catchError((error: unknown) =>
               of<Loaded>({ ok: false, message: readApiFailure(error).general }),
             ),
@@ -212,6 +215,9 @@ export class StudentsPage implements OnInit {
         if (result.ok) {
           this.page.set(result.page);
           this.error.set(null);
+          if (result.turned) {
+            this.listStart().show();
+          }
         } else {
           this.error.set(result.message);
         }
@@ -254,15 +260,15 @@ export class StudentsPage implements OnInit {
   }
 
   goTo(page: number): void {
-    this.update({ page });
+    this.update({ page }, true);
   }
 
-  private update(change: Partial<StudentQuery>): void {
+  private update(change: Partial<StudentQuery>, turned = false): void {
     this.query.update((q) => ({ ...q, ...change }));
-    this.load();
+    this.load(turned);
   }
 
-  private load(): void {
-    this.requests.next(this.query());
+  private load(turned = false): void {
+    this.requests.next({ query: this.query(), turned });
   }
 }
