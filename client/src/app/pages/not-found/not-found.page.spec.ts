@@ -49,30 +49,99 @@ describe('unknown and unavailable addresses', () => {
     expect(el.querySelector('.not-found a')!.getAttribute('href')).toBe('/');
   });
 
-  it('says a screen is not in the plan, with a way to settings, and keeps the address', async () => {
-    useCentre(allFeatures.filter((f) => f !== Feature.billing));
-    await signInAs('Manager');
-    const { el } = await open('/charges');
-    expect(TestBed.inject(Location).path()).toBe('/charges');
-    expect(landed()).toBe('unavailable');
-    expect(el.querySelector('h1')!.textContent!.trim()).toBe('هذه الميزة غير متاحة في خطتك');
-    const links = Array.from(el.querySelectorAll('.not-found a')).map((a) => [
+  const links = (el: HTMLElement) =>
+    Array.from(el.querySelectorAll('.not-found a')).map((a) => [
       a.textContent!.trim(),
       a.getAttribute('href'),
     ]);
-    expect(links).toEqual([
+
+  /** Answers the manager's read of the plan, with `key` in the given state. */
+  async function answerPlan(
+    harness: RouterTestingHarness,
+    key: string,
+    state: { inPlan: boolean; platformOnly?: boolean },
+  ) {
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/features')
+      .flush({
+        planCode: 'basic',
+        planName: 'الأساسية',
+        features: [
+          {
+            key,
+            tier: 1,
+            isAvailable: true,
+            inPlan: state.inPlan,
+            isEnabled: false,
+            platformOnly: state.platformOnly ?? false,
+          },
+        ],
+      });
+    await harness.fixture.whenStable();
+  }
+
+  it('tells a manager a feature of the plan is only switched off, with a way to settings', async () => {
+    useCentre(allFeatures.filter((f) => f !== Feature.auditLog));
+    await signInAs('Manager');
+    const { harness, el } = await open('/audit');
+    expect(TestBed.inject(Location).path()).toBe('/audit');
+    expect(landed()).toBe('unavailable');
+    await answerPlan(harness, Feature.auditLog, { inPlan: true });
+    expect(el.querySelector('h1')!.textContent!.trim()).toBe('ميزة سجل العمليات غير مفعّلة');
+    expect(el.textContent).toContain('ضمن خطة السنتر لكنها مقفولة');
+    expect(links(el)).toEqual([
       ['الإعدادات', '/settings'],
       ['الرئيسية', '/'],
     ]);
   });
 
-  it('tells an employee who can switch the feature on', async () => {
+  it('tells a manager when the feature is not in the plan, without a way to settings', async () => {
+    useCentre(allFeatures.filter((f) => f !== Feature.billing));
+    await signInAs('Manager');
+    const { harness, el } = await open('/charges');
+    expect(TestBed.inject(Location).path()).toBe('/charges');
+    await answerPlan(harness, Feature.billing, { inPlan: false });
+    expect(el.querySelector('h1')!.textContent!.trim()).toBe(
+      'ميزة الاشتراكات والمدفوعات ليست ضمن خطة السنتر',
+    );
+    expect(el.textContent).toContain('«الأساسية»');
+    expect(el.textContent).toContain('إدارة المنصة');
+    expect(links(el)).toEqual([['الرئيسية', '/']]);
+  });
+
+  it('sends a manager to the platform for a feature only the platform switches', async () => {
+    useCentre(allFeatures.filter((f) => f !== Feature.advancedBranding));
+    await signInAs('Manager');
+    const { harness, el } = await open('/unavailable?feature=advanced_branding');
+    await answerPlan(harness, Feature.advancedBranding, { inPlan: true, platformOnly: true });
+    expect(el.textContent).toContain('إدارة المنصة هي التي تشغّل');
+    expect(links(el)).toEqual([['الرئيسية', '/']]);
+  });
+
+  it('still points a manager to settings when the plan cannot be read', async () => {
+    useCentre(allFeatures.filter((f) => f !== Feature.exams));
+    await signInAs('Manager');
+    const { harness, el } = await open('/exams');
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/features')
+      .flush(null, { status: 500, statusText: 'Server Error' });
+    await harness.fixture.whenStable();
+    expect(el.querySelector('h1')!.textContent!.trim()).toBe('ميزة الامتحانات والنتائج غير مفعّلة');
+    expect(links(el)).toEqual([
+      ['الإعدادات', '/settings'],
+      ['الرئيسية', '/'],
+    ]);
+  });
+
+  it('tells an employee who can switch the feature on, without reading the plan', async () => {
     useCentre(allFeatures.filter((f) => f !== Feature.exams));
     await signInAs('Employee');
     const { el } = await open('/exams');
     expect(TestBed.inject(Location).path()).toBe('/exams');
+    expect(el.querySelector('h1')!.textContent!.trim()).toBe('ميزة الامتحانات والنتائج غير مفعّلة');
     expect(el.textContent).toContain('اطلب من مدير السنتر');
     expect(el.querySelector('a[href="/settings"]')).toBeNull();
+    TestBed.inject(HttpTestingController).expectNone('/api/features');
   });
 
   it('still opens every real screen, deep links included', async () => {

@@ -57,7 +57,7 @@ describe('features', () => {
   it('says in place that the feature is off when any of them is', async () => {
     useCentre([Feature.billing]);
     expect(inPlace(await run(Feature.billing, Feature.monthlyReport))).toEqual({
-      url: '/unavailable',
+      url: '/unavailable?feature=monthly_report',
       shownAs: '/charges',
     });
   });
@@ -71,7 +71,7 @@ describe('features', () => {
       primaryHostName: null,
       features: [Feature.billing],
     });
-    expect(inPlace(await decision).url).toBe('/unavailable');
+    expect(inPlace(await decision).url).toBe('/unavailable?feature=attendance');
   });
 
   it('sends the user home when the centre cannot be loaded', async () => {

@@ -28,12 +28,15 @@ export const featureNames: Record<string, string> = {
   theme_switcher: 'تبديل التصميم',
 };
 
-/** The screen that says a feature is off; shown under the address that was asked for. */
+/**
+ * The screen that says a feature is off; shown under the address that was asked for, with the
+ * missing features as `?feature=a,b`.
+ */
 export const unavailableUrl = '/unavailable';
 
 /**
  * Opens a route only when all the features are on for this centre; otherwise shows that the
- * feature is not in the plan, keeping the address. Goes home when the centre cannot be read.
+ * feature is off, keeping the address. Goes home when the centre cannot be read.
  * Waits for the centre to load on a fresh page. A convenience only: the API enforces features.
  */
 export function featureGuard(...keys: string[]): CanActivateFn {
@@ -45,11 +48,15 @@ export function featureGuard(...keys: string[]): CanActivateFn {
         if (lookup.kind !== 'ok') {
           return router.createUrlTree(['/']);
         }
-        if (keys.every((key) => lookup.centre.features.includes(key))) {
+        const missing = keys.filter((key) => !lookup.centre.features.includes(key));
+        if (missing.length === 0) {
           return true;
         }
         // Says so in place: the address bar keeps the screen that was asked for.
-        return new RedirectCommand(router.parseUrl(unavailableUrl), { browserUrl: state.url });
+        const unavailable = router.createUrlTree([unavailableUrl], {
+          queryParams: { feature: missing.join(',') },
+        });
+        return new RedirectCommand(unavailable, { browserUrl: state.url });
       }),
     );
   };
