@@ -145,7 +145,7 @@ describe('PayrollPage', () => {
     Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.trim() === text)!;
   const cells = (row: Element) =>
     Array.from(row.querySelectorAll('td, th')).map((c) =>
-      c.textContent!.replace(/\s+/g, ' ').trim(),
+      c.textContent!.replace(/[^\S\u00a0]+/g, ' ').trim(),
     );
 
   it('shows each teacher’s due, paid and remaining, with how each group was counted', async () => {
@@ -154,22 +154,22 @@ describe('PayrollPage', () => {
     expect(cells(table.querySelector('tr[data-teacher="20"]')!).slice(0, 5)).toEqual([
       'أحمد علي',
       '',
-      '2,000 ج.م',
-      '500 ج.م',
-      '1,500.50 ج.م',
+      '2,000\u00a0ج.م',
+      '500\u00a0ج.م',
+      '1,500.50\u00a0ج.م',
     ]);
     expect(cells(table.querySelector('tr.line[data-group="5"]')!).slice(0, 3)).toEqual([
       'رياضيات أولى',
-      '70% من 2,000 ج.م',
-      '1,400 ج.م',
+      '70% من 2,000\u00a0ج.م',
+      '1,400\u00a0ج.م',
     ]);
-    expect(cells(table.querySelector('tr.line[data-group="6"]')!)[1]).toBe('4 حصة × 150 ج.م');
+    expect(cells(table.querySelector('tr.line[data-group="6"]')!)[1]).toBe('4 حصة × 150\u00a0ج.م');
     const overpaid = table.querySelector('tr[data-teacher="21"]')!.querySelectorAll('td')[3];
     expect(overpaid.classList).toContain('loss');
     expect(cells(table.querySelector('tfoot tr')!).slice(2, 5)).toEqual([
-      '2,000 ج.م',
-      '510 ج.م',
-      '1,490 ج.م',
+      '2,000\u00a0ج.م',
+      '510\u00a0ج.م',
+      '1,490\u00a0ج.م',
     ]);
     expect(el.querySelector('.unruled')!.textContent).toContain('فيزياء (منى حسن)');
   });
@@ -231,7 +231,7 @@ describe('PayrollPage', () => {
       '4',
       'أحمد علي سلفة',
       '10/12/2026',
-      '500 ج.م',
+      '500\u00a0ج.م',
       'المدير',
     ]);
 
@@ -579,7 +579,7 @@ describe('payroll audit descriptions', () => {
           amountPiasters: 15000,
         }),
       ),
-    ).toBe('رياضيات: 150 ج.م عن كل حصة');
+    ).toBe('رياضيات: 150\u00a0ج.م عن كل حصة');
     expect(describeAudit(entry('payroll.rule_set', '5', { group: 'رياضيات', kind: null }))).toBe(
       'رياضيات: بدون قاعدة',
     );
@@ -601,7 +601,7 @@ describe('payroll audit descriptions', () => {
           amountPiasters: 50000,
         }),
       ),
-    ).toBe('صرف رقم 4 لـأحمد عن ديسمبر 2026 بمبلغ 500 ج.م');
+    ).toBe('صرف رقم 4 لـأحمد عن ديسمبر 2026 بمبلغ 500\u00a0ج.م');
     expect(
       describeAudit(
         entry('payroll.payout_voided', '4', {
@@ -610,6 +610,6 @@ describe('payroll audit descriptions', () => {
           reason: 'مكرر',
         }),
       ),
-    ).toBe('صرف رقم 4 لـأحمد بمبلغ 500 ج.م، السبب: مكرر');
+    ).toBe('صرف رقم 4 لـأحمد بمبلغ 500\u00a0ج.م، السبب: مكرر');
   });
 });

@@ -59,58 +59,60 @@ import { ReportTabsComponent } from './report-tabs';
       </select>
     </div>
 
-    <table appCardLabels class="data overdue">
-      <thead>
-        <tr>
-          <th scope="col">الطالب</th>
-          <th scope="col">الصف</th>
-          <th scope="col">الموبايل</th>
-          <th scope="col">موبايل ولي الأمر</th>
-          <th scope="col">عدد الشهور</th>
-          <th scope="col">منذ</th>
-          <th scope="col">هذا الشهر</th>
-          <th scope="col">متأخر شهر</th>
-          <th scope="col">متأخر شهرين</th>
-          <th scope="col">3 شهور فأكثر</th>
-          <th scope="col">الإجمالي</th>
-          <th scope="col"><span class="visually-hidden">إجراءات</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (o of page()?.items ?? []; track o.studentId) {
+    <div class="table-scroll">
+      <table appCardLabels class="data overdue">
+        <thead>
           <tr>
-            <td>
-              <a [routerLink]="['/students', o.studentId]">{{ o.studentName }}</a>
-              @if (!o.isActive) {
-                <span class="badge">مؤرشف</span>
-              }
-            </td>
-            <td>{{ o.gradeName }}</td>
-            <td dir="ltr">{{ o.phone }}</td>
-            <td dir="ltr">{{ o.guardianPhone }}</td>
-            <td>{{ o.months }}</td>
-            <td>{{ month(o.oldestMonth) }}</td>
-            <td>{{ money(o.thisMonthPiasters) }}</td>
-            <td>{{ money(o.oneMonthLatePiasters) }}</td>
-            <td>{{ money(o.twoMonthsLatePiasters) }}</td>
-            <td>{{ money(o.olderPiasters) }}</td>
-            <td>{{ money(o.remainingPiasters) }}</td>
-            <td class="row-actions">
-              <a
-                class="button"
-                routerLink="/payments/new"
-                [queryParams]="{ studentId: o.studentId }"
-                >تحصيل</a
-              >
-            </td>
+            <th scope="col">الطالب</th>
+            <th scope="col">الصف</th>
+            <th scope="col">الموبايل</th>
+            <th scope="col">موبايل ولي الأمر</th>
+            <th scope="col">عدد الشهور</th>
+            <th scope="col">منذ</th>
+            <th scope="col">هذا الشهر</th>
+            <th scope="col">متأخر شهر</th>
+            <th scope="col">متأخر شهرين</th>
+            <th scope="col">3 شهور فأكثر</th>
+            <th scope="col">الإجمالي</th>
+            <th scope="col"><span class="visually-hidden">إجراءات</span></th>
           </tr>
-        } @empty {
-          <tr>
-            <td colspan="12">{{ page() === null ? 'جاري التحميل…' : 'لا توجد متأخرات.' }}</td>
-          </tr>
-        }
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          @for (o of page()?.items ?? []; track o.studentId) {
+            <tr>
+              <td>
+                <a [routerLink]="['/students', o.studentId]">{{ o.studentName }}</a>
+                @if (!o.isActive) {
+                  <span class="badge">مؤرشف</span>
+                }
+              </td>
+              <td>{{ o.gradeName }}</td>
+              <td dir="ltr">{{ o.phone }}</td>
+              <td dir="ltr">{{ o.guardianPhone }}</td>
+              <td>{{ o.months }}</td>
+              <td>{{ month(o.oldestMonth) }}</td>
+              <td>{{ money(o.thisMonthPiasters) }}</td>
+              <td>{{ money(o.oneMonthLatePiasters) }}</td>
+              <td>{{ money(o.twoMonthsLatePiasters) }}</td>
+              <td>{{ money(o.olderPiasters) }}</td>
+              <td>{{ money(o.remainingPiasters) }}</td>
+              <td class="row-actions">
+                <a
+                  class="button"
+                  routerLink="/payments/new"
+                  [queryParams]="{ studentId: o.studentId }"
+                  >تحصيل</a
+                >
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="12">{{ page() === null ? 'جاري التحميل…' : 'لا توجد متأخرات.' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
 
     @if (page(); as p) {
       <nav class="pager" aria-label="صفحات المتأخرات">

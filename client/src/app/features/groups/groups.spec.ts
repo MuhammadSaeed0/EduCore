@@ -102,7 +102,7 @@ describe('groups pages', () => {
         'الصف الأول الثانوي',
         'مدرس سابق',
         'السبت 4:30\u00a0م - 6:00\u00a0م',
-        '300 ج.م',
+        '300\u00a0ج.م',
         '2',
       ]);
       expect(el.textContent).not.toContain('مجموعة جديدة');
@@ -274,7 +274,7 @@ describe('groups pages', () => {
     it('shows the group and its students to employees, without manager actions', async () => {
       const { el } = await openDetail('Employee');
       expect(el.querySelector('h1')!.textContent).toContain('رياضيات أولى ثانوي');
-      expect(el.querySelector('dl')!.textContent).toContain('300 ج.م');
+      expect(el.querySelector('dl')!.textContent).toContain('300\u00a0ج.م');
       expect(el.querySelector('tbody td')!.textContent!.trim()).toBe('سارة محمود');
       expect(el.querySelector('tbody td:nth-child(3)')!.textContent).toBe('01/10/2026');
       expect(el.querySelector('.page-header .actions')).toBeNull();

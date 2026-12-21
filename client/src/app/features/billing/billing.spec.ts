@@ -132,7 +132,7 @@ describe('billing pages', () => {
       type(el.querySelector('#payment-total')!, '250');
       await harness.fixture.whenStable();
       expect(amountInputs(el).map((i) => i.value)).toEqual(['200', '50']);
-      expect(el.querySelector('.total')!.textContent).toContain('250 ج.م');
+      expect(el.querySelector('.total')!.textContent).toContain('250\u00a0ج.م');
 
       type(el.querySelector('#payment-notes')!, ' نقدًا ');
       el.querySelector('form')!.dispatchEvent(new Event('submit'));
@@ -172,7 +172,7 @@ describe('billing pages', () => {
       type(el.querySelector('#payment-total')!, '600');
       await harness.fixture.whenStable();
       expect(el.querySelector('[role=alert]')!.textContent).toContain(
-        'المبلغ أكبر من المستحق بـ 100 ج.م',
+        'المبلغ أكبر من المستحق بـ 100\u00a0ج.م',
       );
     });
 
@@ -224,10 +224,10 @@ describe('billing pages', () => {
         Array.from(r.querySelectorAll('td')).map((td) => td.textContent!.trim()),
       );
       expect(rows).toEqual([
-        ['ديسمبر 2026', 'رياضيات أولى', '200 ج.م'],
-        ['يناير 2027', 'رياضيات أولى', '50 ج.م'],
+        ['ديسمبر 2026', 'رياضيات أولى', '200\u00a0ج.م'],
+        ['يناير 2027', 'رياضيات أولى', '50\u00a0ج.م'],
       ]);
-      expect(el.querySelector('.receipt .total')!.textContent).toContain('250 ج.م');
+      expect(el.querySelector('.receipt .total')!.textContent).toContain('250\u00a0ج.م');
       expect(el.querySelector('#void-reason')).toBeNull();
     });
 
@@ -333,11 +333,11 @@ describe('billing pages', () => {
       expect(cells.slice(0, 7)).toEqual([
         'سارة محمود',
         'رياضيات أولى',
-        '300 ج.م',
+        '300\u00a0ج.م',
         '—',
-        '300 ج.م',
-        '100 ج.م',
-        '200 ج.م',
+        '300\u00a0ج.م',
+        '100\u00a0ج.م',
+        '200\u00a0ج.م',
       ]);
       expect(el.querySelector('td.row-actions a')!.getAttribute('href')).toBe(
         '/payments/new?studentId=7',
@@ -404,7 +404,7 @@ describe('billing pages', () => {
         .flush(charge(2, '2026-12-01', 15000, { discountPiasters: 5000, netPiasters: 25000 }));
       await harness.fixture.whenStable();
       expect(el.querySelector('tr.inline-edit')).toBeNull();
-      expect(el.querySelectorAll('tbody td')[3].textContent!.trim()).toBe('50 ج.م');
+      expect(el.querySelectorAll('tbody td')[3].textContent!.trim()).toBe('50\u00a0ج.م');
     });
   });
 

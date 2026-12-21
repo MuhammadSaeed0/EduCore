@@ -145,8 +145,10 @@ const pageSize = 50;
             <td>
               {{ e.description }}
               @if (e.isVoided) {
-                <span class="badge">ملغي</span>
-                <span class="muted">ألغاه {{ e.voidedByName }}. السبب: {{ e.voidReason }}</span>
+                <span class="muted cell-note"
+                  ><span class="badge">ملغي</span>ألغاه {{ e.voidedByName }}. السبب:
+                  {{ e.voidReason }}</span
+                >
               }
             </td>
             <td>{{ money(e.amountPiasters) }}</td>

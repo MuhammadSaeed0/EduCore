@@ -182,11 +182,13 @@ export const payoutVoidReasonMaxLength = 200;
               <td>
                 {{ p.teacherName }}
                 @if (p.notes) {
-                  <span class="muted">{{ p.notes }}</span>
+                  <span class="muted cell-note">{{ p.notes }}</span>
                 }
                 @if (p.isVoided) {
-                  <span class="badge">ملغي</span>
-                  <span class="muted">ألغاه {{ p.voidedByName }}. السبب: {{ p.voidReason }}</span>
+                  <span class="muted cell-note"
+                    ><span class="badge">ملغي</span>ألغاه {{ p.voidedByName }}. السبب:
+                    {{ p.voidReason }}</span
+                  >
                 }
               </td>
               <td dir="ltr">{{ date(p.paidOn) }}</td>

@@ -73,7 +73,7 @@ describe('family statement', () => {
     return harness.routeNativeElement!;
   }
 
-  const text = (el: Element | null) => el!.textContent!.replace(/\s+/g, ' ').trim();
+  const text = (el: Element | null) => el!.textContent!.replace(/[^\S\u00a0]+/g, ' ').trim();
   const details = (el: HTMLElement) =>
     Array.from(el.querySelectorAll('.details dt')).map((dt) => [
       text(dt),
@@ -96,17 +96,17 @@ describe('family statement', () => {
         Array.from(r.querySelectorAll('td')).map((c) => text(c)),
       ),
     ).toEqual([
-      ['نوفمبر 2026', 'رياضيات أولى', '200 ج.م', '50 ج.م', '150 ج.م'],
-      ['ديسمبر 2026', 'رياضيات أولى', '200 ج.م', '0 ج.م', '200 ج.م'],
+      ['نوفمبر 2026', 'رياضيات أولى', '200\u00a0ج.م', '50\u00a0ج.م', '150\u00a0ج.م'],
+      ['ديسمبر 2026', 'رياضيات أولى', '200\u00a0ج.م', '0\u00a0ج.م', '200\u00a0ج.م'],
     ]);
     expect(Array.from(sara.querySelectorAll('tfoot th, tfoot td')).map((c) => text(c))).toEqual([
       'المستحق على سارة محمود',
-      '350 ج.م',
+      '350\u00a0ج.م',
     ]);
     const ali = el.querySelector('.member[data-student="8"]')!;
     expect(text(ali.querySelector('h2 .badge'))).toBe('مؤرشف');
     expect(text(ali.querySelector('p'))).toBe('لا يوجد مستحق.');
-    expect(text(el.querySelector('.total'))).toBe('الإجمالي المستحق على الأسرة: 350 ج.م');
+    expect(text(el.querySelector('.total'))).toBe('الإجمالي المستحق على الأسرة: 350\u00a0ج.م');
     expect(text(el.querySelector('.in-words'))).toBe('فقط ثلاثمائة وخمسون جنيهًا لا غير');
     expect(text(el.querySelector('.footer'))).toBe('شكرًا لثقتكم');
     expect(text(el.querySelector('.more-siblings'))).toBe(
@@ -128,7 +128,7 @@ describe('family statement', () => {
       ['التاريخ', '14/12/2026'],
       ['المستحق حتى', 'ديسمبر 2026'],
     ]);
-    expect(text(el.querySelector('.total'))).toBe('الإجمالي المستحق: 350 ج.م');
+    expect(text(el.querySelector('.total'))).toBe('الإجمالي المستحق: 350\u00a0ج.م');
     expect(el.querySelector('.in-words')).toBeNull();
     expect(el.querySelector('.contact')).toBeNull();
     expect(el.querySelector('.more-siblings')).toBeNull();

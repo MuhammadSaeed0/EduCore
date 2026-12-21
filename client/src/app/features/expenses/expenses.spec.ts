@@ -82,10 +82,17 @@ describe('ExpensesPage', () => {
       voidReason: 'مكرر',
     };
     const { el } = await open([voided, rent]);
-    expect(el.querySelector('.total')!.textContent).toContain('5,000 ج.م');
+    expect(el.querySelector('.total')!.textContent).toContain('5,000\u00a0ج.م');
     expect(rows(el)).toEqual([
-      ['2', '01/12/2026', 'أدوات ومستلزمات', expect.stringContaining('ملغي'), '15 ج.م', 'المدير'],
-      ['1', '01/12/2026', 'إيجار', 'إيجار ديسمبر', '5,000 ج.م', 'المدير'],
+      [
+        '2',
+        '01/12/2026',
+        'أدوات ومستلزمات',
+        expect.stringContaining('ملغي'),
+        '15\u00a0ج.م',
+        'المدير',
+      ],
+      ['1', '01/12/2026', 'إيجار', 'إيجار ديسمبر', '5,000\u00a0ج.م', 'المدير'],
     ]);
     expect(el.querySelector('tr[data-number="2"]')!.textContent).toContain('السبب: مكرر');
     expect(el.querySelector('tr[data-number="2"] button')).toBeNull();

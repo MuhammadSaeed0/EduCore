@@ -47,7 +47,9 @@ describe('audit trail', () => {
 
   const rows = (el: Element) =>
     Array.from(el.querySelectorAll('tbody tr')).map((r) =>
-      Array.from(r.querySelectorAll('td')).map((c) => c.textContent!.trim().replace(/\s+/g, ' ')),
+      Array.from(r.querySelectorAll('td')).map((c) =>
+        c.textContent!.trim().replace(/[^\S\u00a0]+/g, ' '),
+      ),
     );
 
   async function open(result: PagedResult<AuditItem>) {
@@ -81,7 +83,7 @@ describe('audit trail', () => {
         '14/12/2026 10:05',
         'أحمد المدير',
         'إلغاء دفعة',
-        'إيصال رقم 12 بمبلغ 250 ج.م، السبب: خطأ في الطالب',
+        'إيصال رقم 12 بمبلغ 250\u00a0ج.م، السبب: خطأ في الطالب',
       ],
       ['14/12/2026 10:05', 'مدير المنصة إدارة المنصة', 'تغيير الخطة', 'الكاملة'],
     ]);
@@ -120,7 +122,7 @@ describe('audit descriptions', () => {
           details: JSON.stringify({ category: 1, amountPiasters: 500000, description: 'إيجار' }),
         }),
       ),
-    ).toBe('مصروف رقم 4، إيجار، بمبلغ 5,000 ج.م: إيجار');
+    ).toBe('مصروف رقم 4، إيجار، بمبلغ 5,000\u00a0ج.م: إيجار');
     expect(
       describeAudit(
         entry({
@@ -129,7 +131,7 @@ describe('audit descriptions', () => {
           details: JSON.stringify({ category: 1, amountPiasters: 500000, reason: 'مكرر' }),
         }),
       ),
-    ).toBe('مصروف رقم 4 بمبلغ 5,000 ج.م، السبب: مكرر');
+    ).toBe('مصروف رقم 4 بمبلغ 5,000\u00a0ج.م، السبب: مكرر');
     expect(
       describeAudit(
         entry({
@@ -147,7 +149,7 @@ describe('audit descriptions', () => {
           details: JSON.stringify({ month: '2026-11', discountPiasters: 5000, reason: null }),
         }),
       ),
-    ).toBe('خصم 50 ج.م على اشتراك شهر نوفمبر 2026');
+    ).toBe('خصم 50\u00a0ج.م على اشتراك شهر نوفمبر 2026');
     expect(
       describeAudit(
         entry({
@@ -267,7 +269,7 @@ describe('audit descriptions', () => {
           }),
         }),
       ),
-    ).toBe('فيزياء أولى، فيزياء، الصف الأول الثانوي، مع أ. منى، 300 ج.م شهريًا');
+    ).toBe('فيزياء أولى، فيزياء، الصف الأول الثانوي، مع أ. منى، 300\u00a0ج.م شهريًا');
     expect(
       describeAudit(
         entry({

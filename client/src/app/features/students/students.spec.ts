@@ -161,7 +161,7 @@ describe('student pages', () => {
       expect(el.querySelector('tbody td a')!.textContent).toBe('أحمد');
       const cells = Array.from(el.querySelectorAll('tbody tr:first-child td'));
       expect(cells[0].querySelector('.sub')!.textContent).toBe('الصف الأول الثانوي');
-      expect(cells[1].textContent!.replace(/\s+/g, ' ').trim()).toBe('محمود 01222222222');
+      expect(cells[1].textContent!.replace(/[^\S\u00a0]+/g, ' ').trim()).toBe('محمود 01222222222');
       expect(cells[4].querySelector('.pill')!.textContent).toBe('نشط');
       expect(cells.map((c) => c.getAttribute('data-label'))).toEqual([
         'الطالب',
@@ -470,9 +470,12 @@ describe('student pages', () => {
     it('shows the student’s attendance with totals', async () => {
       const { el } = await openDetail('Employee');
       const section = el.querySelector('section[aria-labelledby="attendance-title"]')!;
-      expect(section.querySelector('.counts')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
-        'حاضر 1 · غائب 1 · بعذر 0',
-      );
+      expect(
+        section
+          .querySelector('.counts')!
+          .textContent!.replace(/[^\S\u00a0]+/g, ' ')
+          .trim(),
+      ).toBe('حاضر 1 · غائب 1 · بعذر 0');
       const rows = Array.from(section.querySelectorAll('tbody tr')).map((r) =>
         Array.from(r.querySelectorAll('td')).map((td) => td.textContent!.trim()),
       );
@@ -488,14 +491,14 @@ describe('student pages', () => {
     it('shows the account: what is due, unpaid months oldest first, and recent receipts', async () => {
       const { el } = await openDetail('Employee');
       const section = el.querySelector('section[aria-labelledby="account-title"]')!;
-      expect(section.querySelector('dl')!.textContent).toContain('200 ج.م');
-      expect(section.querySelector('dl')!.textContent).toContain('300 ج.م');
+      expect(section.querySelector('dl')!.textContent).toContain('200\u00a0ج.م');
+      expect(section.querySelector('dl')!.textContent).toContain('300\u00a0ج.م');
       const unpaid = Array.from(section.querySelectorAll('table.unpaid tbody tr')).map((r) =>
         Array.from(r.querySelectorAll('td')).map((td) => td.textContent!.trim()),
       );
       expect(unpaid).toEqual([
-        ['ديسمبر 2026', 'رياضيات أولى', '300 ج.م', '200 ج.م'],
-        ['يناير 2027', 'رياضيات أولى', '300 ج.م', '300 ج.م'],
+        ['ديسمبر 2026', 'رياضيات أولى', '300\u00a0ج.م', '200\u00a0ج.م'],
+        ['يناير 2027', 'رياضيات أولى', '300\u00a0ج.م', '300\u00a0ج.م'],
       ]);
       expect(section.querySelector('table.payments tbody td')!.textContent).toContain('ملغي');
       expect(
@@ -532,22 +535,22 @@ describe('student pages', () => {
       http.expectOne('/api/students/7/balance').flush(family);
       await harness.fixture.whenStable();
       const el = harness.routeNativeElement!;
-      const text = (e: Element) => e.textContent!.replace(/\s+/g, ' ').trim();
+      const text = (e: Element) => e.textContent!.replace(/[^\S\u00a0]+/g, ' ').trim();
       const table = el.querySelector('table.siblings')!;
       expect(
         Array.from(table.querySelectorAll('tbody tr')).map((r) =>
           Array.from(r.querySelectorAll('td')).map(text),
         ),
       ).toEqual([
-        ['علي محمود', '150 ج.م'],
-        ['منى محمودمؤرشف', '0 ج.م'],
+        ['علي محمود', '150\u00a0ج.م'],
+        ['منى محمودمؤرشف', '0\u00a0ج.م'],
       ]);
       expect(table.querySelector('tr[data-student="9"] .badge')!.textContent).toBe('مؤرشف');
       expect(table.querySelector('tr[data-student="8"] .badge')).toBeNull();
       expect(table.querySelector('tr[data-student="9"]')!.classList).toContain('archived');
       expect(Array.from(table.querySelectorAll('tfoot th, tfoot td')).map(text)).toEqual([
         'المستحق على الأسرة كلها',
-        '350 ج.م',
+        '350\u00a0ج.م',
       ]);
       expect(el.querySelector('.more-siblings')).toBeNull();
 

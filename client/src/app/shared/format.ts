@@ -28,7 +28,7 @@ export const weekOrder: DayOfWeek[] = [6, 0, 1, 2, 3, 4, 5];
 /** 30000 → "300 ج.م", 35050 → "350.50 ج.م" */
 export function formatMoney(piasters: number): string {
   const format = piasters % 100 === 0 ? numberFormat : piastersFormat;
-  return `${format.format(piasters / 100)} ج.م`;
+  return `${format.format(piasters / 100)}\u00a0ج.م`;
 }
 
 /** Pounds as typed by a user ("300", "275.5", "٣٠٠") → piasters, or null when not a valid amount. */

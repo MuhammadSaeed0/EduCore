@@ -337,6 +337,11 @@ input[type='radio']:focus-visible {
   flex: 0 1 7rem;
 }
 
+/* A date field takes the room its picker needs. */
+.inline-form .field.narrow:has(.date-input) {
+  flex: 0 0 auto;
+}
+
 .field-error {
   margin: 0;
   color: var(--danger);
@@ -978,7 +983,7 @@ fieldset.schedules > button {
 
 .date-input input {
   flex: 1 1 auto;
-  min-width: 0;
+  min-width: 9.5rem;
 }
 
 .date-text {
@@ -1237,7 +1242,46 @@ table.data tr.archived td {
   margin-inline-start: 0.75rem;
 }
 
-@media (max-width: 48rem) {
+/* A note under a value in a cell, like why a payout was cancelled. */
+.cell-note {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.88rem;
+}
+
+.cell-note .badge {
+  margin-inline: 0 0.35rem;
+}
+
+/* A list with many columns scrolls sideways inside its card instead of pushing the page wider. */
+.table-scroll {
+  position: relative;
+  overflow-x: auto;
+  margin-block: 1rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.table-scroll > table.data {
+  margin: 0;
+}
+
+/* Beside the sidebar on a laptop or tablet, a row's buttons may share two lines so the list
+   still fits. */
+@media (min-width: 60.01rem) and (max-width: 80rem) {
+  td.row-actions {
+    white-space: normal;
+  }
+
+  td.row-actions > :is(button, .button, a) {
+    margin-block: 0.15rem;
+  }
+}
+
+@media (max-width: 48rem), screen and (max-width: 60rem) {
   table.data thead {
     display: none;
   }
@@ -1261,6 +1305,14 @@ table.data tr.archived td {
 
   table.data tbody tr:last-child {
     border-bottom: 0;
+  }
+
+  .table-scroll {
+    overflow-x: visible;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
   }
 }
 
@@ -2516,8 +2568,9 @@ table.data td {
   font-size: 0.9rem;
 }
 
-/* On phones each row becomes a small card, every value beside its column name. */
-@media screen and (max-width: 48rem) {
+/* On phones and narrow tablets each row becomes a small card, every value beside its column
+   name. */
+@media screen and (max-width: 60rem) {
   table.cards-on-phone tbody tr:not(.empty) {
     display: grid;
     gap: 0.35rem;
@@ -2557,7 +2610,7 @@ table.data td {
     justify-self: start;
   }
 
-  table.cards-on-phone td .pill {
+  table.cards-on-phone td :is(.pill, .badge) {
     justify-self: start;
   }
 

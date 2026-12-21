@@ -197,11 +197,11 @@ describe('report pages', () => {
       '01022222222',
       '2',
       'نوفمبر 2026',
-      '200 ج.م',
-      '250 ج.م',
-      '0 ج.م',
-      '0 ج.م',
-      '450 ج.م',
+      '200\u00a0ج.م',
+      '250\u00a0ج.م',
+      '0\u00a0ج.م',
+      '0\u00a0ج.م',
+      '450\u00a0ج.م',
     ]);
 
     // What everyone owes, by age.
@@ -210,11 +210,11 @@ describe('report pages', () => {
     );
     expect(ages).toEqual([
       ['العمر', 'عدد الطلاب', 'المبلغ'],
-      ['هذا الشهر', '4', '800 ج.م'],
-      ['متأخر شهر', '2', '450 ج.م'],
-      ['متأخر شهرين', '0', '0 ج.م'],
-      ['متأخر 3 شهور فأكثر', '1', '150 ج.م'],
-      ['الإجمالي', '5', '1,400 ج.م'],
+      ['هذا الشهر', '4', '800\u00a0ج.م'],
+      ['متأخر شهر', '2', '450\u00a0ج.م'],
+      ['متأخر شهرين', '0', '0\u00a0ج.م'],
+      ['متأخر 3 شهور فأكثر', '1', '150\u00a0ج.م'],
+      ['الإجمالي', '5', '1,400\u00a0ج.م'],
     ]);
     expect(el.querySelector('#aging-title')!.textContent).toContain('ديسمبر 2026');
     expect(el.querySelector('td.row-actions a')!.getAttribute('href')).toBe(
@@ -292,14 +292,14 @@ describe('report pages', () => {
     const pairs = Array.from(summary.querySelectorAll('dt')).map(
       (dt) => `${dt.textContent!.trim()}=${dt.nextElementSibling!.textContent!.trim()}`,
     );
-    expect(pairs).toContain('المحصل من اشتراكات الشهر=500 ج.م');
-    expect(pairs).toContain('النقدية المستلمة في الشهر=650 ج.م');
+    expect(pairs).toContain('المحصل من اشتراكات الشهر=500\u00a0ج.م');
+    expect(pairs).toContain('النقدية المستلمة في الشهر=650\u00a0ج.م');
     expect(pairs).toContain('عدد الإيصالات=4 · الملغاة 1');
     expect(rows(el.querySelector('table.groups')!)).toEqual([
-      ['رياضيات أولى', 'أحمد علي', '3', '800 ج.م', '500 ج.م', '300 ج.م'],
+      ['رياضيات أولى', 'أحمد علي', '3', '800\u00a0ج.م', '500\u00a0ج.م', '300\u00a0ج.م'],
     ]);
     expect(rows(el.querySelector('table.teachers')!)).toEqual([
-      ['أحمد علي', '1', '800 ج.م', '500 ج.م', '300 ج.م'],
+      ['أحمد علي', '1', '800\u00a0ج.م', '500\u00a0ج.م', '300\u00a0ج.م'],
     ]);
     expect(el.querySelector('.tabs')!.textContent).toContain('التقرير الشهري');
 
@@ -328,14 +328,14 @@ describe('report pages', () => {
     await harness.fixture.whenStable();
     const el = harness.routeNativeElement!;
     expect(el.querySelector('#profit-title')!.textContent).toBe('ديسمبر 2026');
-    expect(el.querySelector('dd.cash')!.textContent).toBe('6,500 ج.م');
-    expect(el.querySelector('dd.spent')!.textContent).toBe('5,000 ج.م');
-    expect(el.querySelector('dd.payouts')!.textContent).toBe('200 ج.م');
-    expect(el.querySelector('dd.net')!.textContent).toBe('1,300 ج.م');
+    expect(el.querySelector('dd.cash')!.textContent).toBe('6,500\u00a0ج.م');
+    expect(el.querySelector('dd.spent')!.textContent).toBe('5,000\u00a0ج.م');
+    expect(el.querySelector('dd.payouts')!.textContent).toBe('200\u00a0ج.م');
+    expect(el.querySelector('dd.net')!.textContent).toBe('1,300\u00a0ج.م');
     expect(el.querySelector('dd.net')!.classList).not.toContain('loss');
     expect(rows(el.querySelector('table.categories')!)).toEqual([
-      ['إيجار', '1', '5,000 ج.م'],
-      ['أدوات ومستلزمات', '2', '200 ج.م'],
+      ['إيجار', '1', '5,000\u00a0ج.م'],
+      ['أدوات ومستلزمات', '2', '200\u00a0ج.م'],
     ]);
     expect(el.querySelector('.tabs')!.textContent).toContain('صافي الربح');
 
@@ -380,17 +380,17 @@ describe('report pages', () => {
       await harness.fixture.whenStable();
       const el = harness.routeNativeElement!;
       expect(text(el, '.tabs a.active')).toBe('خزنة اليوم');
-      expect(text(el, 'dd.received')).toBe('550 ج.م');
+      expect(text(el, 'dd.received')).toBe('550\u00a0ج.م');
       expect(text(el, 'dd.payments')).toBe('2');
       expect(text(el, 'dd.voided')).toBe('1');
       // Without expenses or payouts there is nothing to subtract.
       expect(el.querySelector('dd.spent, dd.payouts, dd.net')).toBeNull();
       expect(rows(el.querySelector('table.recorders')!)).toEqual([
-        ['منى السيد', '1', '300 ج.م'],
-        ['أحمد المدير', '1', '250 ج.م'],
+        ['منى السيد', '1', '300\u00a0ج.م'],
+        ['أحمد المدير', '1', '250\u00a0ج.م'],
       ]);
       const receipts = rows(el.querySelector('table.receipts')!);
-      expect(receipts[0]).toEqual(['101', 'سارة محمود', '300 ج.م', 'منى السيد', '10:05']);
+      expect(receipts[0]).toEqual(['101', 'سارة محمود', '300\u00a0ج.م', 'منى السيد', '10:05']);
       expect(receipts[1][0]).toContain('ملغى');
       expect(el.querySelector('tr[data-payment="41"]')!.classList).toContain('voided');
       expect(el.querySelector('tr[data-payment="40"] a')!.getAttribute('href')).toBe(
@@ -406,10 +406,10 @@ describe('report pages', () => {
         .flush({ ...daily, expensesPiasters: 20000, payoutsPiasters: 50000, netPiasters: -15000 });
       await harness.fixture.whenStable();
       const el = harness.routeNativeElement!;
-      expect(text(el, 'dd.spent')).toBe('200 ج.م');
-      expect(text(el, 'dd.payouts')).toBe('500 ج.م');
+      expect(text(el, 'dd.spent')).toBe('200\u00a0ج.م');
+      expect(text(el, 'dd.payouts')).toBe('500\u00a0ج.م');
       // The minus sign keeps its place in right-to-left text.
-      expect(text(el, 'dd.net')).toBe('\u200e-150 ج.م');
+      expect(text(el, 'dd.net')).toBe('\u200e-150\u00a0ج.م');
       expect(el.querySelector('dd.net')!.classList).toContain('loss');
 
       const input = el.querySelector<HTMLInputElement>('input[type=date]')!;
