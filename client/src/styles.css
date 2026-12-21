@@ -322,6 +322,13 @@ input[type='radio']:focus-visible {
   grid-column: 1 / -1;
 }
 
+/* Beside the fields, the button lines up with the inputs and not with their labels. The margin is
+   the gap each field keeps above its error message. */
+.form-grid > .actions {
+  align-self: end;
+  margin-bottom: 0.35rem;
+}
+
 .inline-form {
   display: flex;
   flex-wrap: wrap;
