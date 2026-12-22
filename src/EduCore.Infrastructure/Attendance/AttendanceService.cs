@@ -35,16 +35,19 @@ public enum ScanOutcome
     Present,
     AlreadyPresent,
 
-    /// <summary>No student of this centre has the code (a typo, an old card, or another centre's card).</summary>
+    /// <summary>No student or group of this centre has the code's numbers (a typo, or another centre's card).</summary>
     UnknownCard,
     StudentArchived,
+
+    /// <summary>The card is for another group of this centre (named in <see cref="ScanResult.CardGroupName"/>).</summary>
+    WrongGroup,
 
     /// <summary>The student is not in the chosen group today.</summary>
     NotEnrolled,
 }
 
 /// <summary>The result of one scan at the door. Student details are absent for <see cref="ScanOutcome.UnknownCard"/>.</summary>
-public sealed record ScanResult(ScanOutcome Outcome, int? StudentId, string? StudentName, int PresentCount);
+public sealed record ScanResult(ScanOutcome Outcome, int? StudentId, string? StudentName, int PresentCount, string? CardGroupName = null);
 
 /// <summary>
 /// Attendance per group and day. Only students who were in the group on that day
@@ -259,15 +262,21 @@ public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock, Li
             return Result<ScanResult>.Invalid("groupId", ErrorCodes.Archived);
         }
 
-        // The query filter keeps the search inside this centre: another centre's card is unknown here.
-        var cardCode = StudentCardService.ReadCode(code);
-        var student = cardCode is null
+        // The query filters keep the search inside this centre: another centre's card is unknown here.
+        var read = CardCode.TryRead(code, out var studentNumber, out var groupNumber);
+        var student = !read
             ? null
             : await db.Students.AsNoTracking()
-                .Where(s => s.CardCode == cardCode)
+                .Where(s => s.Number == studentNumber)
                 .Select(s => new { s.Id, s.FullName, s.IsActive })
                 .FirstOrDefaultAsync(cancellationToken);
-        if (student is null)
+        var cardGroup = student is null
+            ? null
+            : await db.Groups.AsNoTracking()
+                .Where(g => g.Number == groupNumber)
+                .Select(g => new { g.Id, g.Name })
+                .FirstOrDefaultAsync(cancellationToken);
+        if (student is null || cardGroup is null)
         {
             return Result<ScanResult>.Ok(new ScanResult(ScanOutcome.UnknownCard, null, null, Present()));
         }
@@ -276,6 +285,11 @@ public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock, Li
         if (!student.IsActive)
         {
             return Result<ScanResult>.Ok(Outcome(ScanOutcome.StudentArchived));
+        }
+
+        if (cardGroup.Id != groupId)
+        {
+            return Result<ScanResult>.Ok(Outcome(ScanOutcome.WrongGroup) with { CardGroupName = cardGroup.Name });
         }
 
         var member = await db.Enrollments.Where(e => e.GroupId == groupId && e.StudentId == student.Id)

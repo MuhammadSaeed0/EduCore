@@ -4,21 +4,31 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { StudentCard } from '../../core/api/models';
-import { ConfirmService } from '../../shared/confirm';
 import { signInAs } from '../../testing/test-helpers';
-import { StudentCardsPage, groupedCode } from './student-cards.page';
+import { StudentCardsPage } from './student-cards.page';
 
-const sara: StudentCard = {
+const saraMaths: StudentCard = {
   studentId: 7,
   fullName: 'سارة محمود',
   gradeName: 'الصف الأول الثانوي',
-  cardCode: '402718395561',
+  groupId: 5,
+  groupName: 'رياضيات مساء',
+  subjectName: 'رياضيات',
+  code: '15-3',
 };
-const omar: StudentCard = {
+const saraPhysics: StudentCard = {
+  ...saraMaths,
+  groupId: 6,
+  groupName: 'فيزياء عصر',
+  subjectName: 'فيزياء',
+  code: '15-4',
+};
+const omarMaths: StudentCard = {
+  ...saraMaths,
   studentId: 8,
   fullName: 'عمر خالد',
   gradeName: null,
-  cardCode: '918273645501',
+  code: '16-3',
 };
 
 describe('attendance cards', () => {
@@ -28,7 +38,7 @@ describe('attendance cards', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
-          { path: 'students/:id/card', component: StudentCardsPage, data: { cards: 'student' } },
+          { path: 'students/:id/cards', component: StudentCardsPage, data: { cards: 'student' } },
           { path: 'groups/:id/cards', component: StudentCardsPage, data: { cards: 'group' } },
         ]),
         provideHttpClient(),
@@ -38,72 +48,59 @@ describe('attendance cards', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => {
-    http.verify();
-    vi.restoreAllMocks();
-  });
+  afterEach(() => http.verify());
 
-  async function open(url: string, api: string, body: StudentCard | StudentCard[]) {
+  async function open(url: string, api: string, body: StudentCard[]) {
     await signInAs('Employee');
     const harness = await RouterTestingHarness.create(url);
-    http.expectOne(api).flush(body);
+    const request = http.expectOne(api);
+    expect(request.request.method).toBe('GET');
+    request.flush(body);
     await harness.fixture.whenStable();
     return { harness, el: harness.routeNativeElement! };
   }
 
   const button = (el: HTMLElement, text: string) =>
     Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.trim() === text);
+  const texts = (el: HTMLElement, selector: string) =>
+    Array.from(el.querySelectorAll(selector), (e) => e.textContent!.trim());
 
-  it('groups the code in fours to read it out', () => {
-    expect(groupedCode('402718395561')).toBe('4027 1839 5561');
-  });
-
-  it('shows a student’s card with the QR, name, grade and code', async () => {
-    const { el } = await open('/students/7/card', '/api/students/7/card', sara);
-    const card = el.querySelector('.student-card')!;
-    expect(card.querySelector('.student-card-name')!.textContent).toBe('سارة محمود');
-    expect(card.querySelector('.student-card-grade')!.textContent).toBe('الصف الأول الثانوي');
-    expect(card.querySelector('.student-card-code')!.textContent).toBe('4027 1839 5561');
-    expect(card.querySelector('svg')!.getAttribute('aria-label')).toBe('كود حضور سارة محمود');
+  it('shows one card for each of the student’s groups, with its own code', async () => {
+    const { el } = await open('/students/7/cards', '/api/students/7/cards', [
+      saraMaths,
+      saraPhysics,
+    ]);
+    expect(el.querySelectorAll('.student-card').length).toBe(2);
+    expect(texts(el, '.student-card-group')).toEqual([
+      'رياضيات · رياضيات مساء',
+      'فيزياء · فيزياء عصر',
+    ]);
+    expect(texts(el, '.student-card-code')).toEqual(['15-3', '15-4']);
+    expect(texts(el, '.student-card-name')).toEqual(['سارة محمود', 'سارة محمود']);
+    expect(el.querySelector('.student-card svg')!.getAttribute('aria-label')).toBe(
+      'كود حضور سارة محمود في رياضيات مساء',
+    );
     expect(el.querySelector('a[href="/students/7"]')).not.toBeNull();
     expect(button(el, 'طباعة')).toBeDefined();
+    expect(el.textContent).toContain('2 كارت');
   });
 
-  it('gives a new card for a lost one after asking', async () => {
-    const { harness, el } = await open('/students/7/card', '/api/students/7/card', sara);
-    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
-    button(el, 'كارت جديد بدل المفقود')!.click();
-    await harness.fixture.whenStable();
-    expect(ask).toHaveBeenCalledWith(
-      expect.stringContaining('الكارت القديم عن العمل'),
-      'كارت جديد',
-    );
-    http.expectNone('/api/students/7/card/renew');
-
-    ask.mockResolvedValue(true);
-    button(el, 'كارت جديد بدل المفقود')!.click();
-    await harness.fixture.whenStable();
-    const request = http.expectOne('/api/students/7/card/renew');
-    expect(request.request.method).toBe('POST');
-    request.flush({ ...sara, cardCode: '555566667777' });
-    await harness.fixture.whenStable();
-    expect(el.querySelector('.student-card-code')!.textContent).toBe('5555 6666 7777');
-    expect(el.querySelector('.status.success')!.textContent).toContain('صدر كارت جديد');
+  it('says when the student is in no group', async () => {
+    const { el } = await open('/students/7/cards', '/api/students/7/cards', []);
+    expect(el.querySelector('.status')!.textContent).toContain('غير مسجل في أي مجموعة');
+    expect(button(el, 'طباعة')).toBeUndefined();
   });
 
   it('prints every card of a group together', async () => {
-    const { el } = await open('/groups/5/cards', '/api/groups/5/cards', [sara, omar]);
+    const { el } = await open('/groups/5/cards', '/api/groups/5/cards', [saraMaths, omarMaths]);
     expect(el.querySelector('h1')!.textContent).toBe('كروت الحضور');
-    expect(el.querySelectorAll('.student-card').length).toBe(2);
+    expect(texts(el, '.student-card-code')).toEqual(['15-3', '16-3']);
     expect(el.querySelectorAll('.student-card-grade').length).toBe(1);
-    expect(el.textContent).toContain('2 كارت');
-    expect(button(el, 'كارت جديد بدل المفقود')).toBeUndefined();
     expect(el.querySelector('a[href="/groups/5"]')).not.toBeNull();
   });
 
   it('says when the group has no students', async () => {
     const { el } = await open('/groups/5/cards', '/api/groups/5/cards', []);
     expect(el.querySelector('.status')!.textContent).toContain('لا يوجد طلاب');
-    expect(button(el, 'طباعة')).toBeUndefined();
   });
 });

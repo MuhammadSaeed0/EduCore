@@ -86,6 +86,9 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
 
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
                     b.Property<int>("SubjectId")
                         .HasColumnType("int");
 
@@ -101,6 +104,9 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         .HasName("AK_Groups_CentreId_Id");
 
                     b.HasIndex("CentreId", "GradeId");
+
+                    b.HasIndex("CentreId", "Number")
+                        .IsUnique();
 
                     b.HasIndex("CentreId", "SubjectId");
 
@@ -1542,11 +1548,6 @@ namespace EduCore.Infrastructure.Persistence.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<string>("CardCode")
-                        .HasMaxLength(12)
-                        .IsUnicode(false)
-                        .HasColumnType("varchar(12)");
-
                     b.Property<int>("CentreId")
                         .HasColumnType("int");
 
@@ -1584,6 +1585,9 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
                     b.Property<string>("Phone")
                         .HasMaxLength(20)
                         .IsUnicode(false)
@@ -1601,16 +1605,15 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.HasAlternateKey("CentreId", "Id")
                         .HasName("AK_Students_CentreId_Id");
 
-                    b.HasIndex("CentreId", "CardCode")
-                        .IsUnique()
-                        .HasFilter("[CardCode] IS NOT NULL");
-
                     b.HasIndex("CentreId", "FullName");
 
                     b.HasIndex("CentreId", "GradeId");
 
                     b.HasIndex("CentreId", "GuardianPhone")
                         .HasFilter("[GuardianPhone] IS NOT NULL");
+
+                    b.HasIndex("CentreId", "Number")
+                        .IsUnique();
 
                     b.HasIndex("CentreId", "Phone")
                         .HasFilter("[Phone] IS NOT NULL");

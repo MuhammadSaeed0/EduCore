@@ -5,6 +5,7 @@ using EduCore.Domain.Attendance;
 using EduCore.Infrastructure.Academics;
 using EduCore.Infrastructure.Attendance;
 using EduCore.Infrastructure.Auditing;
+using EduCore.Domain.Students;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Students;
 using EduCore.Tests.Infrastructure;
@@ -13,9 +14,10 @@ using Microsoft.EntityFrameworkCore;
 namespace EduCore.Tests.Billing;
 
 /// <summary>
-/// Attendance cards: a student's random code, printed as a QR, is scanned at the door and marks the
-/// student present in the chosen group's session today. Students outside the group are refused,
-/// cards of other centres are unknown, and a renewed card makes the old one stop working.
+/// Attendance cards: one per student and group, with the code "student number-group number"
+/// printed as a QR. Scanned at the door, it marks the student present in the chosen group's session
+/// today. Cards of other groups or students outside the group are refused, and other centres'
+/// numbers find no one here.
 /// </summary>
 [Collection(ApiCollection.Name)]
 public sealed class StudentCardTests(ApiFixture fixture)
@@ -77,14 +79,24 @@ public sealed class StudentCardTests(ApiFixture fixture)
         return student;
     }
 
-    private static async Task<string> CodeAsync(BrowserSession browser, int studentId) =>
-        (await ReadAsync<StudentCard>(await browser.GetAsync($"/api/students/{studentId}/card"))).CardCode;
+    private static async Task<List<StudentCard>> CardsAsync(BrowserSession browser, int studentId) =>
+        await ReadAsync<List<StudentCard>>(await browser.GetAsync($"/api/students/{studentId}/cards"));
+
+    private static async Task<string> CodeAsync(BrowserSession browser, int studentId, int groupId) =>
+        (await CardsAsync(browser, studentId)).Single(c => c.GroupId == groupId).Code;
 
     private static async Task<ScanResult> ScanAsync(BrowserSession browser, int groupId, string code) =>
         await ReadAsync<ScanResult>(await browser.PostAsync($"/api/groups/{groupId}/scan", new { code }));
 
     private static async Task<SessionView> TodayAsync(BrowserSession browser, int groupId) =>
         await ReadAsync<SessionView>(await browser.GetAsync($"/api/groups/{groupId}/sessions/{TodayText}"));
+
+    private async Task<(int Student, int Group)> NumbersAsync(int studentId, int groupId)
+    {
+        await using var db = fixture.CreateDbContext(fixture.Centres.Alnoor);
+        return (await db.Students.Where(s => s.Id == studentId).Select(s => s.Number).SingleAsync(),
+            await db.Groups.Where(g => g.Id == groupId).Select(g => g.Number).SingleAsync());
+    }
 
     [Fact]
     public async Task A_scanned_card_marks_the_student_present_today_and_leaves_the_others_alone()
@@ -98,9 +110,9 @@ public sealed class StudentCardTests(ApiFixture fixture)
             new { notes = "Lesson 4", records = new[] { new { studentId = absent, status = (int)AttendanceStatus.Absent } } }));
 
         using var employee = await EmployeeAsync();
-        var code = await CodeAsync(employee, scanned);
-        Assert.Matches("^[1-9][0-9]{11}$", code);
-        Assert.Equal(code, await CodeAsync(employee, scanned));
+        var code = await CodeAsync(employee, scanned, group);
+        var (studentNumber, groupNumber) = await NumbersAsync(scanned, group);
+        Assert.Equal($"{studentNumber}-{groupNumber}", code);
 
         var first = await ScanAsync(employee, group, code);
         Assert.Equal((ScanOutcome.Present, scanned, 1), (first.Outcome, first.StudentId, first.PresentCount));
@@ -117,7 +129,7 @@ public sealed class StudentCardTests(ApiFixture fixture)
         Assert.Null(sheet.Students.Single(s => s.StudentId == unmarked).Status);
 
         // Marked absent by hand, then the card is scanned at the door: they came after all.
-        var late = await ScanAsync(employee, group, await CodeAsync(employee, absent));
+        var late = await ScanAsync(employee, group, await CodeAsync(employee, absent, group));
         Assert.Equal((ScanOutcome.Present, 2), (late.Outcome, late.PresentCount));
 
         // Manual attendance keeps working on the same day's sheet.
@@ -140,17 +152,43 @@ public sealed class StudentCardTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Each_group_has_its_own_card_and_another_group_s_card_is_refused()
+    {
+        using var manager = await ManagerAsync();
+        var maths = await GroupAsync(manager);
+        var physics = await GroupAsync(manager);
+        var student = await StudentAsync(manager, maths);
+        await ReadAsync<EnrollmentView>(
+            await manager.PostAsync($"/api/groups/{physics}/enrollments", new { studentId = student, enrolledOn = "2021-10-01" }), HttpStatusCode.Created);
+
+        var cards = await CardsAsync(manager, student);
+        Assert.Equal(new[] { maths, physics }.Order(), cards.Select(c => c.GroupId).Order());
+        Assert.Equal(2, cards.Select(c => c.Code).Distinct().Count());
+        var (studentNumber, _) = await NumbersAsync(student, maths);
+        Assert.All(cards, c => Assert.StartsWith($"{studentNumber}-", c.Code, StringComparison.Ordinal));
+        Assert.All(cards, c => Assert.False(string.IsNullOrEmpty(c.SubjectName)));
+
+        // The physics card scanned at the maths group: refused, naming the card's group.
+        var physicsCard = cards.Single(c => c.GroupId == physics);
+        var wrong = await ScanAsync(manager, maths, physicsCard.Code);
+        Assert.Equal((ScanOutcome.WrongGroup, student, physicsCard.GroupName), (wrong.Outcome, wrong.StudentId, wrong.CardGroupName));
+        Assert.False((await TodayAsync(manager, maths)).Exists);
+
+        Assert.Equal(ScanOutcome.Present, (await ScanAsync(manager, physics, physicsCard.Code)).Outcome);
+        Assert.Equal(ScanOutcome.Present, (await ScanAsync(manager, maths, cards.Single(c => c.GroupId == maths).Code)).Outcome);
+    }
+
+    [Fact]
     public async Task A_scan_creates_today_s_session_and_reads_arabic_digits_and_spaces()
     {
         using var manager = await ManagerAsync();
         var group = await GroupAsync(manager);
         var student = await StudentAsync(manager, group);
-        var code = await CodeAsync(manager, student);
+        var code = await CodeAsync(manager, student, group);
         Assert.False((await TodayAsync(manager, group)).Exists);
 
-        var arabic = string.Concat(code.Select(c => (char)('٠' + (c - '0'))));
-        var typed = arabic[..4] + " " + arabic[4..8] + " " + arabic[8..];
-        var result = await ScanAsync(manager, group, typed);
+        var arabic = string.Concat(code.Select(c => char.IsDigit(c) ? (char)('٠' + (c - '0')) : c));
+        var result = await ScanAsync(manager, group, " " + arabic.Replace("-", " - ", StringComparison.Ordinal) + " ");
 
         Assert.Equal(ScanOutcome.Present, result.Outcome);
         var sheet = await TodayAsync(manager, group);
@@ -163,59 +201,62 @@ public sealed class StudentCardTests(ApiFixture fixture)
     {
         using var manager = await ManagerAsync();
         var group = await GroupAsync(manager);
-        var otherGroup = await GroupAsync(manager);
         var member = await StudentAsync(manager, group);
-        var elsewhere = await StudentAsync(manager, otherGroup);
+        var outsider = await StudentAsync(manager, null);
         var starting = await StudentAsync(manager, group, Today.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
 
-        var wrongGroup = await ScanAsync(manager, group, await CodeAsync(manager, elsewhere));
-        Assert.Equal((ScanOutcome.NotEnrolled, elsewhere), (wrongGroup.Outcome, wrongGroup.StudentId));
-        Assert.StartsWith("Card Student", wrongGroup.StudentName, StringComparison.Ordinal);
-        Assert.Equal(ScanOutcome.NotEnrolled, (await ScanAsync(manager, group, await CodeAsync(manager, starting))).Outcome);
+        // A card made up with the group's number and a student who is not in it.
+        var (outsiderNumber, groupNumber) = await NumbersAsync(outsider, group);
+        var refused = await ScanAsync(manager, group, $"{outsiderNumber}-{groupNumber}");
+        Assert.Equal((ScanOutcome.NotEnrolled, outsider), (refused.Outcome, refused.StudentId));
+        Assert.StartsWith("Card Student", refused.StudentName, StringComparison.Ordinal);
+        var (startingNumber, _) = await NumbersAsync(starting, group);
+        Assert.Equal(ScanOutcome.NotEnrolled, (await ScanAsync(manager, group, $"{startingNumber}-{groupNumber}")).Outcome);
+        Assert.Empty(await CardsAsync(manager, outsider));
 
         Assert.False((await TodayAsync(manager, group)).Exists);
-        Assert.Equal(ScanOutcome.Present, (await ScanAsync(manager, group, await CodeAsync(manager, member))).Outcome);
+        Assert.Equal(ScanOutcome.Present, (await ScanAsync(manager, group, await CodeAsync(manager, member, group))).Outcome);
     }
 
     [Fact]
-    public async Task Unknown_codes_other_centres_cards_and_renewed_cards_find_no_one()
+    public async Task Unknown_numbers_and_other_centres_find_no_one()
     {
         using var manager = await ManagerAsync();
         var group = await GroupAsync(manager);
         var student = await StudentAsync(manager, group);
+        var (studentNumber, groupNumber) = await NumbersAsync(student, group);
 
-        foreach (var code in new[] { "", "12345", "abc123456789", "1234567890123" })
+        foreach (var code in new[] { "", "12", "1-", "-1", "0-1", "1-2-3", "abc-1", $"{studentNumber}-999999", $"999999-{groupNumber}" })
         {
             var result = await ScanAsync(manager, group, code);
-            Assert.Equal((ScanOutcome.UnknownCard, (int?)null, (string?)null), (result.Outcome, result.StudentId, result.StudentName));
+            Assert.True(result.Outcome == ScanOutcome.UnknownCard, $"{code}: {result.Outcome}");
+            Assert.Null(result.StudentName);
         }
 
         using (var other = await SignInAsync("mostakbal.test", "manager@mostakbal.test"))
         {
-            var otherCode = await CodeAsync(other, fixture.Mostakbal.StudentId);
-            Assert.Equal(ScanOutcome.UnknownCard, (await ScanAsync(manager, group, otherCode)).Outcome);
+            var otherCard = Assert.Single(await CardsAsync(other, fixture.Mostakbal.StudentId));
+            Assert.Equal(fixture.Mostakbal.GroupId, otherCard.GroupId);
+
+            // The same numbers mean another student (or no one) here; Mostakbal's student is never found.
+            var here = await ScanAsync(manager, group, otherCard.Code);
+            Assert.NotEqual(fixture.Mostakbal.StudentId, here.StudentId);
         }
 
-        // Another centre's student and group cannot be reached by id either.
-        using (var response = await manager.GetAsync($"/api/students/{fixture.Mostakbal.StudentId}/card"))
+        using (var response = await manager.GetAsync($"/api/students/{fixture.Mostakbal.StudentId}/cards"))
         {
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
 
-        using (var response = await manager.PostAsync($"/api/groups/{fixture.Mostakbal.GroupId}/scan", new { code = "123456789012" }))
+        using (var response = await manager.GetAsync($"/api/groups/{fixture.Mostakbal.GroupId}/cards"))
         {
             Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         }
 
-        // A lost card is replaced: the old code stops working, the new one works.
-        var old = await CodeAsync(manager, student);
-        var renewed = await ReadAsync<StudentCard>(await manager.PostAsync($"/api/students/{student}/card/renew"));
-        Assert.NotEqual(old, renewed.CardCode);
-        Assert.Equal(ScanOutcome.UnknownCard, (await ScanAsync(manager, group, old)).Outcome);
-        Assert.Equal(ScanOutcome.Present, (await ScanAsync(manager, group, renewed.CardCode)).Outcome);
-
-        await using var db = fixture.CreateDbContext(fixture.Centres.Alnoor);
-        Assert.Equal(1, await db.AuditEntries.CountAsync(e => e.Action == AuditActions.CardRenewed && e.EntityRef == student.ToString(CultureInfo.InvariantCulture)));
+        using (var response = await manager.PostAsync($"/api/groups/{fixture.Mostakbal.GroupId}/scan", new { code = "1-1" }))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        }
     }
 
     [Fact]
@@ -226,7 +267,7 @@ public sealed class StudentCardTests(ApiFixture fixture)
         var first = await StudentAsync(manager, group);
         var second = await StudentAsync(manager, group);
         var archived = await StudentAsync(manager, group);
-        var code = await CodeAsync(manager, archived);
+        var code = await CodeAsync(manager, archived, group);
         using (var response = await manager.PostAsync($"/api/students/{archived}/archive"))
         {
             Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
@@ -237,9 +278,27 @@ public sealed class StudentCardTests(ApiFixture fixture)
 
         var cards = await ReadAsync<List<StudentCard>>(await manager.GetAsync($"/api/groups/{group}/cards"));
         Assert.Equal(new[] { first, second }.Order(), cards.Select(c => c.StudentId).Order());
-        Assert.All(cards, c => Assert.Matches("^[1-9][0-9]{11}$", c.CardCode));
-        Assert.Equal(2, cards.Select(c => c.CardCode).Distinct().Count());
-        Assert.Equal(cards.Single(c => c.StudentId == first).CardCode, await CodeAsync(manager, first));
+        Assert.All(cards, c => Assert.Equal(group, c.GroupId));
+        Assert.Equal(cards.Single(c => c.StudentId == first).Code, await CodeAsync(manager, first, group));
+    }
+
+    [Fact]
+    public async Task Students_and_groups_are_numbered_from_one_in_each_centre_even_when_added_together()
+    {
+        using var manager = await ManagerAsync();
+        var created = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => StudentAsync(manager, null)));
+
+        await using var db = fixture.CreateDbContext();
+        foreach (var centre in new[] { fixture.Centres.Alnoor.Id, fixture.Centres.Mostakbal.Id })
+        {
+            var students = await db.Students.IgnoreQueryFilters().Where(s => s.CentreId == centre).Select(s => s.Number).ToListAsync();
+            Assert.Equal(Enumerable.Range(1, students.Count), students.Order());
+            var groups = await db.Groups.IgnoreQueryFilters().Where(g => g.CentreId == centre).Select(g => g.Number).ToListAsync();
+            Assert.Equal(Enumerable.Range(1, groups.Count), groups.Order());
+        }
+
+        var numbers = await db.Students.IgnoreQueryFilters().Where(s => created.Contains(s.Id)).Select(s => s.Number).ToListAsync();
+        Assert.Equal(6, numbers.Distinct().Count());
     }
 
     [Fact]
@@ -254,14 +313,25 @@ public sealed class StudentCardTests(ApiFixture fixture)
     }
 
     [Theory]
-    [InlineData("123456789012", "123456789012")]
-    [InlineData(" 1234 5678 9012 ", "123456789012")]
-    [InlineData("1234-5678-9012", "123456789012")]
-    [InlineData("١٢٣٤٥٦٧٨٩٠١٢", "123456789012")]
-    [InlineData("12345678901", null)]
-    [InlineData("1234567890123", null)]
-    [InlineData("12345678901a", null)]
-    [InlineData(null, null)]
-    public void A_card_code_is_twelve_digits_however_it_is_typed(string? typed, string? expected) =>
-        Assert.Equal(expected, StudentCardService.ReadCode(typed));
+    [InlineData("15-3", 15, 3)]
+    [InlineData(" 15 - 3 ", 15, 3)]
+    [InlineData("١٥-٣", 15, 3)]
+    [InlineData("1-1", 1, 1)]
+    [InlineData("15", 0, 0)]
+    [InlineData("15-", 0, 0)]
+    [InlineData("0-3", 0, 0)]
+    [InlineData("15-3-1", 0, 0)]
+    [InlineData("15/3", 0, 0)]
+    [InlineData("1234567890-1", 0, 0)]
+    [InlineData(null, 0, 0)]
+    public void A_card_code_is_a_student_number_and_a_group_number(string? typed, int student, int group)
+    {
+        var read = CardCode.TryRead(typed, out var studentNumber, out var groupNumber);
+        Assert.Equal(student > 0, read);
+        if (read)
+        {
+            Assert.Equal((student, group), (studentNumber, groupNumber));
+            Assert.Equal($"{student}-{group}", CardCode.Format(student, group));
+        }
+    }
 }

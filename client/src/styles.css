@@ -2968,6 +2968,13 @@ button.theme-option[aria-pressed='true'] {
   overflow-wrap: anywhere;
 }
 
+.student-card-group {
+  margin-top: 1mm !important;
+  font-size: 9.5pt;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .student-card-grade {
   font-size: 9pt;
   color: #444;
@@ -2976,7 +2983,7 @@ button.theme-option[aria-pressed='true'] {
 .student-card-code {
   margin-top: 2mm !important;
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
-  font-size: 9pt;
+  font-size: 11pt;
   letter-spacing: 0.04em;
   text-align: right;
   font-variant-numeric: tabular-nums;

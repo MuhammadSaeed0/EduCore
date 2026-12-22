@@ -10,7 +10,13 @@ const quietZone = 4;
  */
 export function qrPath(text: string): { size: number; path: string } {
   const code = qrcode(0, 'M');
-  code.addData(text, /^\d+$/.test(text) ? 'Numeric' : 'Byte');
+  // The densest mode that holds the text keeps the squares large and easy to read.
+  const mode = /^\d+$/.test(text)
+    ? 'Numeric'
+    : /^[0-9A-Z $%*+\-./:]+$/.test(text)
+      ? 'Alphanumeric'
+      : 'Byte';
+  code.addData(text, mode);
   code.make();
   const count = code.getModuleCount();
   const parts: string[] = [];

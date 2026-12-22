@@ -40,14 +40,9 @@ export class AttendanceApi {
     return this.http.post<ScanResult>(`/api/groups/${groupId}/scan`, { code });
   }
 
-  /** The student's attendance card (the server gives a code the first time). */
-  card(studentId: number): Observable<StudentCard> {
-    return this.http.get<StudentCard>(`/api/students/${studentId}/card`);
-  }
-
-  /** A new code for a lost card; the old card stops working. */
-  renewCard(studentId: number): Observable<StudentCard> {
-    return this.http.post<StudentCard>(`/api/students/${studentId}/card/renew`, null);
+  /** The student's attendance cards, one for each group they are in today. */
+  studentCards(studentId: number): Observable<StudentCard[]> {
+    return this.http.get<StudentCard[]>(`/api/students/${studentId}/cards`);
   }
 
   /** Cards of every student in the group today, to print together. */

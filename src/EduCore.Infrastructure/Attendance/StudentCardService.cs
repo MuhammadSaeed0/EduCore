@@ -1,8 +1,5 @@
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text;
-using EduCore.Domain.Students;
-using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Persistence;
 using EduCore.Infrastructure.Students;
@@ -10,51 +7,86 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EduCore.Infrastructure.Attendance;
 
-/// <summary>What is printed on a student's attendance card.</summary>
-public sealed record StudentCard(int StudentId, string FullName, string? GradeName, string CardCode);
+/// <summary>One attendance card: a student in one group. <see cref="Code"/> is what the QR holds.</summary>
+public sealed record StudentCard(
+    int StudentId,
+    string FullName,
+    string? GradeName,
+    int GroupId,
+    string GroupName,
+    string SubjectName,
+    string Code);
 
 /// <summary>
-/// Attendance cards: each student gets a random numeric code, printed as a QR, that the door scanner
-/// reads to record attendance. The code is not the student's id, so cards cannot be made up.
+/// The code on an attendance card: the student's number, a dash, and the group's number, as
+/// "15-3". Digits and a dash only, so a keyboard-style scanner types it the same under any
+/// keyboard layout.
 /// </summary>
-public sealed class StudentCardService(EduCoreDbContext db, CentreClock clock, AuditLog audit)
+public static class CardCode
 {
-    /// <summary>The student's card, giving them a code first if they have none (or a new one when <paramref name="renew"/>).</summary>
-    public async Task<Result<StudentCard>> CardAsync(int studentId, bool renew = false, CancellationToken cancellationToken = default)
+    public static string Format(int studentNumber, int groupNumber) =>
+        string.Create(CultureInfo.InvariantCulture, $"{studentNumber}-{groupNumber}");
+
+    /// <summary>
+    /// Reads what a scanner or the keyboard typed (Arabic digits allowed, spaces ignored).
+    /// False when it cannot be a card code.
+    /// </summary>
+    public static bool TryRead(string? text, out int studentNumber, out int groupNumber)
     {
-        for (var attempt = 1; ; attempt++)
+        studentNumber = groupNumber = 0;
+        if (string.IsNullOrWhiteSpace(text))
         {
-            var student = await db.Students.Include(s => s.Grade).FirstOrDefaultAsync(s => s.Id == studentId, cancellationToken);
-            if (student is null)
-            {
-                return Result<StudentCard>.NotFound();
-            }
+            return false;
+        }
 
-            if (student.CardCode is not null && !renew)
+        var normalised = new StringBuilder(text.Length);
+        foreach (var ch in text)
+        {
+            if (char.IsDigit(ch))
             {
-                return Result<StudentCard>.Ok(ToCard(student));
+                normalised.Append(((int)char.GetNumericValue(ch)).ToString(CultureInfo.InvariantCulture));
             }
-
-            if (renew && student.CardCode is not null)
+            else if (ch == '-')
             {
-                audit.Record(AuditActions.CardRenewed, "student", student.Id, new { student.FullName });
+                normalised.Append('-');
             }
-
-            student.CardCode = NewCode();
-            try
+            else if (!char.IsWhiteSpace(ch))
             {
-                await db.SaveChangesAsync(cancellationToken);
-                return Result<StudentCard>.Ok(ToCard(student));
-            }
-            catch (DbUpdateException exception) when (DbErrors.IsRace(exception) && attempt < 3)
-            {
-                // Two requests gave codes at once, or (very rarely) the random code was taken: try again.
-                db.ChangeTracker.Clear();
+                return false;
             }
         }
+
+        var parts = normalised.ToString().Split('-');
+        return parts.Length == 2
+            && parts[0].Length is >= 1 and <= 9
+            && parts[1].Length is >= 1 and <= 9
+            && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out studentNumber)
+            && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out groupNumber)
+            && studentNumber > 0
+            && groupNumber > 0;
+    }
+}
+
+/// <summary>
+/// Attendance cards: one per student and group, printed with a QR of <see cref="CardCode"/>.
+/// The door scanner reads it to record attendance. Cards only read data; numbers are given when
+/// students and groups are added.
+/// </summary>
+public sealed class StudentCardService(EduCoreDbContext db, CentreClock clock)
+{
+    /// <summary>The student's cards: one for each group they are in today.</summary>
+    public async Task<Result<IReadOnlyList<StudentCard>>> StudentCardsAsync(int studentId, CancellationToken cancellationToken = default)
+    {
+        if (!await db.Students.AnyAsync(s => s.Id == studentId, cancellationToken))
+        {
+            return Result<IReadOnlyList<StudentCard>>.NotFound();
+        }
+
+        return Result<IReadOnlyList<StudentCard>>.Ok(await CardsAsync(
+            db.Enrollments.Where(e => e.StudentId == studentId), cancellationToken));
     }
 
-    /// <summary>Cards of the group's active students on today's date, giving codes to those without one.</summary>
+    /// <summary>Cards of the group's active students today.</summary>
     public async Task<Result<IReadOnlyList<StudentCard>>> GroupCardsAsync(int groupId, CancellationToken cancellationToken = default)
     {
         if (!await db.Groups.AnyAsync(g => g.Id == groupId, cancellationToken))
@@ -62,70 +94,30 @@ public sealed class StudentCardService(EduCoreDbContext db, CentreClock clock, A
             return Result<IReadOnlyList<StudentCard>>.NotFound();
         }
 
-        for (var attempt = 1; ; attempt++)
-        {
-            var memberIds = db.Enrollments.Where(e => e.GroupId == groupId).Where(Membership.OnDay(clock.Today)).Select(e => e.StudentId);
-            var students = await db.Students.Include(s => s.Grade)
-                .Where(s => s.IsActive && memberIds.Contains(s.Id))
-                .OrderBy(s => s.FullName).ThenBy(s => s.Id)
-                .ToListAsync(cancellationToken);
-            foreach (var student in students.Where(s => s.CardCode is null))
-            {
-                student.CardCode = NewCode();
-            }
-
-            try
-            {
-                await db.SaveChangesAsync(cancellationToken);
-                return Result<IReadOnlyList<StudentCard>>.Ok(students.Select(ToCard).ToList());
-            }
-            catch (DbUpdateException exception) when (DbErrors.IsRace(exception) && attempt < 3)
-            {
-                db.ChangeTracker.Clear();
-            }
-        }
+        return Result<IReadOnlyList<StudentCard>>.Ok(await CardsAsync(
+            db.Enrollments.Where(e => e.GroupId == groupId), cancellationToken));
     }
 
-    /// <summary>
-    /// Reads what a scanner or the keyboard typed as a card code: digits only (Arabic digits allowed),
-    /// spaces ignored. Null when it cannot be a card code.
-    /// </summary>
-    public static string? ReadCode(string? text)
+    private async Task<IReadOnlyList<StudentCard>> CardsAsync(IQueryable<Domain.Students.Enrollment> enrollments, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
-        var digits = new StringBuilder(Student.CardCodeLength);
-        foreach (var ch in text)
-        {
-            if (char.IsDigit(ch))
+        var rows = await enrollments.Where(Membership.OnDay(clock.Today))
+            .Where(e => e.Student!.IsActive)
+            .Select(e => new
             {
-                digits.Append(((int)char.GetNumericValue(ch)).ToString(CultureInfo.InvariantCulture));
-            }
-            else if (!char.IsWhiteSpace(ch) && ch != '-')
-            {
-                return null;
-            }
-        }
-
-        return digits.Length == Student.CardCodeLength ? digits.ToString() : null;
-    }
-
-    private static StudentCard ToCard(Student student) =>
-        new(student.Id, student.FullName, student.Grade?.Name, student.CardCode!);
-
-    /// <summary>12 random digits; the first is never 0 so the code keeps its length wherever it is shown.</summary>
-    private static string NewCode()
-    {
-        var code = new StringBuilder(Student.CardCodeLength);
-        code.Append((char)('1' + RandomNumberGenerator.GetInt32(9)));
-        while (code.Length < Student.CardCodeLength)
-        {
-            code.Append((char)('0' + RandomNumberGenerator.GetInt32(10)));
-        }
-
-        return code.ToString();
+                e.StudentId,
+                e.Student!.FullName,
+                StudentNumber = e.Student.Number,
+                GradeName = e.Student.Grade!.Name,
+                e.GroupId,
+                GroupName = e.Group!.Name,
+                GroupNumber = e.Group.Number,
+                SubjectName = e.Group.Subject!.Name,
+            })
+            .ToListAsync(cancellationToken);
+        return rows
+            .OrderBy(r => r.FullName, StringComparer.CurrentCulture).ThenBy(r => r.StudentId).ThenBy(r => r.GroupName, StringComparer.CurrentCulture)
+            .Select(r => new StudentCard(
+                r.StudentId, r.FullName, r.GradeName, r.GroupId, r.GroupName, r.SubjectName, CardCode.Format(r.StudentNumber, r.GroupNumber)))
+            .ToList();
     }
 }

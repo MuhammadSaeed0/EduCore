@@ -14,6 +14,7 @@ using EduCore.Domain.Students;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -120,21 +121,73 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
         where T : class, ITenantEntity =>
         builder.Entity<T>().HasQueryFilter(TenantFilter, e => e.CentreId == CurrentCentreId);
 
+    /// <summary>Tries to give new students and groups their numbers; a race for the same number retries.</summary>
+    private const int NumberAttempts = 5;
+
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         GuardAudit();
         StampTenant();
         StampTimestamps();
-        return base.SaveChanges(acceptAllChangesOnSuccess);
+        for (var attempt = 1; ; attempt++)
+        {
+            NumberNewRows<Student>(attempt > 1);
+            NumberNewRows<Group>(attempt > 1);
+            try
+            {
+                return base.SaveChanges(acceptAllChangesOnSuccess);
+            }
+            catch (DbUpdateException exception) when (attempt < NumberAttempts && IsNumberRace(exception))
+            {
+            }
+        }
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         GuardAudit();
         StampTenant();
         StampTimestamps();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        for (var attempt = 1; ; attempt++)
+        {
+            NumberNewRows<Student>(attempt > 1);
+            NumberNewRows<Group>(attempt > 1);
+            try
+            {
+                return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            }
+            catch (DbUpdateException exception) when (attempt < NumberAttempts && IsNumberRace(exception))
+            {
+                // Another request took the same number at the same moment: number again and retry.
+            }
+        }
     }
+
+    /// <summary>
+    /// New students and groups take the next numbers of their centre (the first is 1). With
+    /// <paramref name="again"/>, rows numbered in a failed save are numbered afresh.
+    /// </summary>
+    private void NumberNewRows<T>(bool again)
+        where T : class, INumberedEntity
+    {
+        var added = ChangeTracker.Entries<T>()
+            .Where(e => e.State == EntityState.Added && (again || e.Entity.Number == 0))
+            .Select(e => e.Entity)
+            .ToList();
+        foreach (var centre in added.GroupBy(e => e.CentreId))
+        {
+            var next = Set<T>().Where(e => e.CentreId == centre.Key).Max(e => (int?)e.Number) ?? 0;
+            foreach (var row in centre)
+            {
+                row.Number = ++next;
+            }
+        }
+    }
+
+    private static bool IsNumberRace(DbUpdateException exception) =>
+        exception.InnerException is SqlException { Number: 2601 or 2627 } sql
+        && (sql.Message.Contains("IX_Students_CentreId_Number", StringComparison.Ordinal)
+            || sql.Message.Contains("IX_Groups_CentreId_Number", StringComparison.Ordinal));
 
     /// <summary>The audit trail is append-only: entries can be added, never changed or deleted.</summary>
     private void GuardAudit()

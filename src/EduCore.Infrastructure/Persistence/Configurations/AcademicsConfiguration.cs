@@ -45,6 +45,7 @@ internal sealed class GroupConfiguration : IEntityTypeConfiguration<Group>
     public void Configure(EntityTypeBuilder<Group> builder)
     {
         builder.ConfigureTenantTable("Groups");
+        builder.HasIndex(g => new { g.CentreId, g.Number }).IsUnique();
         builder.Property(g => g.Name).HasMaxLength(Group.NameMaxLength).IsRequired();
         builder.Property(g => g.CreatedAtUtc).HasColumnType("datetime2(0)");
         builder.Property(g => g.UpdatedAtUtc).HasColumnType("datetime2(0)");

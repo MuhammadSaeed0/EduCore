@@ -35,9 +35,9 @@ const monday = group(7, 'كيمياء', [{ day: 1, startTime: '10:00:00', endTim
 
 describe('attendance by card', () => {
   it('reads what a scanner or a person typed as digits', () => {
-    expect(cardDigits(' 4027 1839-5561\n')).toBe('402718395561');
-    expect(cardDigits('٤٠٢٧١٨٣٩٥٥٦١')).toBe('402718395561');
-    expect(cardDigits('۴۰۲۷')).toBe('4027');
+    expect(cardDigits(' 15 - 3\n')).toBe('15-3');
+    expect(cardDigits('١٥-٣')).toBe('15-3');
+    expect(cardDigits('۱۵-۴')).toBe('15-4');
   });
 
   it('shows times on a 12-hour clock', () => {
@@ -125,14 +125,14 @@ describe('attendance by card', () => {
         'كيمياء',
       ]);
 
-      await scan(harness, el, '٤٠٢٧١٨٣٩٥٥٦١');
+      await scan(harness, el, '١٥-٣');
       const body = await answer(harness, 5, {
         outcome: 'Present',
         studentId: 7,
         studentName: 'سارة محمود',
         presentCount: 1,
       });
-      expect(body).toEqual({ code: '402718395561' });
+      expect(body).toEqual({ code: '15-3' });
       expect(shown(el)).toBe('حاضر: سارة محمود');
       expect(el.querySelector('.scan-result')!.classList).toContain('success');
       expect(el.querySelector('.scan-count')!.textContent).toContain('الحاضرون اليوم: 1');
@@ -144,7 +144,7 @@ describe('attendance by card', () => {
 
     it('refuses students of another group, by name, and unknown cards', async () => {
       const { harness, el } = await open();
-      await scan(harness, el, '111111111111', 'Tab');
+      await scan(harness, el, '21-3', 'Tab');
       await answer(harness, 5, {
         outcome: 'NotEnrolled',
         studentId: 8,
@@ -154,7 +154,7 @@ describe('attendance by card', () => {
       expect(shown(el)).toBe('عمر خالد غير مسجَّل في مجموعة رياضيات مساء.');
       expect(el.querySelector('.scan-result')!.classList).toContain('error');
 
-      await scan(harness, el, '222222222222');
+      await scan(harness, el, '22-3');
       await answer(harness, 5, {
         outcome: 'UnknownCard',
         studentId: null,
@@ -163,7 +163,18 @@ describe('attendance by card', () => {
       });
       expect(shown(el)).toContain('الكارت غير معروف');
 
-      await scan(harness, el, '333333333333');
+      await scan(harness, el, '24-9');
+      await answer(harness, 5, {
+        outcome: 'WrongGroup',
+        studentId: 9,
+        studentName: 'ليلى حسن',
+        presentCount: 0,
+        cardGroupName: 'فيزياء عصر',
+      });
+      expect(shown(el)).toBe('هذا كارت ليلى حسن لمجموعة فيزياء عصر، وليس لمجموعة رياضيات مساء.');
+      expect(el.querySelector('.scan-result')!.classList).toContain('error');
+
+      await scan(harness, el, '23-3');
       await answer(harness, 5, {
         outcome: 'AlreadyPresent',
         studentId: 7,
@@ -171,13 +182,13 @@ describe('attendance by card', () => {
         presentCount: 1,
       });
       expect(shown(el)).toBe('سارة محمود مسجَّل حاضرًا من قبل.');
-      expect(el.querySelectorAll('.scan-recent li').length).toBe(3);
+      expect(el.querySelectorAll('.scan-recent li').length).toBe(4);
     });
 
     it('ignores the same card read twice in a row, and empty reads', async () => {
       const { harness, el } = await open();
-      await scan(harness, el, '402718395561');
-      await scan(harness, el, '4027 1839 5561');
+      await scan(harness, el, '15-3');
+      await scan(harness, el, ' 15 - 3 ');
       await scan(harness, el, '   ');
       await answer(harness, 5, {
         outcome: 'Present',
@@ -190,11 +201,11 @@ describe('attendance by card', () => {
 
     it('sends cards read quickly one after another, in order', async () => {
       const { harness, el } = await open();
-      await scan(harness, el, '111111111111');
-      await scan(harness, el, '222222222222');
+      await scan(harness, el, '21-3');
+      await scan(harness, el, '22-3');
       const first = http.match('/api/groups/5/scan');
       expect(first.length).toBe(1);
-      expect(first[0].request.body).toEqual({ code: '111111111111' });
+      expect(first[0].request.body).toEqual({ code: '21-3' });
       first[0].flush({ outcome: 'Present', studentId: 7, studentName: 'سارة', presentCount: 1 });
       await harness.fixture.whenStable();
       const body = await answer(harness, 5, {
@@ -203,12 +214,12 @@ describe('attendance by card', () => {
         studentName: 'عمر',
         presentCount: 2,
       });
-      expect(body).toEqual({ code: '222222222222' });
+      expect(body).toEqual({ code: '22-3' });
     });
 
     it('shows why a scan failed', async () => {
       const { harness, el } = await open();
-      await scan(harness, el, '402718395561');
+      await scan(harness, el, '15-3');
       http
         .expectOne('/api/groups/5/scan')
         .flush({ errors: { groupId: ['archived'] } }, { status: 400, statusText: 'Bad Request' });

@@ -617,17 +617,20 @@ export interface FamilyStatement {
   duePiasters: number;
 }
 
-/** What is printed on a student's attendance card; the code is drawn as a QR. */
+/** One attendance card: a student in one group. The code is drawn as a QR. */
 export interface StudentCard {
   studentId: number;
   fullName: string;
   gradeName: string | null;
-  /** 12 digits. */
-  cardCode: string;
+  groupId: number;
+  groupName: string;
+  subjectName: string;
+  /** The student's number and the group's number, as "15-3". */
+  code: string;
 }
 
 export type ScanOutcome =
-  'Present' | 'AlreadyPresent' | 'UnknownCard' | 'StudentArchived' | 'NotEnrolled';
+  'Present' | 'AlreadyPresent' | 'UnknownCard' | 'StudentArchived' | 'WrongGroup' | 'NotEnrolled';
 
 /** One card read at the door; the student is absent for an unknown card. */
 export interface ScanResult {
@@ -636,4 +639,6 @@ export interface ScanResult {
   studentName: string | null;
   /** Students marked present in the group's session today. */
   presentCount: number;
+  /** For a card of another group: that group's name. */
+  cardGroupName?: string | null;
 }

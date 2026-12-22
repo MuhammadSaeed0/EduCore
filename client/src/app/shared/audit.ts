@@ -56,7 +56,6 @@ export const actionNames: Record<string, string> = {
   'students.enrollment_ended': 'إنهاء اشتراك طالب في مجموعة',
   'students.attendance_saved': 'تسجيل الحضور',
   'students.attendance_scanned': 'حضور بالكارت',
-  'students.card_renewed': 'كارت حضور جديد',
   'settings.feature_set': 'تغيير ميزة',
   'settings.password_changed': 'تغيير كلمة المرور',
   'settings.branding_set': 'تعديل شكل السنتر',
@@ -238,8 +237,6 @@ function describe(item: AuditItem): string {
       return `${text(d['group'])}، يوم ${formatDate(text(d['date']))}: حضر ${text(d['present'])} وغاب ${text(d['absent'])} وبعذر ${text(d['excused'])}`;
     case 'students.attendance_scanned':
       return `${text(d['fullName'])} في ${text(d['group'])}، يوم ${formatDate(text(d['date']))}`;
-    case 'students.card_renewed':
-      return `${text(d['fullName'])}، والكارت القديم لم يعد يعمل`;
     case 'students.enrollment_ended':
       return `${text(d['studentName'])}، آخر يوم ${formatDate(text(d['leftOn']))}`;
     case 'settings.feature_set':

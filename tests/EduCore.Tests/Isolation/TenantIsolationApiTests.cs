@@ -75,21 +75,33 @@ public sealed class TenantIsolationApiTests(ApiFixture fixture)
     {
         using var browser = await AlnoorManagerAsync();
 
-        var students = await (await browser.GetAsync("/api/students?includeArchived=true&pageSize=100")).Content
-            .ReadFromJsonAsync<PagedResult<StudentListItem>>();
+        // Every page of the list: other tests add students, so there can be more than one.
+        var studentIds = new List<int>();
+        for (var page = 1; ; page++)
+        {
+            var result = await (await browser.GetAsync($"/api/students?includeArchived=true&pageSize=100&page={page}")).Content
+                .ReadFromJsonAsync<PagedResult<StudentListItem>>();
+            studentIds.AddRange(result!.Items.Select(s => s.Id));
+            if (result.Items.Count == 0 || studentIds.Count >= result.Total)
+            {
+                break;
+            }
+        }
+
         var teachers = await (await browser.GetAsync("/api/teachers?includeArchived=true")).Content.ReadFromJsonAsync<List<TeacherView>>();
         var groups = await (await browser.GetAsync("/api/groups?includeArchived=true")).Content.ReadFromJsonAsync<List<GroupView>>();
         var grades = await (await browser.GetAsync("/api/grades?includeArchived=true")).Content.ReadFromJsonAsync<List<GradeView>>();
         var subjects = await (await browser.GetAsync("/api/subjects?includeArchived=true")).Content.ReadFromJsonAsync<List<SubjectView>>();
 
         await using var db = fixture.CreateDbContext(fixture.Centres.Alnoor);
-        Assert.Equal((await db.Students.Select(s => s.Id).ToListAsync()).ToHashSet(), students!.Items.Select(s => s.Id).ToHashSet());
+        Assert.Equal((await db.Students.Select(s => s.Id).ToListAsync()).ToHashSet(), studentIds.ToHashSet());
+        Assert.Equal(studentIds.Count, studentIds.Distinct().Count());
         Assert.Equal((await db.Teachers.Select(s => s.Id).ToListAsync()).ToHashSet(), teachers!.Select(s => s.Id).ToHashSet());
         Assert.Equal((await db.Groups.Select(s => s.Id).ToListAsync()).ToHashSet(), groups!.Select(s => s.Id).ToHashSet());
         Assert.Equal((await db.Grades.Select(s => s.Id).ToListAsync()).ToHashSet(), grades!.Select(s => s.Id).ToHashSet());
         Assert.Equal((await db.Subjects.Select(s => s.Id).ToListAsync()).ToHashSet(), subjects!.Select(s => s.Id).ToHashSet());
 
-        Assert.DoesNotContain(Other.StudentId, students.Items.Select(s => s.Id));
+        Assert.DoesNotContain(Other.StudentId, studentIds);
         Assert.DoesNotContain(Other.TeacherId, teachers!.Select(s => s.Id));
         Assert.DoesNotContain(Other.GroupId, groups!.Select(s => s.Id));
         Assert.DoesNotContain(Other.GradeId, grades!.Select(s => s.Id));

@@ -22,6 +22,8 @@ function readBack(text: string): string | null {
 describe('QR codes', () => {
   it('draws a code that reads back as the same text', () => {
     expect(readBack('402718395561')).toBe('402718395561');
+    expect(readBack('15-3')).toBe('15-3');
+    expect(readBack('1234-987')).toBe('1234-987');
     expect(readBack('100000000000')).toBe('100000000000');
   });
 

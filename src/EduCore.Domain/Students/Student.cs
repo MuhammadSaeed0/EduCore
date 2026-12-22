@@ -7,7 +7,7 @@ namespace EduCore.Domain.Students;
 /// A student of one centre. Guardian details are kept on the student for now; they move to a
 /// separate table when guardians get their own features (portal, messaging).
 /// </summary>
-public class Student : ITenantEntity
+public class Student : INumberedEntity
 {
     public const int FullNameMaxLength = 150;
     public const int PhoneMaxLength = 20;
@@ -16,12 +16,12 @@ public class Student : ITenantEntity
     public const int SchoolMaxLength = 150;
     public const int NotesMaxLength = 1000;
 
-    /// <summary>Digits only, so a keyboard-style scanner types it the same under any keyboard layout.</summary>
-    public const int CardCodeLength = 12;
-
     public int Id { get; set; }
 
     public int CentreId { get; set; }
+
+    /// <summary>The student's number in the centre (1, 2, 3…); the first part of their attendance card codes.</summary>
+    public int Number { get; set; }
 
     public string FullName { get; set; } = "";
 
@@ -47,12 +47,6 @@ public class Student : ITenantEntity
     public DateOnly JoinedOn { get; set; }
 
     public bool IsActive { get; set; } = true;
-
-    /// <summary>
-    /// The random code printed as a QR on the student's attendance card. Given when the card is first
-    /// shown, and replaced when a card is lost so the old one stops working.
-    /// </summary>
-    public string? CardCode { get; set; }
 
     public DateTime CreatedAtUtc { get; set; }
 

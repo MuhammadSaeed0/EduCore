@@ -22,10 +22,4 @@ describe('audit lines for attendance cards', () => {
     expect(auditActionName(scanned.action)).toBe('حضور بالكارت');
     expect(describeAudit(scanned)).toContain('سارة محمود في رياضيات مساء');
   });
-
-  it('notes that a renewed card replaces the old one', () => {
-    const renewed = item('students.card_renewed', { fullName: 'سارة محمود' });
-    expect(auditActionName(renewed.action)).toBe('كارت حضور جديد');
-    expect(describeAudit(renewed)).toBe('سارة محمود، والكارت القديم لم يعد يعمل');
-  });
 });

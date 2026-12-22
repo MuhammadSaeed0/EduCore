@@ -89,7 +89,7 @@ export const routes: Routes = [
           import('./features/billing/family-statement.page').then((m) => m.FamilyStatementPage),
       },
       {
-        path: 'students/:id/card',
+        path: 'students/:id/cards',
         canActivate: [featureGuard(Feature.attendance)],
         data: { cards: 'student' },
         loadComponent: () =>

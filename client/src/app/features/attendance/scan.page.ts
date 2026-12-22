@@ -22,12 +22,12 @@ export const repeatWindowMs = 4000;
 /** Scans kept in the list under the result. */
 const recentKept = 8;
 
-/** Digits of what a scanner or a person typed (Arabic digits read as digits); spaces dropped. */
+/** What a scanner or a person typed, with Arabic digits read as digits and spaces dropped. */
 export function cardDigits(text: string): string {
   return text
     .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
-    .replace(/[\s-]/g, '');
+    .replace(/\s/g, '');
 }
 
 /** "16:30:00" → minutes since midnight. */
@@ -337,10 +337,12 @@ export class ScanPage implements OnInit, OnDestroy {
         return `${name} مسجَّل حاضرًا من قبل.`;
       case 'NotEnrolled':
         return `${name} غير مسجَّل في مجموعة ${this.groupName()}.`;
+      case 'WrongGroup':
+        return `هذا كارت ${name} لمجموعة ${result.cardGroupName ?? 'أخرى'}، وليس لمجموعة ${this.groupName()}.`;
       case 'StudentArchived':
         return `${name} مؤرشف، ولا يمكن تسجيل حضوره.`;
       case 'UnknownCard':
-        return 'الكارت غير معروف. تأكد أنه كارت هذا السنتر وأنه آخر كارت صدر للطالب.';
+        return 'الكارت غير معروف. تأكد أنه كارت طالب في هذا السنتر.';
     }
   }
 

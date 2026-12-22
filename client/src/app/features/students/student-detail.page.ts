@@ -291,8 +291,8 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
             <h2 id="attendance-title">الحضور</h2>
             @if (s.isActive) {
               <div class="actions">
-                <a class="button secondary" [routerLink]="['/students', s.id, 'card']"
-                  >كارت الحضور</a
+                <a class="button secondary" [routerLink]="['/students', s.id, 'cards']"
+                  >كروت الحضور</a
                 >
               </div>
             }

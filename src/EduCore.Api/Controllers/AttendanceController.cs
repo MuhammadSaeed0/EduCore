@@ -60,15 +60,10 @@ public sealed class AttendanceController(AttendanceService attendance, StudentCa
     public async Task<ActionResult<ScanResult>> Scan(int id, ScanRequest request, CancellationToken cancellationToken) =>
         FromResult(await attendance.ScanAsync(id, request.Code, cancellationToken));
 
-    /// <summary>The student's attendance card; a code is given the first time.</summary>
-    [HttpGet("students/{id:int}/card")]
-    public async Task<ActionResult<StudentCard>> Card(int id, CancellationToken cancellationToken) =>
-        FromResult(await cards.CardAsync(id, renew: false, cancellationToken));
-
-    /// <summary>A new code for a lost card: the old card stops working.</summary>
-    [HttpPost("students/{id:int}/card/renew")]
-    public async Task<ActionResult<StudentCard>> RenewCard(int id, CancellationToken cancellationToken) =>
-        FromResult(await cards.CardAsync(id, renew: true, cancellationToken));
+    /// <summary>The student's attendance cards, one for each group they are in today.</summary>
+    [HttpGet("students/{id:int}/cards")]
+    public async Task<ActionResult<IReadOnlyList<StudentCard>>> StudentCards(int id, CancellationToken cancellationToken) =>
+        FromResult(await cards.StudentCardsAsync(id, cancellationToken));
 
     /// <summary>Cards for every student in the group today, to print them together.</summary>
     [HttpGet("groups/{id:int}/cards")]

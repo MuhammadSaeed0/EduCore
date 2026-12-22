@@ -3,7 +3,7 @@ using EduCore.Domain.Common;
 namespace EduCore.Domain.Academics;
 
 /// <summary>A class of students for one subject, grade and teacher.</summary>
-public class Group : ITenantEntity
+public class Group : INumberedEntity
 {
     public const int NameMaxLength = 150;
     public const int MaxSchedules = 14;
@@ -14,6 +14,9 @@ public class Group : ITenantEntity
     public int Id { get; set; }
 
     public int CentreId { get; set; }
+
+    /// <summary>The group's number in the centre (1, 2, 3…); the second part of its attendance card codes.</summary>
+    public int Number { get; set; }
 
     public string Name { get; set; } = "";
 
