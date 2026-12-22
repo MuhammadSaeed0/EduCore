@@ -101,6 +101,7 @@ describe('ShellComponent', () => {
       'الطلاب',
       'المجموعات',
       'الحضور بالكارت',
+      'الجدول الأسبوعي',
       'المدرسون',
       'الاشتراكات',
       'المدفوعات',
@@ -119,7 +120,7 @@ describe('ShellComponent', () => {
     const el = await render();
     const items = Array.from(el.querySelectorAll('nav li'));
     expect(items.filter((li) => !li.classList.contains('extra')).length).toBe(5);
-    expect(items.filter((li) => li.classList.contains('extra')).length).toBe(10);
+    expect(items.filter((li) => li.classList.contains('extra')).length).toBe(11);
 
     const more = el.querySelector<HTMLButtonElement>('nav .more-toggle')!;
     expect(more.textContent!.trim()).toBe('المزيد');
@@ -151,6 +152,7 @@ describe('ShellComponent', () => {
       'الطلاب',
       'المجموعات',
       'الحضور بالكارت',
+      'الجدول الأسبوعي',
       'المدرسون',
       'الاشتراكات',
       'المدفوعات',
@@ -167,6 +169,7 @@ describe('ShellComponent', () => {
       'الطلاب',
       'المجموعات',
       'الحضور بالكارت',
+      'الجدول الأسبوعي',
       'المدرسون',
       'الحسابات',
       'سجل العمليات',

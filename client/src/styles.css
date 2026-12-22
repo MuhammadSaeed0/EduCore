@@ -3515,3 +3515,272 @@ button.theme-option[aria-pressed='true'] {
 .scan-recent li.error > span:first-child {
   color: var(--danger);
 }
+
+/* ---- Weekly timetable ------------------------------------------------- */
+
+/* Wide screens: one column per day, one row per starting hour; each cell lists the sessions
+   starting in that hour, so many groups at once stack instead of squeezing. Phones: one day at
+   a time under day tabs, as are tablets. */
+.timetable-week {
+  overflow-x: auto;
+  margin-bottom: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.timetable-grid {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.timetable-grid th,
+.timetable-grid td {
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--border);
+  border-inline-start: 1px solid var(--border);
+  vertical-align: top;
+  text-align: start;
+}
+
+.timetable-grid tr > :first-child {
+  border-inline-start: 0;
+}
+
+.timetable-grid tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.timetable-grid thead th {
+  background: var(--surface-2);
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.timetable-grid thead th.today {
+  color: var(--link);
+  box-shadow: inset 0 -2px 0 var(--brand-highlight, var(--primary));
+}
+
+.timetable-grid .hour-col {
+  width: 5rem;
+}
+
+.timetable-grid th.hour {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.timetable-grid td > .slot + .slot {
+  margin-top: 0.5rem;
+}
+
+.slot {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised, var(--surface));
+  color: var(--text);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: background-color 120ms var(--ease);
+}
+
+.slot:hover {
+  background: var(--row-hover-bg);
+  color: var(--text);
+}
+
+.slot-time {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.slot-name {
+  color: var(--link);
+  font-weight: 600;
+}
+
+.slot-meta {
+  color: var(--text-muted);
+}
+
+.slot.conflict {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.slot-flag {
+  justify-self: start;
+  margin-top: 0.125rem;
+}
+
+.timetable-conflicts ul {
+  margin-bottom: 0;
+}
+
+.timetable-days {
+  display: none;
+}
+
+.timetable-days .tabs .count {
+  margin-inline-start: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.8em;
+  font-weight: 400;
+}
+
+.day-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day-list .slot {
+  padding: 0.75rem;
+  font-size: var(--font-size-base);
+}
+
+.day-empty {
+  padding: 1rem 0;
+  color: var(--text-muted);
+}
+
+.timetable-print-head {
+  display: none;
+}
+
+/* Below this the day columns get too narrow to read (tablets, small laptops with the sidebar). */
+@media (max-width: 72rem) {
+  .timetable-week {
+    display: none;
+  }
+
+  .timetable-days {
+    display: block;
+  }
+}
+
+/* The printed sheet. The class is set just before printing, so the sheet can be measured at the
+   paper's width and scaled to one landscape page (see the timetable page's fitToPage). */
+.timetable-sheet.print-fit .timetable-print-head {
+  display: flex;
+  gap: 4mm;
+  align-items: center;
+  margin-bottom: 3mm;
+}
+
+.timetable-print-head .logo {
+  max-width: 22mm;
+  max-height: 16mm;
+  object-fit: contain;
+}
+
+.timetable-print-head p,
+.timetable-print-head h2 {
+  margin: 0;
+}
+
+.timetable-print-head .centre-name {
+  font-size: 13pt;
+  font-weight: 600;
+}
+
+.timetable-print-head h2 {
+  font-size: 11pt;
+}
+
+.timetable-print-head .filters {
+  font-size: 9pt;
+}
+
+.timetable-sheet.print-fit .timetable-week {
+  display: block;
+  overflow: visible;
+  margin: 0;
+  border-color: var(--print-ink);
+  border-radius: 0;
+  mask-image: none;
+}
+
+.timetable-sheet.print-fit .timetable-grid {
+  min-width: 0 !important;
+  font-size: 8pt;
+}
+
+.timetable-sheet.print-fit .timetable-grid th,
+.timetable-sheet.print-fit .timetable-grid td {
+  padding: 1mm;
+  border-color: var(--print-ink);
+}
+
+.timetable-sheet.print-fit .timetable-grid .hour-col {
+  width: 15mm;
+}
+
+.timetable-sheet.print-fit .timetable-grid th.hour {
+  font-size: 8pt;
+}
+
+.timetable-sheet.print-fit .timetable-grid thead th {
+  background: none;
+}
+
+.timetable-sheet.print-fit .timetable-grid thead th.today {
+  color: inherit;
+  box-shadow: none;
+}
+
+/* Time and group on one line, teacher and grade on the next. */
+.timetable-sheet.print-fit .slot {
+  display: block;
+  padding: 0.6mm 1mm;
+  border-color: var(--print-ink);
+  background: none;
+  color: var(--print-ink);
+  font-size: 8pt;
+  line-height: 1.3;
+  break-inside: avoid;
+}
+
+.timetable-sheet.print-fit .timetable-grid td > .slot + .slot {
+  margin-top: 1mm;
+}
+
+.timetable-sheet.print-fit .slot-time::after {
+  content: ' · ';
+}
+
+.timetable-sheet.print-fit .slot-name {
+  color: var(--print-ink);
+}
+
+.timetable-sheet.print-fit .slot-meta {
+  display: block;
+}
+
+.timetable-sheet.print-fit .slot-flag {
+  display: none;
+}
+
+@media print {
+  /* Even if printed some way that skips the fit: the grid, never the day tabs. */
+  .timetable-print-head {
+    display: flex;
+  }
+
+  .timetable-week {
+    display: block !important;
+  }
+}

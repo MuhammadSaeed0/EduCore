@@ -107,6 +107,11 @@ export const routes: Routes = [
         loadComponent: () => import('./features/groups/groups.page').then((m) => m.GroupsPage),
       },
       {
+        path: 'timetable',
+        loadComponent: () =>
+          import('./features/timetable/timetable.page').then((m) => m.TimetablePage),
+      },
+      {
         path: 'groups/new',
         canActivate: [managerGuard],
         loadComponent: () =>

@@ -50,6 +50,13 @@ const navItems: NavItem[] = [
     exact: false,
     feature: Feature.attendance,
   },
+  {
+    path: '/timetable',
+    icon: 'timetable',
+    label: 'الجدول الأسبوعي',
+    managerOnly: false,
+    exact: false,
+  },
   { path: '/teachers', icon: 'teacher', label: 'المدرسون', managerOnly: false, exact: false },
   {
     path: '/charges',
