@@ -12,11 +12,15 @@ import {
 } from '../../core/api/models';
 import { BrandingSettings } from '../../core/api/branding.api';
 import { emptyTokens } from '../../core/branding';
+import { routes } from '../../app.routes';
 import { ConfirmService } from '../../shared/confirm';
 import { type } from '../../testing/test-helpers';
 import { PlatformCentreDetailPage } from './centre-detail.page';
 import { PlatformCentreNewPage } from './centre-new.page';
 import { PlatformCentresPage } from './centres.page';
+
+/** The real centre route, so its leave guard (and when it runs) is what the tests exercise. */
+const detailRoute = routes.flatMap((r) => r.children ?? []).find((r) => r.path === 'centres/:id')!;
 
 const brandingSettings: BrandingSettings = {
   primaryColor: null,
@@ -67,7 +71,12 @@ describe('platform pages', () => {
         provideRouter([
           { path: 'centres', component: PlatformCentresPage },
           { path: 'centres/new', component: PlatformCentreNewPage },
-          { path: 'centres/:id', component: PlatformCentreDetailPage },
+          {
+            path: 'centres/:id',
+            component: PlatformCentreDetailPage,
+            canDeactivate: detailRoute.canDeactivate,
+            runGuardsAndResolvers: detailRoute.runGuardsAndResolvers,
+          },
         ]),
         provideHttpClient(),
         provideHttpClientTesting(),
@@ -192,28 +201,46 @@ describe('platform pages', () => {
       ],
     };
 
-    async function openDetail(value: PlatformCentre = centre, audit: AuditItem[] = []) {
-      const harness = await RouterTestingHarness.create('/centres/5');
+    /** Answers what the shown tab loads; the other tabs load nothing until they are opened. */
+    function flushTab(tab: string, audit: AuditItem[] = []) {
+      if (tab === 'features') {
+        http.expectOne('/api/platform/centres/5/features').flush(centreFeatures);
+      } else if (tab === 'limits') {
+        http
+          .expectOne('/api/platform/centres/5/limits')
+          .flush([{ key: 'students', name: 'الطلاب', usage: 3, value: 5, isUnlimited: false }]);
+      } else if (tab === 'branding') {
+        http.expectOne('/api/platform/centres/5/branding').flush(brandingSettings);
+      } else if (tab === 'audit') {
+        http
+          .expectOne('/api/platform/centres/5/audit?page=1')
+          .flush({ items: audit, total: audit.length, page: 1, pageSize: 50 });
+      }
+    }
+
+    async function openDetail(tab = '', value: PlatformCentre = centre, audit: AuditItem[] = []) {
+      const harness = await RouterTestingHarness.create('/centres/5' + (tab ? `?tab=${tab}` : ''));
       http.expectOne('/api/platform/centres/5').flush(value);
       http.expectOne('/api/platform/plans').flush(plans);
       await harness.fixture.whenStable();
-      http.expectOne('/api/platform/centres/5/features').flush(centreFeatures);
-      http
-        .expectOne('/api/platform/centres/5/limits')
-        .flush([{ key: 'students', name: 'الطلاب', usage: 3, value: 5, isUnlimited: false }]);
-      http.expectOne('/api/platform/centres/5/branding').flush(brandingSettings);
-      http
-        .expectOne('/api/platform/centres/5/audit?page=1')
-        .flush({ items: audit, total: audit.length, page: 1, pageSize: 50 });
+      flushTab(tab, audit);
       await harness.fixture.whenStable();
       return { harness, el: harness.routeNativeElement! };
     }
+
+    const tabs = (el: Element) =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+    const selectedTab = (el: Element) =>
+      el.querySelector('[role="tab"][aria-selected="true"]')!.textContent!.trim();
+    const tab = (el: Element, label: string) =>
+      tabs(el).find((t) => t.textContent!.trim() === label)!;
+    const url = () => TestBed.inject(Router).url;
 
     const domainsSection = (el: Element) =>
       el.querySelector('section[aria-labelledby="domains-title"]')!;
 
     it('shows the centre’s audit trail, platform actions marked', async () => {
-      const { el } = await openDetail(centre, [
+      const { el } = await openDetail('audit', centre, [
         {
           id: 3,
           createdAtUtc: '2026-12-14T08:05:00Z',
@@ -231,10 +258,12 @@ describe('platform pages', () => {
       ]);
     });
 
-    it('links to every section of the long page, the centre’s look among them', async () => {
+    it('shows one section at a time under tabs, the centre’s header always above them', async () => {
       const { harness, el } = await openDetail();
-      const shortcuts = Array.from(el.querySelectorAll<HTMLButtonElement>('.section-nav button'));
-      expect(shortcuts.map((b) => b.textContent!.trim())).toEqual([
+      expect(el.querySelector('[role="tablist"]')!.getAttribute('aria-label')).toBe(
+        'أقسام صفحة السنتر',
+      );
+      expect(tabs(el).map((t) => t.textContent!.trim())).toEqual([
         'البيانات',
         'الخطة',
         'النطاقات',
@@ -244,21 +273,114 @@ describe('platform pages', () => {
         'الشكل',
         'سجل العمليات',
       ]);
-      const branding = el.querySelector<HTMLElement>('#branding-title')!;
-      const scroll = vi.fn();
-      branding.scrollIntoView = scroll;
-      shortcuts[6].click();
+      // Only the chosen tab is in the keyboard's Tab order; the panel is labelled by it.
+      expect(tabs(el).map((t) => t.getAttribute('aria-selected'))).toEqual([
+        'true',
+        ...Array(7).fill('false'),
+      ]);
+      expect(tabs(el).map((t) => t.tabIndex)).toEqual([0, ...Array(7).fill(-1)]);
+      const panel = () => el.querySelector('[role="tabpanel"]')!;
+      expect(panel().getAttribute('aria-labelledby')).toBe('centre-tab-details');
+      expect(tabs(el)[0].getAttribute('aria-controls')).toBe(panel().id);
+      expect(panel().querySelector('#details-title')).not.toBeNull();
+      expect(el.querySelector('#plan-title')).toBeNull();
+
+      tab(el, 'الشكل').click();
       await harness.fixture.whenStable();
-      expect(scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
-      for (const id of ['details-title', 'plan-title', 'domains-title', 'managers-title']) {
-        expect(el.querySelector('#' + id)).not.toBeNull();
-      }
-      expect(el.querySelector('#features-title')).not.toBeNull();
+      expect(url()).toBe('/centres/5?tab=branding');
+      flushTab('branding');
+      await harness.fixture.whenStable();
+      expect(selectedTab(el)).toBe('الشكل');
+      expect(panel().querySelector('#branding-title')).not.toBeNull();
+      expect(el.querySelector('#details-title')).toBeNull();
+      // The header stays: name, status and the suspend button.
+      expect(el.querySelector('h1')!.textContent).toContain('سنتر النور');
+      expect(button(el, 'إيقاف السنتر')).toBeDefined();
+
+      // The details are the default tab, so their address carries no tab.
+      tab(el, 'البيانات').click();
+      await harness.fixture.whenStable();
+      expect(url()).toBe('/centres/5');
+      expect(panel().querySelector('#details-title')).not.toBeNull();
+    });
+
+    it('opens the tab in the address, and follows the address back and forward', async () => {
+      const { harness, el } = await openDetail('audit');
+      expect(selectedTab(el)).toBe('سجل العمليات');
       expect(el.querySelector('#audit-title')).not.toBeNull();
+
+      // Back/forward change only the address; the page is kept and the centre not read again.
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/centres/5?tab=plan');
+      await harness.fixture.whenStable();
+      expect(selectedTab(el)).toBe('الخطة');
+      expect(el.querySelector('#plan-title')).not.toBeNull();
+      expect(el.querySelector('#audit-title')).toBeNull();
+
+      await router.navigateByUrl('/centres/5?tab=nothing');
+      await harness.fixture.whenStable();
+      expect(selectedTab(el)).toBe('البيانات');
+      http.expectNone('/api/platform/centres/5');
+    });
+
+    it('moves the focus along the tabs with the arrow keys, Home and End', async () => {
+      const { el } = await openDetail();
+      const key = (from: HTMLElement, name: string) => {
+        from.focus();
+        from.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+        return (document.activeElement as HTMLElement).textContent!.trim();
+      };
+      const first = tabs(el)[0];
+      // Right to left: the left arrow goes to the next tab, the right one wraps to the last.
+      expect(key(first, 'ArrowLeft')).toBe('الخطة');
+      expect(key(first, 'ArrowRight')).toBe('سجل العمليات');
+      expect(key(first, 'End')).toBe('سجل العمليات');
+      expect(key(tabs(el)[7], 'Home')).toBe('البيانات');
+      expect(key(tabs(el)[7], 'ArrowLeft')).toBe('البيانات');
+      // Moving the focus opens nothing.
+      expect(selectedTab(el)).toBe('البيانات');
+      expect(url()).toBe('/centres/5');
+    });
+
+    it('asks before a tab change drops unsaved edits, by click or by the address', async () => {
+      const { harness, el } = await openDetail('limits');
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
+
+      // Nothing edited yet: no question.
+      tab(el, 'الخطة').click();
+      await harness.fixture.whenStable();
+      expect(ask).not.toHaveBeenCalled();
+      expect(url()).toBe('/centres/5?tab=plan');
+
+      tab(el, 'الحدود').click();
+      await harness.fixture.whenStable();
+      flushTab('limits');
+      await harness.fixture.whenStable();
+      type(el.querySelector<HTMLInputElement>('input[aria-label="حد الطلاب"]')!, '9');
+      await harness.fixture.whenStable();
+
+      tab(el, 'الخطة').click();
+      await harness.fixture.whenStable();
+      expect(ask).toHaveBeenCalledWith('توجد تغييرات لم تحفظ. الخروج بدون حفظ؟', 'خروج بدون حفظ');
+      expect(url()).toBe('/centres/5?tab=limits');
+      expect(selectedTab(el)).toBe('الحدود');
+      expect(el.querySelector<HTMLInputElement>('input[aria-label="حد الطلاب"]')!.value).toBe('9');
+
+      // Back/forward ask the same way.
+      await TestBed.inject(Router).navigateByUrl('/centres/5?tab=audit');
+      await harness.fixture.whenStable();
+      expect(ask).toHaveBeenCalledTimes(2);
+      expect(selectedTab(el)).toBe('الحدود');
+
+      ask.mockResolvedValue(true);
+      tab(el, 'الخطة').click();
+      await harness.fixture.whenStable();
+      expect(url()).toBe('/centres/5?tab=plan');
+      expect(el.querySelector('#plan-title')).not.toBeNull();
     });
 
     it('shows domains with the primary one marked and not removable', async () => {
-      const { el } = await openDetail();
+      const { harness, el } = await openDetail('domains');
       const section = domainsSection(el);
       const primary = section.querySelector('tr[data-host="alnoor.com"]')!;
       expect(primary.querySelector('.badge')!.textContent).toBe('أساسي');
@@ -267,6 +389,9 @@ describe('platform pages', () => {
       expect(
         Array.from(other.querySelectorAll('button')).map((b) => b.textContent!.trim()),
       ).toEqual(['جعله أساسيًا', 'حذف']);
+
+      tab(el, 'المديرون').click();
+      await harness.fixture.whenStable();
       const manager = el.querySelector('tr[data-manager="3"]')!;
       expect(
         Array.from(manager.querySelectorAll('td'))
@@ -279,7 +404,7 @@ describe('platform pages', () => {
     });
 
     it('adds a domain and clears the field; shows why one was refused', async () => {
-      const { harness, el } = await openDetail();
+      const { harness, el } = await openDetail('domains');
       const input = el.querySelector<HTMLInputElement>('#new-domain')!;
       type(input, 'alnoor.net');
       button(domainsSection(el), 'إضافة').click();
@@ -308,7 +433,7 @@ describe('platform pages', () => {
     });
 
     it('makes a domain primary, and removes one only after confirmation', async () => {
-      const { harness, el } = await openDetail();
+      const { harness, el } = await openDetail('domains');
       const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask');
 
       button(domainsSection(el), 'جعله أساسيًا').click();
@@ -361,7 +486,7 @@ describe('platform pages', () => {
     });
 
     it('changes the plan only after a different one is picked and confirmed', async () => {
-      const { harness, el } = await openDetail();
+      const { harness, el } = await openDetail('plan');
       const section = el.querySelector('section[aria-labelledby="plan-title"]')!;
       expect(button(section, 'حفظ الخطة').disabled).toBe(true);
 
@@ -379,14 +504,10 @@ describe('platform pages', () => {
       put.flush({ ...centre, planId: 2, planCode: 'full', planName: 'Full' });
       await harness.fixture.whenStable();
       expect(section.querySelector('strong')!.textContent).toBe('الكاملة');
-      // The centre's features are read again for the new plan.
-      http
-        .expectOne('/api/platform/centres/5/features')
-        .flush({ ...centreFeatures, planCode: 'full', planName: 'الكاملة' });
     });
 
     it('adds a manager with a temporary password and reloads the list', async () => {
-      const { harness, el } = await openDetail();
+      const { harness, el } = await openDetail('managers');
       type(el.querySelector<HTMLInputElement>('#manager-name')!, 'سارة');
       type(el.querySelector<HTMLInputElement>('#manager-phone')!, '01011112222');
       type(el.querySelector<HTMLInputElement>('#manager-password')!, 'Temp-pass-1');
@@ -417,7 +538,7 @@ describe('platform pages', () => {
       el.querySelector('section[aria-labelledby="managers-title"]')!;
 
     it('edits a manager, keeping the password when it is left empty', async () => {
-      const { harness, el } = await openDetail();
+      const { harness, el } = await openDetail('managers');
       button(managersSection(el), 'تعديل').click();
       await harness.fixture.whenStable();
       const name = el.querySelector<HTMLInputElement>('#edit-manager-name')!;
@@ -458,7 +579,7 @@ describe('platform pages', () => {
     });
 
     it('stops a manager after confirmation, warning that nobody else manages the centre', async () => {
-      const { harness, el } = await openDetail();
+      const { harness, el } = await openDetail('managers');
       const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
       button(managersSection(el), 'إيقاف').click();
       await harness.fixture.whenStable();
@@ -477,7 +598,7 @@ describe('platform pages', () => {
     });
 
     it('deletes a manager only after confirmation, and says why one must stay', async () => {
-      const { harness, el } = await openDetail();
+      const { harness, el } = await openDetail('managers');
       const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false);
       button(managersSection(el), 'حذف').click();
       await harness.fixture.whenStable();

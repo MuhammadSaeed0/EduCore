@@ -1,9 +1,9 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
-import { DOCUMENT } from '@angular/common';
 import { Component, OnInit, WritableSignal, inject, signal, viewChild } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Observable } from 'rxjs';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Observable, map } from 'rxjs';
 import { PlatformApi } from '../../core/api/platform.api';
 import {
   PlatformCentre,
@@ -20,8 +20,28 @@ import { BrandingEditorComponent } from '../../shared/branding-editor';
 import { FeaturesEditorComponent } from '../../shared/features-editor';
 import { LimitsEditorComponent } from '../../shared/limits-editor';
 import { HasUnsavedChanges } from '../../shared/unsaved-changes';
+import { ScrollRowDirective } from '../../shared/scroll-row';
 
-/** One centre: its details, plan, status, domains and managers. */
+/** The centre page's tabs, in order; the chosen one is kept in the address as `?tab=`. */
+const centreTabs = [
+  { id: 'details', label: 'البيانات' },
+  { id: 'plan', label: 'الخطة' },
+  { id: 'domains', label: 'النطاقات' },
+  { id: 'managers', label: 'المديرون' },
+  { id: 'features', label: 'المميزات' },
+  { id: 'limits', label: 'الحدود' },
+  { id: 'branding', label: 'الشكل' },
+  { id: 'audit', label: 'سجل العمليات' },
+] as const;
+
+type CentreTab = (typeof centreTabs)[number]['id'];
+
+/** A missing or unknown `?tab=` opens the details. */
+function readTab(value: string | null): CentreTab {
+  return centreTabs.find((t) => t.id === value)?.id ?? 'details';
+}
+
+/** One centre: its details, plan, status, domains and managers, one tab at a time. */
 @Component({
   selector: 'app-platform-centre-detail-page',
   imports: [
@@ -33,6 +53,7 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
     BrandingEditorComponent,
     FeaturesEditorComponent,
     LimitsEditorComponent,
+    ScrollRowDirective,
   ],
   template: `
     <p><a routerLink="/centres">كل السناتر</a></p>
@@ -61,291 +82,334 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
         <p class="status error" role="alert">{{ message }}</p>
       }
 
-      <nav class="section-nav" aria-label="أقسام صفحة السنتر">
-        @for (section of sections; track section.id) {
-          <button type="button" class="quiet" (click)="jumpTo(section.id)">
-            {{ section.label }}
-          </button>
-        }
-      </nav>
-
-      <section class="card" aria-labelledby="details-title">
-        <h2 id="details-title">البيانات</h2>
-        <p>
-          المعرّف: <span dir="ltr">{{ c.slug }}</span>
-        </p>
-        <form [formGroup]="details" (ngSubmit)="saveDetails(c)" novalidate>
-          <div class="form-grid">
-            <div class="field wide">
-              <label for="centre-name">اسم السنتر</label>
-              <input id="centre-name" formControlName="name" maxlength="150" />
-              <app-field-errors [errors]="detailErrors()" field="name" />
-            </div>
-            <div class="field">
-              <label for="centre-phone">التليفون</label>
-              <input id="centre-phone" formControlName="phone" dir="ltr" inputmode="tel" />
-              <app-field-errors [errors]="detailErrors()" field="phone" />
-            </div>
-            <div class="field wide">
-              <label for="centre-address">العنوان</label>
-              <input id="centre-address" formControlName="address" maxlength="300" />
-              <app-field-errors [errors]="detailErrors()" field="address" />
-            </div>
-          </div>
-          <div class="actions">
-            <button type="submit" [disabled]="busy()">حفظ البيانات</button>
-          </div>
-        </form>
-      </section>
-
-      <section class="card" aria-labelledby="plan-title">
-        <h2 id="plan-title">الخطة</h2>
-        <p>
-          الخطة الحالية: <strong>{{ plan(c.planCode) }}</strong>
-        </p>
-        <div class="field">
-          <label for="centre-plan">تغيير الخطة</label>
-          <select id="centre-plan" (change)="selectedPlan.set(+$any($event.target).value)">
-            @for (p of plans(); track p.id) {
-              <option [value]="p.id" [selected]="p.id === selectedPlan()">
-                {{ plan(p.code) }}
-              </option>
-            }
-          </select>
-        </div>
-        <p class="muted">
-          اختيارات السنتر للمميزات تبقى محفوظة؛ المميزات خارج الخطة الجديدة تتوقف تلقائيًا.
-        </p>
-        <div class="actions">
+      <div
+        appScrollRow
+        class="tabs scroll-row centre-tabs"
+        role="tablist"
+        aria-label="أقسام صفحة السنتر"
+        (keydown)="moveFocus($event)"
+      >
+        @for (tab of tabs; track tab.id) {
           <button
             type="button"
-            [disabled]="busy() || selectedPlan() === c.planId"
-            (click)="changePlan(c, selectedPlan()!)"
+            role="tab"
+            [id]="'centre-tab-' + tab.id"
+            [attr.aria-selected]="current() === tab.id"
+            [attr.aria-controls]="'centre-panel-' + tab.id"
+            [attr.tabindex]="current() === tab.id ? 0 : -1"
+            (click)="open(tab.id)"
           >
-            حفظ الخطة
+            {{ tab.label }}
           </button>
-        </div>
-      </section>
+        }
+      </div>
 
-      <section class="card" aria-labelledby="domains-title">
-        <h2 id="domains-title">النطاقات</h2>
-        <table appCardLabels class="data">
-          <thead>
-            <tr>
-              <th scope="col">النطاق</th>
-              <th scope="col"><span class="visually-hidden">إجراءات</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (d of c.domains; track d.id) {
-              <tr [attr.data-host]="d.hostName">
-                <td>
-                  <span dir="ltr">{{ d.hostName }}</span>
-                  @if (d.isPrimary) {
-                    <span class="badge">أساسي</span>
+      <div
+        role="tabpanel"
+        [id]="'centre-panel-' + current()"
+        [attr.aria-labelledby]="'centre-tab-' + current()"
+      >
+        @switch (current()) {
+          @case ('details') {
+            <section class="card" aria-labelledby="details-title">
+              <h2 id="details-title">البيانات</h2>
+              <p>
+                المعرّف: <span dir="ltr">{{ c.slug }}</span>
+              </p>
+              <form [formGroup]="details" (ngSubmit)="saveDetails(c)" novalidate>
+                <div class="form-grid">
+                  <div class="field wide">
+                    <label for="centre-name">اسم السنتر</label>
+                    <input id="centre-name" formControlName="name" maxlength="150" />
+                    <app-field-errors [errors]="detailErrors()" field="name" />
+                  </div>
+                  <div class="field">
+                    <label for="centre-phone">التليفون</label>
+                    <input id="centre-phone" formControlName="phone" dir="ltr" inputmode="tel" />
+                    <app-field-errors [errors]="detailErrors()" field="phone" />
+                  </div>
+                  <div class="field wide">
+                    <label for="centre-address">العنوان</label>
+                    <input id="centre-address" formControlName="address" maxlength="300" />
+                    <app-field-errors [errors]="detailErrors()" field="address" />
+                  </div>
+                </div>
+                <div class="actions">
+                  <button type="submit" [disabled]="busy()">حفظ البيانات</button>
+                </div>
+              </form>
+            </section>
+          }
+          @case ('plan') {
+            <section class="card" aria-labelledby="plan-title">
+              <h2 id="plan-title">الخطة</h2>
+              <p>
+                الخطة الحالية: <strong>{{ plan(c.planCode) }}</strong>
+              </p>
+              <div class="field">
+                <label for="centre-plan">تغيير الخطة</label>
+                <select id="centre-plan" (change)="selectedPlan.set(+$any($event.target).value)">
+                  @for (p of plans(); track p.id) {
+                    <option [value]="p.id" [selected]="p.id === selectedPlan()">
+                      {{ plan(p.code) }}
+                    </option>
                   }
-                </td>
-                <td class="row-actions">
-                  @if (!d.isPrimary) {
-                    <button
-                      type="button"
-                      class="secondary"
-                      [disabled]="busy()"
-                      (click)="makePrimary(c, d)"
-                    >
-                      جعله أساسيًا
-                    </button>
-                    <button
-                      type="button"
-                      class="danger"
-                      [disabled]="busy()"
-                      (click)="removeDomain(c, d)"
-                    >
-                      حذف
-                    </button>
+                </select>
+              </div>
+              <p class="muted">
+                اختيارات السنتر للمميزات تبقى محفوظة؛ المميزات خارج الخطة الجديدة تتوقف تلقائيًا.
+              </p>
+              <div class="actions">
+                <button
+                  type="button"
+                  [disabled]="busy() || selectedPlan() === c.planId"
+                  (click)="changePlan(c, selectedPlan()!)"
+                >
+                  حفظ الخطة
+                </button>
+              </div>
+            </section>
+          }
+          @case ('domains') {
+            <section class="card" aria-labelledby="domains-title">
+              <h2 id="domains-title">النطاقات</h2>
+              <table appCardLabels class="data">
+                <thead>
+                  <tr>
+                    <th scope="col">النطاق</th>
+                    <th scope="col"><span class="visually-hidden">إجراءات</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (d of c.domains; track d.id) {
+                    <tr [attr.data-host]="d.hostName">
+                      <td>
+                        <span dir="ltr">{{ d.hostName }}</span>
+                        @if (d.isPrimary) {
+                          <span class="badge">أساسي</span>
+                        }
+                      </td>
+                      <td class="row-actions">
+                        @if (!d.isPrimary) {
+                          <button
+                            type="button"
+                            class="secondary"
+                            [disabled]="busy()"
+                            (click)="makePrimary(c, d)"
+                          >
+                            جعله أساسيًا
+                          </button>
+                          <button
+                            type="button"
+                            class="danger"
+                            [disabled]="busy()"
+                            (click)="removeDomain(c, d)"
+                          >
+                            حذف
+                          </button>
+                        }
+                      </td>
+                    </tr>
                   }
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-        <form class="inline-form" [formGroup]="domain" (ngSubmit)="addDomain(c)" novalidate>
-          <div class="field">
-            <label for="new-domain">نطاق جديد</label>
-            <input
-              id="new-domain"
-              formControlName="hostName"
-              maxlength="253"
-              dir="ltr"
-              autocomplete="off"
-              placeholder="www.alnoor.com"
-            />
-            <app-field-errors [errors]="domainErrors()" field="hostName" />
-          </div>
-          <button type="submit" [disabled]="busy()">إضافة</button>
-        </form>
-      </section>
+                </tbody>
+              </table>
+              <form class="inline-form" [formGroup]="domain" (ngSubmit)="addDomain(c)" novalidate>
+                <div class="field">
+                  <label for="new-domain">نطاق جديد</label>
+                  <input
+                    id="new-domain"
+                    formControlName="hostName"
+                    maxlength="253"
+                    dir="ltr"
+                    autocomplete="off"
+                    placeholder="www.alnoor.com"
+                  />
+                  <app-field-errors [errors]="domainErrors()" field="hostName" />
+                </div>
+                <button type="submit" [disabled]="busy()">إضافة</button>
+              </form>
+            </section>
+          }
+          @case ('managers') {
+            <section class="card" aria-labelledby="managers-title">
+              <h2 id="managers-title">المديرون</h2>
+              <table appCardLabels class="data">
+                <thead>
+                  <tr>
+                    <th scope="col">الاسم</th>
+                    <th scope="col">الدخول</th>
+                    <th scope="col">الحالة</th>
+                    <th scope="col"><span class="visually-hidden">إجراءات</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (m of c.managers; track m.id) {
+                    <tr [attr.data-manager]="m.id">
+                      <td>{{ m.fullName }}</td>
+                      <td dir="ltr">{{ m.email ?? m.phone }}</td>
+                      <td>{{ m.isActive ? 'نشط' : 'موقوف' }}</td>
+                      <td class="row-actions">
+                        <button
+                          type="button"
+                          class="secondary"
+                          [disabled]="busy()"
+                          (click)="editManager(m)"
+                        >
+                          تعديل
+                        </button>
+                        <button
+                          type="button"
+                          class="secondary"
+                          [disabled]="busy()"
+                          (click)="toggleManager(c, m)"
+                        >
+                          {{ m.isActive ? 'إيقاف' : 'تفعيل' }}
+                        </button>
+                        <button
+                          type="button"
+                          class="danger"
+                          [disabled]="busy()"
+                          (click)="deleteManager(c, m)"
+                        >
+                          حذف
+                        </button>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="4">لا يوجد مدير بعد.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
 
-      <section class="card" aria-labelledby="managers-title">
-        <h2 id="managers-title">المديرون</h2>
-        <table appCardLabels class="data">
-          <thead>
-            <tr>
-              <th scope="col">الاسم</th>
-              <th scope="col">الدخول</th>
-              <th scope="col">الحالة</th>
-              <th scope="col"><span class="visually-hidden">إجراءات</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (m of c.managers; track m.id) {
-              <tr [attr.data-manager]="m.id">
-                <td>{{ m.fullName }}</td>
-                <td dir="ltr">{{ m.email ?? m.phone }}</td>
-                <td>{{ m.isActive ? 'نشط' : 'موقوف' }}</td>
-                <td class="row-actions">
-                  <button
-                    type="button"
-                    class="secondary"
-                    [disabled]="busy()"
-                    (click)="editManager(m)"
-                  >
-                    تعديل
-                  </button>
-                  <button
-                    type="button"
-                    class="secondary"
-                    [disabled]="busy()"
-                    (click)="toggleManager(c, m)"
-                  >
-                    {{ m.isActive ? 'إيقاف' : 'تفعيل' }}
-                  </button>
-                  <button
-                    type="button"
-                    class="danger"
-                    [disabled]="busy()"
-                    (click)="deleteManager(c, m)"
-                  >
-                    حذف
-                  </button>
-                </td>
-              </tr>
-            } @empty {
-              <tr>
-                <td colspan="4">لا يوجد مدير بعد.</td>
-              </tr>
-            }
-          </tbody>
-        </table>
+              @if (managerError(); as message) {
+                <p class="status error" role="alert">{{ message }}</p>
+              }
+              @if (managerDone(); as message) {
+                <p class="status success" role="status">{{ message }}</p>
+              }
 
-        @if (managerError(); as message) {
-          <p class="status error" role="alert">{{ message }}</p>
+              @if (editing(); as m) {
+                <form
+                  class="edit-manager"
+                  [formGroup]="managerEdit"
+                  (ngSubmit)="saveManager(c, m)"
+                  novalidate
+                >
+                  <h3>تعديل بيانات {{ m.fullName }}</h3>
+                  <div class="form-grid">
+                    <div class="field">
+                      <label for="edit-manager-name">الاسم</label>
+                      <input id="edit-manager-name" formControlName="fullName" maxlength="150" />
+                      <app-field-errors [errors]="editErrors()" field="fullName" />
+                    </div>
+                    <div class="field">
+                      <label for="edit-manager-email">البريد الإلكتروني</label>
+                      <input
+                        id="edit-manager-email"
+                        formControlName="email"
+                        dir="ltr"
+                        autocomplete="off"
+                      />
+                      <app-field-errors [errors]="editErrors()" field="email" />
+                    </div>
+                    <div class="field">
+                      <label for="edit-manager-phone">الموبايل</label>
+                      <input
+                        id="edit-manager-phone"
+                        formControlName="phone"
+                        dir="ltr"
+                        inputmode="tel"
+                      />
+                      <app-field-errors [errors]="editErrors()" field="phone" />
+                    </div>
+                    <div class="field">
+                      <label for="edit-manager-password">كلمة مرور مؤقتة جديدة</label>
+                      <input
+                        id="edit-manager-password"
+                        type="password"
+                        formControlName="password"
+                        dir="ltr"
+                        autocomplete="new-password"
+                      />
+                      <app-field-errors [errors]="editErrors()" field="password" />
+                    </div>
+                  </div>
+                  <p class="muted">
+                    اترك كلمة المرور فارغة لتبقى كما هي. لو غيّرتها تنتهي جلسات المدير المفتوحة خلال
+                    دقيقتين.
+                  </p>
+                  <div class="actions">
+                    <button type="submit" [disabled]="busy()">حفظ التعديل</button>
+                    <button type="button" class="secondary" (click)="editing.set(null)">
+                      رجوع
+                    </button>
+                  </div>
+                </form>
+              }
+
+              <form [formGroup]="manager" (ngSubmit)="addManager(c)" novalidate>
+                <h3>إضافة مدير</h3>
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="manager-name">الاسم</label>
+                    <input id="manager-name" formControlName="fullName" maxlength="150" />
+                    <app-field-errors [errors]="managerErrors()" field="fullName" />
+                  </div>
+                  <div class="field">
+                    <label for="manager-email">البريد الإلكتروني</label>
+                    <input
+                      id="manager-email"
+                      formControlName="email"
+                      dir="ltr"
+                      autocomplete="off"
+                    />
+                    <app-field-errors [errors]="managerErrors()" field="email" />
+                  </div>
+                  <div class="field">
+                    <label for="manager-phone">الموبايل</label>
+                    <input id="manager-phone" formControlName="phone" dir="ltr" inputmode="tel" />
+                    <app-field-errors [errors]="managerErrors()" field="phone" />
+                  </div>
+                  <div class="field">
+                    <label for="manager-password">كلمة مرور مؤقتة</label>
+                    <input
+                      id="manager-password"
+                      type="password"
+                      formControlName="password"
+                      dir="ltr"
+                      autocomplete="new-password"
+                    />
+                    <app-field-errors [errors]="managerErrors()" field="password" />
+                  </div>
+                </div>
+                <p class="muted">
+                  أرسل كلمة المرور المؤقتة للمدير بطريقة آمنة، واطلب منه تغييرها بعد أول دخول.
+                </p>
+                <div class="actions">
+                  <button type="submit" [disabled]="busy()">إضافة المدير</button>
+                </div>
+              </form>
+            </section>
+          }
+          @case ('features') {
+            <app-features-editor [centreId]="c.id" [planCode]="c.planCode" />
+          }
+          @case ('limits') {
+            <app-limits-editor [centreId]="c.id" />
+          }
+          @case ('branding') {
+            <app-branding-editor [centreId]="c.id" [name]="c.name" />
+          }
+          @case ('audit') {
+            <section class="card" aria-labelledby="audit-title">
+              <h2 id="audit-title">سجل العمليات</h2>
+              <app-audit-trail [centreId]="c.id" />
+            </section>
+          }
         }
-        @if (managerDone(); as message) {
-          <p class="status success" role="status">{{ message }}</p>
-        }
-
-        @if (editing(); as m) {
-          <form
-            class="edit-manager"
-            [formGroup]="managerEdit"
-            (ngSubmit)="saveManager(c, m)"
-            novalidate
-          >
-            <h3>تعديل بيانات {{ m.fullName }}</h3>
-            <div class="form-grid">
-              <div class="field">
-                <label for="edit-manager-name">الاسم</label>
-                <input id="edit-manager-name" formControlName="fullName" maxlength="150" />
-                <app-field-errors [errors]="editErrors()" field="fullName" />
-              </div>
-              <div class="field">
-                <label for="edit-manager-email">البريد الإلكتروني</label>
-                <input
-                  id="edit-manager-email"
-                  formControlName="email"
-                  dir="ltr"
-                  autocomplete="off"
-                />
-                <app-field-errors [errors]="editErrors()" field="email" />
-              </div>
-              <div class="field">
-                <label for="edit-manager-phone">الموبايل</label>
-                <input id="edit-manager-phone" formControlName="phone" dir="ltr" inputmode="tel" />
-                <app-field-errors [errors]="editErrors()" field="phone" />
-              </div>
-              <div class="field">
-                <label for="edit-manager-password">كلمة مرور مؤقتة جديدة</label>
-                <input
-                  id="edit-manager-password"
-                  type="password"
-                  formControlName="password"
-                  dir="ltr"
-                  autocomplete="new-password"
-                />
-                <app-field-errors [errors]="editErrors()" field="password" />
-              </div>
-            </div>
-            <p class="muted">
-              اترك كلمة المرور فارغة لتبقى كما هي. لو غيّرتها تنتهي جلسات المدير المفتوحة خلال
-              دقيقتين.
-            </p>
-            <div class="actions">
-              <button type="submit" [disabled]="busy()">حفظ التعديل</button>
-              <button type="button" class="secondary" (click)="editing.set(null)">رجوع</button>
-            </div>
-          </form>
-        }
-
-        <form [formGroup]="manager" (ngSubmit)="addManager(c)" novalidate>
-          <h3>إضافة مدير</h3>
-          <div class="form-grid">
-            <div class="field">
-              <label for="manager-name">الاسم</label>
-              <input id="manager-name" formControlName="fullName" maxlength="150" />
-              <app-field-errors [errors]="managerErrors()" field="fullName" />
-            </div>
-            <div class="field">
-              <label for="manager-email">البريد الإلكتروني</label>
-              <input id="manager-email" formControlName="email" dir="ltr" autocomplete="off" />
-              <app-field-errors [errors]="managerErrors()" field="email" />
-            </div>
-            <div class="field">
-              <label for="manager-phone">الموبايل</label>
-              <input id="manager-phone" formControlName="phone" dir="ltr" inputmode="tel" />
-              <app-field-errors [errors]="managerErrors()" field="phone" />
-            </div>
-            <div class="field">
-              <label for="manager-password">كلمة مرور مؤقتة</label>
-              <input
-                id="manager-password"
-                type="password"
-                formControlName="password"
-                dir="ltr"
-                autocomplete="new-password"
-              />
-              <app-field-errors [errors]="managerErrors()" field="password" />
-            </div>
-          </div>
-          <p class="muted">
-            أرسل كلمة المرور المؤقتة للمدير بطريقة آمنة، واطلب منه تغييرها بعد أول دخول.
-          </p>
-          <div class="actions">
-            <button type="submit" [disabled]="busy()">إضافة المدير</button>
-          </div>
-        </form>
-      </section>
-
-      <app-features-editor [centreId]="c.id" [planCode]="c.planCode" />
-
-      <app-limits-editor [centreId]="c.id" />
-
-      <app-branding-editor [centreId]="c.id" [name]="c.name" />
-
-      <section class="card" aria-labelledby="audit-title">
-        <h2 id="audit-title">سجل العمليات</h2>
-        <app-audit-trail [centreId]="c.id" />
-      </section>
+      </div>
     }
   `,
 })
@@ -360,23 +424,20 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
     );
   }
 
-  private readonly document = inject(DOCUMENT);
   private readonly api = inject(PlatformApi);
   private readonly confirm = inject(ConfirmService);
   private readonly fb = inject(NonNullableFormBuilder);
-  private readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly id = Number(this.route.snapshot.paramMap.get('id'));
 
-  /** The page is long: a row of shortcuts to each section, the centre's look among them. */
-  protected readonly sections = [
-    { id: 'details-title', label: 'البيانات' },
-    { id: 'plan-title', label: 'الخطة' },
-    { id: 'domains-title', label: 'النطاقات' },
-    { id: 'managers-title', label: 'المديرون' },
-    { id: 'features-title', label: 'المميزات' },
-    { id: 'limits-title', label: 'الحدود' },
-    { id: 'branding-title', label: 'الشكل' },
-    { id: 'audit-title', label: 'سجل العمليات' },
-  ];
+  protected readonly tabs = centreTabs;
+
+  /** Read from the address, so reload, back/forward and shared links keep the tab. */
+  protected readonly current = toSignal(
+    this.route.queryParamMap.pipe(map((params) => readTab(params.get('tab')))),
+    { initialValue: readTab(this.route.snapshot.queryParamMap.get('tab')) },
+  );
 
   protected readonly centre = signal<PlatformCentre | null>(null);
   protected readonly plans = signal<PlatformPlan[]>([]);
@@ -655,7 +716,46 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
     });
   }
 
-  protected jumpTo(id: string): void {
-    this.document.getElementById(id)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  /**
+   * Opens a tab by changing the address. Leaving a tab drops its unsaved edits, so the page's
+   * leave guard asks first; it runs on `?tab=` changes too, back/forward included.
+   */
+  protected open(tab: CentreTab): void {
+    if (tab === this.current()) {
+      return;
+    }
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab: tab === 'details' ? null : tab },
+      queryParamsHandling: 'merge',
+    });
+  }
+
+  /**
+   * Arrow keys (left is next, as the page reads right to left), Home and End move the focus
+   * along the tabs; Enter or Space opens the focused one.
+   */
+  protected moveFocus(event: KeyboardEvent): void {
+    const tabs = (event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="tab"]');
+    const list = Array.from(tabs);
+    const at = list.indexOf(event.target as HTMLElement);
+    if (at < 0) {
+      return;
+    }
+    const next =
+      event.key === 'ArrowLeft'
+        ? at + 1
+        : event.key === 'ArrowRight'
+          ? at - 1
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? list.length - 1
+              : null;
+    if (next === null) {
+      return;
+    }
+    event.preventDefault();
+    list[(next + list.length) % list.length].focus();
   }
 }

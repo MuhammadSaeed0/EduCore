@@ -34,6 +34,8 @@ export const routes: Routes = [
       {
         path: 'centres/:id',
         canDeactivate: [unsavedChangesGuard],
+        // The page's tabs live in `?tab=`: ask before a tab change drops unsaved edits too.
+        runGuardsAndResolvers: 'paramsOrQueryParamsChange',
         loadComponent: () =>
           import('./features/platform/centre-detail.page').then((m) => m.PlatformCentreDetailPage),
       },

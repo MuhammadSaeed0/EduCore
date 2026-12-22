@@ -1995,6 +1995,34 @@ tr.inline-edit td {
   font-weight: 600;
 }
 
+/* Tabs in one row that scrolls sideways when they do not fit (the centre's page on the
+   platform site), never wrapping and never widening the page. The line under them is drawn
+   inside the row, as the scrolling box would clip the tabs' overlap with a border. */
+.tabs.scroll-row {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
+.tabs.scroll-row::-webkit-scrollbar {
+  display: none;
+}
+
+.tabs.scroll-row > button {
+  flex: none;
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+
+/* The focus ring sits inside the tab, where the scrolling row does not cut it off. */
+.tabs.scroll-row > button:focus-visible {
+  outline-offset: -3px;
+}
+
 /* ---- Branding editor ----------------------------------------------------- */
 
 .branding-grid {
@@ -2654,27 +2682,6 @@ button.swatch[aria-pressed='true'] {
   }
 }
 
-/* Shortcuts along a long page; they stay in view while it scrolls. */
-.section-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 0.5rem 0;
-  background: color-mix(in srgb, var(--bg) 92%, transparent);
-  backdrop-filter: blur(6px);
-}
-
-.section-nav button {
-  border-radius: var(--radius-pill);
-}
-
-.card h2[id] {
-  scroll-margin-top: 4.5rem;
-}
-
 /* ---- Lists in a card (students) ---------------------------------------- */
 
 .card-head {
@@ -2752,15 +2759,15 @@ button.chip:hover:not(:disabled) {
   scroll-snap-align: start;
 }
 
-.chips.scroll-row.fade-left {
+.scroll-row.fade-left {
   mask-image: linear-gradient(to right, transparent, #000 2.5rem);
 }
 
-.chips.scroll-row.fade-right {
+.scroll-row.fade-right {
   mask-image: linear-gradient(to left, transparent, #000 2.5rem);
 }
 
-.chips.scroll-row.fade-left.fade-right {
+.scroll-row.fade-left.fade-right {
   mask-image: linear-gradient(
     to right,
     transparent,

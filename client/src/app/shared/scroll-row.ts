@@ -1,10 +1,10 @@
 import { AfterViewInit, Directive, ElementRef, OnDestroy, inject } from '@angular/core';
 
 /**
- * A row of chips that scrolls sideways when it does not fit (the `scroll-row` styles decide
- * when). It marks the edges that hide more chips with `fade-left` / `fade-right`, so only those
- * fade, and keeps the pressed chip (`aria-pressed="true"`) in view, at the start and whenever the
- * choice changes. Physical sides, as the fade is drawn in physical directions; both RTL and LTR
+ * A row of chips or tabs that scrolls sideways when it does not fit (the `scroll-row` styles
+ * decide when). It marks the edges that hide more of them with `fade-left` / `fade-right`, so only
+ * those fade, and keeps the chosen one (`aria-pressed` or `aria-selected` "true") in view, at the
+ * start and whenever the choice changes. Physical sides, as the fade is drawn in physical directions; both RTL and LTR
  * scroll positions are read.
  */
 @Directive({ selector: '[appScrollRow]' })
@@ -16,7 +16,7 @@ export class ScrollRowDirective implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     this.row.addEventListener('scroll', this.onScroll, { passive: true });
-    // A different chip pressed (or chips added): bring the pressed one into view.
+    // A different chip pressed or tab chosen (or some added): bring the chosen one into view.
     this.mutations = new MutationObserver(() => {
       this.showPressed();
       this.markEdges();
@@ -25,7 +25,7 @@ export class ScrollRowDirective implements AfterViewInit, OnDestroy {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ['aria-pressed'],
+      attributeFilter: ['aria-pressed', 'aria-selected'],
     });
     if (typeof ResizeObserver !== 'undefined') {
       this.resizes = new ResizeObserver(() => this.markEdges());
@@ -42,7 +42,9 @@ export class ScrollRowDirective implements AfterViewInit, OnDestroy {
   }
 
   private showPressed(): void {
-    const pressed = this.row.querySelector<HTMLElement>('[aria-pressed="true"]');
+    const pressed = this.row.querySelector<HTMLElement>(
+      '[aria-pressed="true"], [aria-selected="true"]',
+    );
     if (!pressed || this.row.scrollWidth <= this.row.clientWidth) {
       return;
     }
