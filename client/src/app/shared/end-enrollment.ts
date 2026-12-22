@@ -1,4 +1,5 @@
-import { Component, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Clock } from './clock';
 import { DateInput } from './date-input';
 
 /**
@@ -16,7 +17,7 @@ import { DateInput } from './date-input';
           تاريخ المغادرة
           <app-date-input
             [min]="enrolledOn()"
-            [value]="leftOn()"
+            [value]="leftOn() ?? defaultDate()"
             (valueChange)="leftOn.set($event)"
           />
         </label>
@@ -37,10 +38,16 @@ export class EndEnrollmentComponent {
   /** The chosen leaving date, or null for today. */
   readonly ended = output<string | null>();
 
+  private readonly today = inject(Clock).today();
   protected readonly open = signal(false);
-  protected readonly leftOn = signal('');
+  /** Null until the user picks a date. */
+  protected readonly leftOn = signal<string | null>(null);
+  /** Shown before a pick: today, or the enrolment's first day if that is still ahead. */
+  protected readonly defaultDate = computed(() =>
+    this.enrolledOn() > this.today ? this.enrolledOn() : this.today,
+  );
 
   protected confirm(): void {
-    this.ended.emit(this.leftOn() || null);
+    this.ended.emit(this.leftOn() || this.defaultDate());
   }
 }

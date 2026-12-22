@@ -130,7 +130,8 @@ export class PaymentFormPage implements OnInit {
   protected readonly balance = signal<StudentBalance | null>(null);
   protected readonly amounts = signal<Record<number, string>>({});
   protected readonly totalText = signal('');
-  protected readonly paidOn = signal('');
+  /** A payment is almost always taken today. */
+  protected readonly paidOn = signal(this.today);
   protected readonly notes = signal('');
   protected readonly saving = signal(false);
   protected readonly error = signal<string | null>(null);

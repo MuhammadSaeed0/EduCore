@@ -1,4 +1,5 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
+import { Clock } from '../../shared/clock';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -411,7 +412,9 @@ export class StudentDetailPage implements OnInit {
     return counts;
   });
   protected readonly groupId = signal<number | null>(null);
-  protected readonly enrollDate = signal('');
+  /** Most enrolments start today, so the date starts there (the server's own default too). */
+  private readonly today = inject(Clock).today();
+  protected readonly enrollDate = signal(this.today);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly actionError = signal<string | null>(null);
@@ -443,7 +446,7 @@ export class StudentDetailPage implements OnInit {
     this.error.set(null);
     this.actionError.set(null);
     this.groupId.set(null);
-    this.enrollDate.set('');
+    this.enrollDate.set(this.today);
     const id = this.id;
     // Answers for a student no longer shown are dropped.
     const current = () => id === this.id;
@@ -483,7 +486,7 @@ export class StudentDetailPage implements OnInit {
     }
     this.run(this.groupsApi.enroll(groupId, student.id, this.enrollDate() || null), () => {
       this.groupId.set(null);
-      this.enrollDate.set('');
+      this.enrollDate.set(this.today);
     });
   }
 

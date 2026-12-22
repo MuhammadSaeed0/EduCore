@@ -339,7 +339,7 @@ describe('groups pages', () => {
       el.querySelector<HTMLButtonElement>('app-end-enrollment button.danger')!.click();
 
       const end = http.expectOne('/api/groups/5/enrollments/1/end');
-      expect(end.request.body).toEqual({ leftOn: null });
+      expect(end.request.body).toEqual({ leftOn: '2026-12-13' });
       end.flush({});
       get('/api/groups/5').flush(group);
       get('/api/groups/5/enrollments').flush([]);

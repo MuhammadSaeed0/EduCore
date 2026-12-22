@@ -5,6 +5,7 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { Clock } from '../../shared/clock';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import {
@@ -290,7 +291,7 @@ describe('student pages', () => {
         guardianRelation: null,
         school: null,
         notes: null,
-        joinedOn: null,
+        joinedOn: TestBed.inject(Clock).today(),
       });
       create.flush({ ...student, id: 12 });
       expect(navigate).toHaveBeenCalledWith(['/students', 12]);
@@ -673,6 +674,31 @@ describe('student pages', () => {
       expect(enroll.request.body).toEqual({ studentId: 7, enrolledOn: '2026-12-01' });
       enroll.flush({});
       http.expectOne('/api/students/7').flush(student);
+    });
+
+    it('starts the enrolment date at today, and goes back to today after enrolling', async () => {
+      const today = TestBed.inject(Clock).today();
+      const { harness, el } = await openDetail('Employee');
+      const date = () => el.querySelector<HTMLInputElement>('#enroll-date')!;
+      expect(date().value).toBe(today);
+
+      choose(el.querySelector<HTMLSelectElement>('#enroll-group')!, 'فيزياء أولى · منى حسن');
+      type(date(), '2026-12-01');
+      await harness.fixture.whenStable();
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      http.expectOne('/api/groups/6/enrollments').flush({});
+      http.expectOne('/api/students/7').flush(student);
+      await harness.fixture.whenStable();
+      expect(date().value).toBe(today);
+
+      // Left untouched, today is what is sent.
+      choose(el.querySelector<HTMLSelectElement>('#enroll-group')!, 'فيزياء أولى · منى حسن');
+      await harness.fixture.whenStable();
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      expect(http.expectOne('/api/groups/6/enrollments').request.body).toEqual({
+        studentId: 7,
+        enrolledOn: today,
+      });
     });
 
     it('shows why enrolling failed', async () => {

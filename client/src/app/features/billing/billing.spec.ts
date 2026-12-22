@@ -139,7 +139,7 @@ describe('billing pages', () => {
       const request = http.expectOne('/api/payments');
       expect(request.request.body).toEqual({
         studentId: 7,
-        paidOn: null,
+        paidOn: '2026-12-13',
         notes: 'نقدًا',
         allocations: [
           { chargeId: 2, amountPiasters: 20000 },

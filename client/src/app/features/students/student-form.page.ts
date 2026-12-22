@@ -6,6 +6,7 @@ import { CatalogApi } from '../../core/api/catalog.api';
 import { Grade, SimilarStudent, Student, StudentInput } from '../../core/api/models';
 import { StudentsApi } from '../../core/api/students.api';
 import { FieldErrors, readApiFailure } from '../../shared/errors';
+import { Clock } from '../../shared/clock';
 import { FieldErrorsComponent } from '../../shared/field-errors';
 import { DateInput } from '../../shared/date-input';
 
@@ -175,7 +176,8 @@ export class StudentFormPage implements OnInit {
     phone: '',
     gradeId: inject(NonNullableFormBuilder).control<number | null>(null),
     school: '',
-    joinedOn: '',
+    // A new student joins today unless told otherwise; editing loads the saved date.
+    joinedOn: inject(Clock).today(),
     guardianName: '',
     guardianPhone: '',
     guardianRelation: '',
