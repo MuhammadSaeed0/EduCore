@@ -86,7 +86,9 @@ describe('attendance page', () => {
   }
 
   const button = (el: HTMLElement, text: string) =>
-    Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.trim() === text)!;
+    Array.from(el.querySelectorAll('button')).find(
+      (b) => b.textContent!.trim() === text || b.getAttribute('aria-label') === text,
+    )!;
   const choice = (el: HTMLElement, name: string, label: string) =>
     Array.from(el.querySelectorAll('tbody tr'))
       .find((r) => r.querySelector('td')!.textContent!.trim() === name)!
@@ -226,6 +228,70 @@ describe('attendance page', () => {
     await harness.fixture.whenStable();
     expect(el.querySelector('#sheet-title')!.textContent).toContain('12/12/2026');
     expect(button(el, 'اليوم التالي').disabled).toBe(false);
+  });
+
+  describe('with a weekly schedule', () => {
+    // Saturday and Tuesday; 2026-12-13 is a Sunday.
+    const scheduled: Group = {
+      ...group,
+      schedules: [
+        { day: 6, startTime: '16:00:00', endTime: '17:30:00' },
+        { day: 2, startTime: '16:00:00', endTime: '17:30:00' },
+      ],
+    };
+
+    async function openScheduled(date: string, value: SessionSheet) {
+      await signInAs('Employee');
+      const harness = await RouterTestingHarness.create(`/groups/5/attendance/${date}`);
+      http.expectOne('/api/groups/5').flush(scheduled);
+      http.expectOne(`/api/groups/5/sessions/${date}`).flush(value);
+      await harness.fixture.whenStable();
+      return { harness, el: harness.routeNativeElement! };
+    }
+
+    it('steps to the group’s previous and next meeting days', async () => {
+      const { harness, el } = await openScheduled('2026-12-08', sheet('2026-12-08', true));
+      expect(button(el, 'الموعد التالي للمجموعة').disabled).toBe(false);
+      expect(el.querySelector('.off-schedule')).toBeNull();
+
+      button(el, 'الموعد السابق للمجموعة').click();
+      await harness.fixture.whenStable();
+      http.expectOne('/api/groups/5/sessions/2026-12-05').flush(sheet('2026-12-05', true));
+      await harness.fixture.whenStable();
+
+      button(el, 'الموعد التالي للمجموعة').click();
+      await harness.fixture.whenStable();
+      http.expectOne('/api/groups/5/sessions/2026-12-08').flush(sheet('2026-12-08', true));
+      await harness.fixture.whenStable();
+
+      // From Tuesday the 8th the next meeting is Saturday the 12th, still not after today.
+      button(el, 'الموعد التالي للمجموعة').click();
+      await harness.fixture.whenStable();
+      http.expectOne('/api/groups/5/sessions/2026-12-12').flush(sheet('2026-12-12', true));
+      await harness.fixture.whenStable();
+      // The next meeting after that (Tuesday the 15th) is after today.
+      expect(button(el, 'الموعد التالي للمجموعة').disabled).toBe(true);
+    });
+
+    it('notes a new sheet on a day the group does not meet, and still allows it', async () => {
+      const { harness, el } = await openScheduled('2026-12-13', sheet('2026-12-13'));
+      const note = el.querySelector('.off-schedule')!;
+      expect(note.textContent).toContain('ليس من مواعيد المجموعة (السبت والثلاثاء)');
+      expect(button(el, 'حفظ الحضور')).toBeDefined();
+
+      const goNearest = note.querySelector('button')!;
+      expect(goNearest.textContent).toContain('12/12/2026');
+      goNearest.click();
+      await harness.fixture.whenStable();
+      http.expectOne('/api/groups/5/sessions/2026-12-12').flush(sheet('2026-12-12'));
+      await harness.fixture.whenStable();
+      expect(el.querySelector('.off-schedule')).toBeNull();
+    });
+
+    it('does not note a day that already has a recorded sheet', async () => {
+      const { el } = await openScheduled('2026-12-10', sheet('2026-12-10', true));
+      expect(el.querySelector('.off-schedule')).toBeNull();
+    });
   });
 
   it('asks before leaving a day with unsaved changes', async () => {

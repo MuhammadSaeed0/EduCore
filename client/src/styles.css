@@ -1605,13 +1605,71 @@ legend {
 
 /* ---- Attendance ------------------------------------------------------- */
 
+/* The attendance date bar: [previous] [date] [next] on one row at every width. */
 .date-nav {
+  display: flex;
+  flex-wrap: nowrap;
   align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
 }
 
-.date-nav label:not(.toggle) {
-  display: inline;
+.date-field {
+  flex: 0 1 auto;
   min-width: 0;
+}
+
+.date-step {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 30rem) {
+  .date-nav {
+    justify-content: space-between;
+  }
+
+  .date-step {
+    padding-inline: 0.7rem;
+  }
+
+  .date-step-text {
+    display: none;
+  }
+
+  /* Narrow phones: the dd/mm/yyyy reading goes under the field, inside the same row. */
+  .date-field {
+    flex: 1 1 auto;
+  }
+
+  .date-field .date-input {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 0.15rem;
+  }
+
+  .date-field .date-input input {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+/* A day the group does not meet on: a calm note, with a way to its nearest meeting day. */
+.off-schedule {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1rem;
+  border-inline-start: 4px solid var(--primary);
+}
+
+.off-schedule p {
+  margin: 0;
 }
 
 .status.success {

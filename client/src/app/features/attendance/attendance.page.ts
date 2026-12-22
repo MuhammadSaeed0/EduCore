@@ -5,12 +5,13 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AttendanceApi } from '../../core/api/attendance.api';
 import { GroupsApi } from '../../core/api/groups.api';
 import { AttendanceStatus, Group, SessionSheet } from '../../core/api/models';
-import { Clock, addDays, isIsoDate } from '../../shared/clock';
+import { Clock, isIsoDate, weekdayOf } from '../../shared/clock';
 import { ConfirmService } from '../../shared/confirm';
 import { DateInput } from '../../shared/date-input';
 import { failureText, readApiFailure } from '../../shared/errors';
 import { attendanceNames, formatDate } from '../../shared/format';
 import { HasUnsavedChanges } from '../../shared/unsaved-changes';
+import { meetingDays, meetingDaysText, nearestMeeting, stepMeeting } from './scheduled-days';
 
 type Marks = Record<number, AttendanceStatus | null>;
 
@@ -34,29 +35,52 @@ export const notesMaxLength = 500;
       </h1>
     </div>
 
-    <div class="toolbar date-nav">
-      <button type="button" class="secondary" (click)="shift(-1)" [disabled]="!validDate()">
-        اليوم السابق
-      </button>
-      <label for="session-date">التاريخ</label>
-      <app-date-input
-        inputId="session-date"
-        [value]="validDate() ? date() : ''"
-        [max]="today"
-        (valueChange)="pick($event)"
-      />
+    <div class="date-nav">
       <button
         type="button"
-        class="secondary"
-        (click)="shift(1)"
-        [disabled]="!validDate() || date() >= today"
+        class="secondary date-step"
+        [attr.aria-label]="stepLabel(-1)"
+        [title]="stepLabel(-1)"
+        (click)="step(-1)"
+        [disabled]="!previous()"
       >
-        اليوم التالي
+        <span aria-hidden="true">→</span><span class="date-step-text">السابق</span>
+      </button>
+      <div class="date-field">
+        <label for="session-date" class="visually-hidden">التاريخ</label>
+        <app-date-input
+          inputId="session-date"
+          [value]="validDate() ? date() : ''"
+          [max]="today"
+          (valueChange)="pick($event)"
+        />
+      </div>
+      <button
+        type="button"
+        class="secondary date-step"
+        [attr.aria-label]="stepLabel(1)"
+        [title]="stepLabel(1)"
+        (click)="step(1)"
+        [disabled]="!next()"
+      >
+        <span class="date-step-text">التالي</span><span aria-hidden="true">←</span>
       </button>
     </div>
 
     @if (problem(); as message) {
       <p class="status error" role="alert">{{ message }}</p>
+    }
+
+    @if (offSchedule(); as nearest) {
+      <div class="status notice off-schedule" role="status">
+        <p>
+          هذا اليوم ليس من مواعيد المجموعة ({{ daysText() }}). يمكنك تسجيل حصة تعويضية فيه، أو
+          الانتقال إلى أقرب موعد.
+        </p>
+        <button type="button" class="secondary" (click)="go(nearest)">
+          الذهاب إلى <span dir="ltr">{{ formatDate(nearest) }}</span>
+        </button>
+      </div>
     }
 
     @if (sheet(); as s) {
@@ -193,6 +217,29 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
     return counts;
   });
 
+  /** The weekdays the group meets on. */
+  private readonly days = computed(() => meetingDays(this.group()));
+  protected readonly daysText = computed(() => meetingDaysText(this.days()));
+  protected readonly previous = computed(() =>
+    this.validDate() ? stepMeeting(this.date(), -1, this.days(), this.today) : null,
+  );
+  protected readonly next = computed(() =>
+    this.validDate() ? stepMeeting(this.date(), 1, this.days(), this.today) : null,
+  );
+
+  /**
+   * A new sheet on a day the group does not meet: the nearest meeting day to offer instead.
+   * Recording stays possible (make-up sessions).
+   */
+  protected readonly offSchedule = computed(() => {
+    const sheet = this.sheet();
+    const days = this.days();
+    if (!sheet || sheet.exists || days.size === 0 || days.has(weekdayOf(sheet.date))) {
+      return null;
+    }
+    return nearestMeeting(sheet.date, days, this.today);
+  });
+
   protected readonly unmarked = computed(
     () => Object.values(this.marks()).filter((status) => status === null).length,
   );
@@ -232,8 +279,22 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
     this.savedMessage.set(null);
   }
 
-  protected shift(days: number): void {
-    this.go(addDays(this.date(), days));
+  protected step(direction: -1 | 1): void {
+    const target = direction < 0 ? this.previous() : this.next();
+    if (target) {
+      this.go(target);
+    }
+  }
+
+  protected stepLabel(direction: -1 | 1): string {
+    const scheduled = this.days().size > 0;
+    return direction < 0
+      ? scheduled
+        ? 'الموعد السابق للمجموعة'
+        : 'اليوم السابق'
+      : scheduled
+        ? 'الموعد التالي للمجموعة'
+        : 'اليوم التالي';
   }
 
   protected pick(value: string): void {
@@ -308,7 +369,7 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
     }
   }
 
-  private go(date: string): void {
+  protected go(date: string): void {
     void this.router.navigate(['/groups', this.groupId, 'attendance', date]);
   }
 
