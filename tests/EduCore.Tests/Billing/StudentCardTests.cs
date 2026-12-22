@@ -286,7 +286,7 @@ public sealed class StudentCardTests(ApiFixture fixture)
     public async Task Students_and_groups_are_numbered_from_one_in_each_centre_even_when_added_together()
     {
         using var manager = await ManagerAsync();
-        var created = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => StudentAsync(manager, null)));
+        var created = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => StudentAsync(manager, null)));
 
         await using var db = fixture.CreateDbContext();
         foreach (var centre in new[] { fixture.Centres.Alnoor.Id, fixture.Centres.Mostakbal.Id })
@@ -298,7 +298,7 @@ public sealed class StudentCardTests(ApiFixture fixture)
         }
 
         var numbers = await db.Students.IgnoreQueryFilters().Where(s => created.Contains(s.Id)).Select(s => s.Number).ToListAsync();
-        Assert.Equal(6, numbers.Distinct().Count());
+        Assert.Equal(created.Length, numbers.Distinct().Count());
     }
 
     [Fact]

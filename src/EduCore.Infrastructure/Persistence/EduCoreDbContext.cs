@@ -121,8 +121,11 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
         where T : class, ITenantEntity =>
         builder.Entity<T>().HasQueryFilter(TenantFilter, e => e.CentreId == CurrentCentreId);
 
-    /// <summary>Tries to give new students and groups their numbers; a race for the same number retries.</summary>
-    private const int NumberAttempts = 5;
+    /// <summary>
+    /// Tries to give new students and groups their numbers. A race for the same number retries;
+    /// each round at least one of the racing saves wins, so this covers a crowd of them.
+    /// </summary>
+    private const int NumberAttempts = 12;
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
@@ -158,7 +161,9 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
             }
             catch (DbUpdateException exception) when (attempt < NumberAttempts && IsNumberRace(exception))
             {
-                // Another request took the same number at the same moment: number again and retry.
+                // Another request took the same number at the same moment: number again and retry,
+                // after a short random pause so the racing saves spread out.
+                await Task.Delay(Random.Shared.Next(5, 20 * attempt), cancellationToken);
             }
         }
     }
