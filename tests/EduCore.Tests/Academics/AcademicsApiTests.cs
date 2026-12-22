@@ -316,18 +316,35 @@ public sealed class AcademicsApiTests(ApiFixture fixture)
         var part = guardianPhone[3..9];
         var arabicPart = string.Concat(part.Select(c => (char)('\u0660' + (c - '0'))));
 
-        foreach (var term in new[] { part, arabicPart, guardianPhone })
+        // Any part of the number: short, Arabic digits, spaced or dashed, or written with +20 / 0020.
+        foreach (var term in new[] { part, arabicPart, guardianPhone, guardianPhone[^3..], $"{guardianPhone[..4]} {guardianPhone[4..8]}",
+            $"{guardianPhone[..4]}-{guardianPhone[4..]}", "+20 " + guardianPhone[1..7], "0020" + guardianPhone[1..] })
         {
             var found = await ReadAsync<PagedResult<StudentListItem>>(
                 await browser.GetAsync($"/api/students?search={Uri.EscapeDataString(term)}&pageSize=100"), HttpStatusCode.OK);
             Assert.Contains(student.Id, found.Items.Select(s => s.Id));
         }
 
-        // Fewer than four digits is not treated as a phone number.
-        var tooShort = await ReadAsync<PagedResult<StudentListItem>>(
-            await browser.GetAsync($"/api/students?search={guardianPhone[4..7]}&pageSize=100"), HttpStatusCode.OK);
-        Assert.DoesNotContain(student.Id, tooShort.Items.Select(s => s.Id));
+        // Digits that are not in the number find nothing.
+        var other = await ReadAsync<PagedResult<StudentListItem>>(
+            await browser.GetAsync($"/api/students?search=0129-{(guardianPhone[4] == '9' ? '8' : '9')}{guardianPhone[5..]}&pageSize=100"), HttpStatusCode.OK);
+        Assert.DoesNotContain(student.Id, other.Items.Select(s => s.Id));
     }
+
+    [Theory]
+    [InlineData("262", "262")]
+    [InlineData("\u0660\u0661\u0661\u0662", "0112")]
+    [InlineData("0112 093-9262", "01120939262")]
+    [InlineData("(0112) 093.9262", "01120939262")]
+    [InlineData("+20 112 09", "011209")]
+    [InlineData("+2", "2")]
+    [InlineData("00201120939262", "01120939262")]
+    [InlineData("\u0623\u062d\u0645\u062f", null)]
+    [InlineData("\u0623\u062d\u0645\u062f 0112", null)]
+    [InlineData("01+12", null)]
+    [InlineData(" - ", null)]
+    public void A_search_is_read_as_part_of_a_phone_only_when_it_is_digits(string search, string? expected) =>
+        Assert.Equal(expected, EduCore.Infrastructure.Identity.LoginIdentifier.PhoneSearchDigits(search));
 
     [Fact]
     public async Task Grade_and_subject_names_are_unique_within_the_centre()

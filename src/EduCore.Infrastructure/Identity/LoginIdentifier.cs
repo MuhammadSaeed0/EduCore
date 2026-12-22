@@ -57,4 +57,48 @@ public static class LoginIdentifier
 
         return number.Length is >= MinPhoneDigits and <= MaxPhoneDigits ? number : null;
     }
+
+    /// <summary>
+    /// Reads a search box as part of a phone number: digits of any count (Arabic digits allowed),
+    /// with spaces, dashes, dots or brackets between them and an optional leading "+". A leading
+    /// "+20" or "0020" becomes "0", as phones are stored. Null when the text is not only that, so
+    /// it is searched as a name instead (names never hold digits).
+    /// </summary>
+    public static string? PhoneSearchDigits(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var digits = new StringBuilder(value.Length);
+        var leadingPlus = false;
+        foreach (var ch in value.Trim())
+        {
+            if (char.IsDigit(ch))
+            {
+                digits.Append(((int)char.GetNumericValue(ch)).ToString(CultureInfo.InvariantCulture));
+            }
+            else if (ch == '+' && digits.Length == 0 && !leadingPlus)
+            {
+                leadingPlus = true;
+            }
+            else if (ch is not (' ' or '-' or '(' or ')' or '.'))
+            {
+                return null;
+            }
+        }
+
+        var number = digits.ToString();
+        if (leadingPlus && number.StartsWith("20", StringComparison.Ordinal))
+        {
+            number = "0" + number[2..];
+        }
+        else if (number.StartsWith("0020", StringComparison.Ordinal))
+        {
+            number = "0" + number[4..];
+        }
+
+        return number.Length > 0 ? number : null;
+    }
 }

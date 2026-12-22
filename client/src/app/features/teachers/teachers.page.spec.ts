@@ -58,4 +58,21 @@ describe('TeachersPage', () => {
     TestBed.tick();
     expect(names()).toEqual(['أحمد علي']);
   });
+
+  it('finds a teacher by any part of the phone, however it is typed', async () => {
+    const el = await render('Employee');
+    const search = el.querySelector<HTMLInputElement>('input[type=search]')!;
+    const names = () =>
+      Array.from(el.querySelectorAll('tbody tr td:first-child')).map((td) => td.textContent);
+
+    for (const term of ['222', '0122 2222', '0122-222', '+20 122', '00201222222222']) {
+      type(search, term);
+      TestBed.tick();
+      expect(names(), term).toEqual(['منى حسن']);
+    }
+
+    type(search, '333');
+    TestBed.tick();
+    expect(names()).toEqual(['لا يوجد مدرسون.']);
+  });
 });

@@ -116,6 +116,25 @@ export function toWesternDigits(text: string): string {
     .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
 }
 
+/**
+ * Reads a search box as part of a phone number, like the server does: digits of any count
+ * (Arabic digits allowed) with spaces, dashes, dots or brackets between them and an optional
+ * leading "+"; a leading "+20" or "0020" becomes "0", as phones are stored. Null otherwise.
+ */
+export function phoneSearchDigits(text: string): string | null {
+  const value = toWesternDigits(text.trim());
+  if (!/^\+?[\d\s().-]*$/.test(value)) {
+    return null;
+  }
+  let digits = value.replace(/\D/g, '');
+  if (value.startsWith('+') && digits.startsWith('20')) {
+    digits = '0' + digits.slice(2);
+  } else if (digits.startsWith('0020')) {
+    digits = '0' + digits.slice(4);
+  }
+  return digits || null;
+}
+
 export function roleName(role: string): string {
   return (
     (

@@ -8,7 +8,7 @@ import { TeachersApi } from '../../core/api/teachers.api';
 import { ConfirmService } from '../../shared/confirm';
 import { FieldErrors, readApiFailure } from '../../shared/errors';
 import { FieldErrorsComponent } from '../../shared/field-errors';
-import { toWesternDigits } from '../../shared/format';
+import { phoneSearchDigits, toWesternDigits } from '../../shared/format';
 
 /** Teachers of the centre. Everyone can view; managers add, edit, archive and restore. */
 @Component({
@@ -158,11 +158,9 @@ export class TeachersPage implements OnInit {
     if (!term) {
       return this.teachers();
     }
-    const digits = term.replace(/\D/g, '');
-    return this.teachers().filter(
-      (t) =>
-        t.fullName.toLowerCase().includes(term) ||
-        (digits.length > 0 && (t.phone ?? '').includes(digits)),
+    const digits = phoneSearchDigits(term);
+    return this.teachers().filter((t) =>
+      digits !== null ? (t.phone ?? '').includes(digits) : t.fullName.toLowerCase().includes(term),
     );
   });
 

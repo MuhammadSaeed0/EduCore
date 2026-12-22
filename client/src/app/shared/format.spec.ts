@@ -5,6 +5,7 @@ import {
   moneyInput,
   nextMonth,
   parseMoney,
+  phoneSearchDigits,
   toApiTime,
   toInputTime,
   toWesternDigits,
@@ -60,6 +61,18 @@ describe('format', () => {
   it('converts Arabic-Indic and Eastern Arabic-Indic digits', () => {
     expect(toWesternDigits('٠١٢٣٤٥٦٧٨٩')).toBe('0123456789');
     expect(toWesternDigits('۰۱۲۳۴۵۶۷۸۹')).toBe('0123456789');
+  });
+
+  it('reads a search as part of a phone only when it is digits', () => {
+    expect(phoneSearchDigits('262')).toBe('262');
+    expect(phoneSearchDigits('٠١١٢')).toBe('0112');
+    expect(phoneSearchDigits(' 0112 093-9262 ')).toBe('01120939262');
+    expect(phoneSearchDigits('(0112) 093.9262')).toBe('01120939262');
+    expect(phoneSearchDigits('+20 112 09')).toBe('011209');
+    expect(phoneSearchDigits('00201120939262')).toBe('01120939262');
+    for (const text of ['أحمد', 'أحمد 0112', '01+12', ' - ', '']) {
+      expect(phoneSearchDigits(text)).toBeNull();
+    }
   });
 
   it('formats API dates as day/month/year', () => {
