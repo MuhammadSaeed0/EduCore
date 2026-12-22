@@ -40,24 +40,22 @@ function readPaper(): Paper {
     }
 
     @if (payment(); as p) {
-      <div class="page-header no-print">
-        <p><a [routerLink]="['/students', p.studentId]">العودة إلى الطالب</a></p>
-        <div class="actions">
-          <label class="toggle">
-            حجم الطباعة
-            <select [value]="paper()" (change)="setPaper($any($event.target).value)">
-              <option value="a5">ورق A5</option>
-              <option value="thermal">طابعة إيصالات 80 مم</option>
-            </select>
-          </label>
-          <button type="button" (click)="print()">طباعة</button>
-          <a
-            class="button secondary"
-            routerLink="/payments/new"
-            [queryParams]="{ studentId: p.studentId }"
-            >دفعة أخرى</a
-          >
-        </div>
+      <p class="no-print"><a [routerLink]="['/students', p.studentId]">العودة إلى الطالب</a></p>
+      <div class="receipt-toolbar no-print">
+        <label class="paper">
+          حجم الطباعة
+          <select [value]="paper()" (change)="setPaper($any($event.target).value)">
+            <option value="a5">ورق A5</option>
+            <option value="thermal">طابعة إيصالات 80 مم</option>
+          </select>
+        </label>
+        <button type="button" (click)="print()">طباعة</button>
+        <a
+          class="button secondary"
+          routerLink="/payments/new"
+          [queryParams]="{ studentId: p.studentId }"
+          >دفعة أخرى</a
+        >
       </div>
 
       <article

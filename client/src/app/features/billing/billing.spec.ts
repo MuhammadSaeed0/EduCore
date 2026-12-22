@@ -261,7 +261,7 @@ describe('billing pages', () => {
       localStorage.removeItem('educore.receiptPaper');
       const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
       const { harness, el } = await openReceipt('Employee');
-      const paper = el.querySelector<HTMLSelectElement>('.page-header select')!;
+      const paper = el.querySelector<HTMLSelectElement>('.receipt-toolbar select')!;
       expect(paper.value).toBe('a5');
       expect(el.querySelector('.receipt')!.classList).not.toContain('thermal');
 

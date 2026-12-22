@@ -1876,6 +1876,49 @@ tr.inline-edit td {
   background: var(--surface-2);
 }
 
+/* The receipt's toolbar: paper size, print and another payment on one line, the buttons as tall
+   as the select beside them. On phones the paper size takes the first row, the buttons share the
+   second. Hidden when printing (no-print). */
+.receipt-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  margin-bottom: 1.25rem;
+}
+
+.receipt-toolbar .paper {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.receipt-toolbar .paper select {
+  width: auto;
+  min-width: 13rem;
+}
+
+.receipt-toolbar :is(button, .button) {
+  min-height: 2.5rem;
+}
+
+@media (max-width: 48rem) {
+  .receipt-toolbar .paper {
+    flex: 1 1 100%;
+  }
+
+  .receipt-toolbar .paper select {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .receipt-toolbar :is(button, .button) {
+    flex: 1 1 0;
+  }
+}
+
 .receipt header {
   display: grid;
   gap: 0.25rem;
