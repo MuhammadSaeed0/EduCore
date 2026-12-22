@@ -3,6 +3,7 @@ import { authGuard, guestGuard, managerGuard, platformSuperAdminGuard } from './
 import { Feature, featureGuard } from './core/features';
 import { siteMatch } from './core/site';
 import { unsavedChangesGuard } from './shared/unsaved-changes';
+import { reportsStartGuard } from './features/reports/reports-start.guard';
 
 const notFoundPage = () => import('./pages/not-found/not-found.page').then((m) => m.NotFoundPage);
 const passwordPage = () => import('./pages/password/password.page').then((m) => m.PasswordPage);
@@ -168,7 +169,12 @@ export const routes: Routes = [
         canActivate: [featureGuard(Feature.billing)],
         loadComponent: () => import('./features/billing/receipt.page').then((m) => m.ReceiptPage),
       },
-      { path: 'reports', pathMatch: 'full', redirectTo: 'reports/overdue' },
+      { path: 'reports', pathMatch: 'full', canActivate: [reportsStartGuard], children: [] },
+      {
+        path: 'reports/absences',
+        canActivate: [featureGuard(Feature.attendance)],
+        loadComponent: () => import('./features/reports/absences.page').then((m) => m.AbsencesPage),
+      },
       {
         path: 'reports/overdue',
         canActivate: [featureGuard(Feature.billing)],

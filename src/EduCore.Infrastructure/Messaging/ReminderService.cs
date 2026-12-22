@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using EduCore.Domain.Centres;
+using EduCore.Infrastructure.Attendance;
 using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Persistence;
@@ -21,12 +22,16 @@ public sealed record ReminderTemplateInput(string? Template);
 /// <param name="Text">The reminder, ready to send.</param>
 public sealed record PaymentReminder(string Phone, string Text, int RemainingPiasters);
 
+/// <param name="Absent">Unexcused absences in the month, in the groups the student is still in.</param>
+public sealed record AbsenceReminder(string Phone, string Text, int Absent);
+
 /// <summary>
 /// WhatsApp payment reminders to guardians. No message is sent from here: the reminder is
 /// built on the server from the centre's own figures, and the staff member sends it from
 /// WhatsApp themselves. Each reminder prepared is recorded in the audit trail.
 /// </summary>
-public sealed partial class ReminderService(EduCoreDbContext db, ITenantContext tenant, CentreClock clock, AuditLog audit)
+public sealed partial class ReminderService(
+    EduCoreDbContext db, ITenantContext tenant, CentreClock clock, AuditLog audit, AbsenceReportService absences)
 {
     public const string StudentName = "{اسم_الطالب}";
     public const string GuardianName = "{ولي_الأمر}";
@@ -44,6 +49,13 @@ public sealed partial class ReminderService(EduCoreDbContext db, ITenantContext 
         $"السلام عليكم {GuardianName}\n" +
         $"نحب نفكّر حضرتك إن على {StudentName} مبلغ {Amount} عن {MonthsOwed}.\n" +
         "برجاء السداد في أقرب وقت، ولو حضرتك دفعت تجاهل الرسالة دي.\n" +
+        $"{CentreName} - {CentrePhone}";
+
+    /// <summary>Absence reminders have one fixed wording, filled from the month's attendance.</summary>
+    public static readonly string AbsenceTemplate =
+        "السلام عليكم {ولي_الأمر}\n" +
+        "نحب نبلغ حضرتك إن {اسم_الطالب} غاب {عدد_الحصص} بدون عذر في {الشهر}: {المجموعات}.\n" +
+        "لو في سبب للغياب برجاء التواصل معانا.\n" +
         $"{CentreName} - {CentrePhone}";
 
     private static readonly string[] MonthNames =
@@ -144,6 +156,70 @@ public sealed partial class ReminderService(EduCoreDbContext db, ITenantContext 
 
         return Result<PaymentReminder>.Ok(new PaymentReminder(phone, text, remaining));
     }
+
+    /// <summary>
+    /// The reminder about a student's unexcused absences in a month, to the guardian's mobile or
+    /// else the student's. Counted like the absence report: only groups the student is still in.
+    /// </summary>
+    public async Task<Result<AbsenceReminder>> PrepareAbsenceAsync(int studentId, DateOnly month, CancellationToken cancellationToken = default)
+    {
+        var student = await db.Students.AsNoTracking().Where(s => s.Id == studentId)
+            .Select(s => new { s.Id, s.FullName, s.GuardianName, s.Phone, s.GuardianPhone })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (student is null)
+        {
+            return Result<AbsenceReminder>.NotFound();
+        }
+
+        var report = await absences.ReportAsync(new AbsenceQuery(month, MinAbsences: 1, StudentId: studentId), cancellationToken);
+        var row = report.Items.SingleOrDefault();
+        if (row is null || row.Absent == 0)
+        {
+            return Result<AbsenceReminder>.Conflict("student", ErrorCodes.NoAbsences);
+        }
+
+        var phone = WhatsAppNumber(student.GuardianPhone) ?? WhatsAppNumber(student.Phone);
+        if (phone is null)
+        {
+            return Result<AbsenceReminder>.Conflict("phone", ErrorCodes.NoMobile);
+        }
+
+        var centreId = tenant.CentreId;
+        var centre = await db.Centres.AsNoTracking().Where(c => c.Id == centreId)
+            .Select(c => new { c.Name, c.Phone })
+            .FirstAsync(cancellationToken);
+        var groups = row.Groups.Where(g => g.Absent > 0)
+            .Select(g => $"{g.GroupName} {SessionsText(g.Absent)}");
+        var text = Render(AbsenceTemplate, new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["{ولي_الأمر}"] = student.GuardianName ?? "",
+            ["{اسم_الطالب}"] = student.FullName,
+            ["{عدد_الحصص}"] = SessionsText(row.Absent),
+            ["{الشهر}"] = FormatMonths([report.Month]),
+            ["{المجموعات}"] = string.Join("، ", groups),
+            [CentreName] = centre.Name,
+            [CentrePhone] = centre.Phone ?? "",
+        });
+
+        audit.Record(AuditActions.AbsenceReminderSent, "Student", student.Id, new
+        {
+            student.FullName,
+            Month = Months.Format(report.Month),
+            row.Absent,
+        });
+        await db.SaveChangesAsync(cancellationToken);
+
+        return Result<AbsenceReminder>.Ok(new AbsenceReminder(phone, text, row.Absent));
+    }
+
+    /// <summary>"حصة واحدة", "حصتين", "3 حصص", "11 حصة".</summary>
+    public static string SessionsText(int count) => count switch
+    {
+        1 => "حصة واحدة",
+        2 => "حصتين",
+        >= 3 and <= 10 => $"{count.ToString(CultureInfo.InvariantCulture)} حصص",
+        _ => $"{count.ToString(CultureInfo.InvariantCulture)} حصة",
+    };
 
     /// <summary>
     /// A stored phone as WhatsApp wants it: an Egyptian mobile (01x…, 11 digits) becomes 201x…;

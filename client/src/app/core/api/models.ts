@@ -709,3 +709,48 @@ export interface ScanResult {
   /** For a card of another group: that group's name. */
   cardGroupName?: string | null;
 }
+
+/** A student's absences in one group in the month. */
+export interface AbsenceGroup {
+  groupId: number;
+  groupName: string;
+  absent: number;
+  excused: number;
+  /** Most sessions in a row absent without an excuse. */
+  longestRun: number;
+}
+
+/** A student who missed sessions in the month, in the active groups they are still in. */
+export interface AbsenceRow {
+  studentId: number;
+  fullName: string;
+  gradeName: string;
+  guardianName: string | null;
+  guardianPhone: string | null;
+  phone: string | null;
+  /** Without an excuse. */
+  absent: number;
+  excused: number;
+  longestRun: number;
+  /** At least `consecutive` unexcused absences in a row in one group. */
+  consecutive: boolean;
+  /** "yyyy-MM-dd": the last day attended, up to the month's end. */
+  lastPresentOn: string | null;
+  groups: AbsenceGroup[];
+}
+
+export interface AbsenceReport {
+  /** "yyyy-MM-01" */
+  month: string;
+  minAbsences: number;
+  consecutive: number;
+  items: AbsenceRow[];
+}
+
+export interface AbsenceQuery {
+  /** "yyyy-MM" */
+  month: string;
+  groupId: number | null;
+  minAbsences: number;
+  consecutiveOnly: boolean;
+}

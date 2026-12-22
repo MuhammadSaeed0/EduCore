@@ -161,7 +161,7 @@ describe('ShellComponent', () => {
     ]);
   });
 
-  it('hides billing pages and reports when billing is off', async () => {
+  it('hides billing pages when billing is off, keeping reports for the absence report', async () => {
     useCentre(['attendance', 'audit_log']);
     await signInAs('Manager');
     expect(await navLabels()).toEqual([
@@ -171,10 +171,17 @@ describe('ShellComponent', () => {
       'الحضور بالكارت',
       'الجدول الأسبوعي',
       'المدرسون',
+      'التقارير',
       'الحسابات',
       'سجل العمليات',
       'الإعدادات',
     ]);
+  });
+
+  it('hides reports when neither billing nor attendance is on', async () => {
+    useCentre(['audit_log']);
+    await signInAs('Manager');
+    expect(await navLabels()).not.toContain('التقارير');
   });
 
   it('hides the audit trail when the centre switches it off', async () => {

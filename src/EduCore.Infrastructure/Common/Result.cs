@@ -153,6 +153,9 @@ public static class ErrorCodes
     /// <summary>A payment reminder for a student who owes nothing up to this month.</summary>
     public const string NothingOwed = "nothing_owed";
 
+    /// <summary>An absence reminder for a student with no unexcused absence that month.</summary>
+    public const string NoAbsences = "no_absences";
+
     /// <summary>Neither the guardian nor the student has a mobile number WhatsApp can reach.</summary>
     public const string NoMobile = "no_mobile";
 }

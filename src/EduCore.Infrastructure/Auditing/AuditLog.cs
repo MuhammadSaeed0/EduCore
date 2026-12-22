@@ -51,6 +51,7 @@ public static class AuditActions
     public const string EnrollmentEnded = "students.enrollment_ended";
     public const string AttendanceSaved = "students.attendance_saved";
     public const string AttendanceScanned = "students.attendance_scanned";
+    public const string AbsenceReminderSent = "students.absence_reminder_sent";
     public const string FeatureSet = "settings.feature_set";
     public const string PasswordChanged = "settings.password_changed";
     public const string BrandingSet = "settings.branding_set";

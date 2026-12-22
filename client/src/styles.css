@@ -3784,3 +3784,10 @@ button.theme-option[aria-pressed='true'] {
     display: block !important;
   }
 }
+
+/* ---- Absence report --------------------------------------------------- */
+
+/* The guardian's name and number side by side, apart; the number wraps under on narrow cells. */
+.absences .guardian-name {
+  margin-inline-end: 0.5rem;
+}

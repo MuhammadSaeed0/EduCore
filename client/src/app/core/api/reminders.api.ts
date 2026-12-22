@@ -9,6 +9,13 @@ export interface PaymentReminder {
   remainingPiasters: number;
 }
 
+/** An absence reminder: the month's unexcused absences in the groups the student is still in. */
+export interface AbsenceReminder {
+  phone: string;
+  text: string;
+  absent: number;
+}
+
 /** The centre's reminder wording (managers only). */
 export interface ReminderTemplate {
   template: string;
@@ -28,6 +35,16 @@ export class RemindersApi {
    */
   prepare(studentId: number): Observable<PaymentReminder> {
     return this.http.post<PaymentReminder>(`/api/students/${studentId}/payment-reminder`, null);
+  }
+
+  /**
+   * Builds the reminder about a month's ("yyyy-MM") unexcused absences and records it. Refused
+   * with `no_absences` or `no_mobile`.
+   */
+  prepareAbsence(studentId: number, month: string): Observable<AbsenceReminder> {
+    return this.http.post<AbsenceReminder>(`/api/students/${studentId}/absence-reminder`, null, {
+      params: { month },
+    });
   }
 
   template(): Observable<ReminderTemplate> {

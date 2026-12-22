@@ -56,6 +56,7 @@ export const actionNames: Record<string, string> = {
   'students.enrollment_ended': 'إنهاء اشتراك طالب في مجموعة',
   'students.attendance_saved': 'تسجيل الحضور',
   'students.attendance_scanned': 'حضور بالكارت',
+  'students.absence_reminder_sent': 'تذكير بالغياب على واتساب',
   'settings.feature_set': 'تغيير ميزة',
   'settings.password_changed': 'تغيير كلمة المرور',
   'settings.branding_set': 'تعديل شكل السنتر',
@@ -180,6 +181,8 @@ function describe(item: AuditItem): string {
       return withReason(`إيصال رقم ${ref} بمبلغ ${money(d['amountPiasters'])}`, d['reason']);
     case 'payments.reminder_sent':
       return `${text(d['fullName'])}، المستحق ${money(d['remainingPiasters'])}`;
+    case 'students.absence_reminder_sent':
+      return `${text(d['fullName'])}، غياب ${countOf(Number(d['absent']), 'sessions')} بدون عذر في ${formatMonth(text(d['month']))}`;
     case 'settings.reminder_template_set':
       return d['isDefault'] === true ? 'الرجوع للرسالة الأصلية' : 'رسالة خاصة بالسنتر';
     case 'expenses.created':

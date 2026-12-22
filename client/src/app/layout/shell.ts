@@ -17,8 +17,8 @@ interface NavItem {
   label: string;
   managerOnly: boolean;
   exact: boolean;
-  /** Shown only when this feature is on. */
-  feature?: string;
+  /** Shown only when this feature is on (or any of these). */
+  feature?: string | string[];
   /** Platform super admins only; other platform admins see it disabled with the reason. */
   superAdminOnly?: boolean;
 }
@@ -80,7 +80,8 @@ const navItems: NavItem[] = [
     label: 'التقارير',
     managerOnly: false,
     exact: false,
-    feature: Feature.billing,
+    // Billing reports, and the absence report that needs only attendance.
+    feature: [Feature.billing, Feature.attendance],
   },
   {
     path: '/exams',
@@ -258,7 +259,8 @@ export class ShellComponent {
     const manager = this.auth.isManager();
     return navItems.filter(
       (item) =>
-        (manager || !item.managerOnly) && (!item.feature || this.centres.hasFeature(item.feature)),
+        (manager || !item.managerOnly) &&
+        (!item.feature || [item.feature].flat().some((f) => this.centres.hasFeature(f))),
     );
   }
 

@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import { Observable } from 'rxjs';
 import { RemindersApi } from '../core/api/reminders.api';
 import { failureText } from './errors';
 
@@ -19,7 +20,8 @@ export function whatsAppLink(phone: string, text: string): string {
 }
 
 /**
- * A button that opens WhatsApp with a payment reminder to the student's guardian. The server
+ * A button that opens WhatsApp with a reminder to the student's guardian: what is owed, or,
+ * given a month, that month's absences. The server
  * builds the text and records the reminder; the staff member presses send in WhatsApp.
  * The new tab is opened at the click, so the browser does not block it as a pop-up.
  */
@@ -32,7 +34,11 @@ export function whatsAppLink(phone: string, text: string): string {
       type="button"
       class="secondary"
       [disabled]="busy()"
-      [attr.aria-label]="'تذكير ولي أمر ' + studentName() + ' بالدفع على واتساب'"
+      [attr.aria-label]="
+        'تذكير ولي أمر ' +
+        studentName() +
+        (absencesIn() ? ' بالغياب على واتساب' : ' بالدفع على واتساب')
+      "
       (click)="open()"
     >
       واتساب
@@ -45,6 +51,8 @@ export function whatsAppLink(phone: string, text: string): string {
 export class WhatsAppReminderComponent {
   readonly studentId = input.required<number>();
   readonly studentName = input('');
+  /** "yyyy-MM": remind about this month's absences instead of money owed. */
+  readonly absencesIn = input<string | null>(null);
 
   private readonly api = inject(RemindersApi);
 
@@ -55,7 +63,11 @@ export class WhatsAppReminderComponent {
     this.error.set(null);
     this.busy.set(true);
     const tab = window.open('', '_blank');
-    this.api.prepare(this.studentId()).subscribe({
+    const month = this.absencesIn();
+    const request: Observable<{ phone: string; text: string }> = month
+      ? this.api.prepareAbsence(this.studentId(), month)
+      : this.api.prepare(this.studentId());
+    request.subscribe({
       next: (reminder) => {
         this.busy.set(false);
         const link = whatsAppLink(reminder.phone, reminder.text);

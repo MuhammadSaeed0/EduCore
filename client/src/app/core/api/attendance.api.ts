@@ -2,6 +2,8 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  AbsenceQuery,
+  AbsenceReport,
   ScanResult,
   SessionInput,
   SessionSheet,
@@ -14,6 +16,19 @@ import {
 @Injectable({ providedIn: 'root' })
 export class AttendanceApi {
   private readonly http = inject(HttpClient);
+
+  /** Who missed sessions in a month, most absences first. */
+  absences(query: AbsenceQuery): Observable<AbsenceReport> {
+    let params = new HttpParams().set('month', query.month);
+    if (query.groupId !== null) {
+      params = params.set('groupId', query.groupId);
+    }
+    params = params.set('minAbsences', query.minAbsences);
+    if (query.consecutiveOnly) {
+      params = params.set('consecutiveOnly', true);
+    }
+    return this.http.get<AbsenceReport>('/api/reports/absences', { params });
+  }
 
   /** A group's recorded sessions, newest first (the server defaults to the last 90 days). */
   sessions(groupId: number, from?: string, to?: string): Observable<SessionSummary[]> {
