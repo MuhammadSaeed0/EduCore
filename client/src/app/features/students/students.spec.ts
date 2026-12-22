@@ -233,6 +233,26 @@ describe('student pages', () => {
       el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
       studentsRequest('groupId=6&page=1&pageSize=50&includeArchived=true').flush(page([]));
     });
+
+    it('keeps the group chips to one scrolling row on phones, and everywhere with many groups', async () => {
+      const fixture = TestBed.createComponent(StudentsPage);
+      fixture.detectChanges();
+      http.expectOne('/api/grades').flush(grades);
+      const many = Array.from({ length: 13 }, (_, i) => ({
+        ...groups[0],
+        id: 100 + i,
+        name: `مجموعة ${i + 1}`,
+        isActive: true,
+      }));
+      http.expectOne('/api/groups').flush(many);
+      studentsRequest('page=1&pageSize=50').flush(page([]));
+      await fixture.whenStable();
+      const row = (fixture.nativeElement as HTMLElement).querySelector('.chips')!;
+      expect(row.classList).toContain('scroll-row');
+      expect(row.classList).toContain('one-row');
+      expect(row.getAttribute('role')).toBe('group');
+      expect(row.querySelectorAll('button[aria-pressed]').length).toBe(14);
+    });
   });
 
   describe('form', () => {

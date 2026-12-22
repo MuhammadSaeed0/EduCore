@@ -10,9 +10,12 @@ import { readApiFailure } from '../../shared/errors';
 import { CentreService } from '../../core/centre.service';
 import { Clock } from '../../shared/clock';
 import { ListStart } from '../../shared/list-start';
+import { ScrollRowDirective } from '../../shared/scroll-row';
 import { countOf, formatLongDate } from '../../shared/format';
 
 const pageSize = 50;
+/** More active groups than this and the chips keep to one scrolling row on wide screens too. */
+const manyGroups = 12;
 
 type Loaded =
   | { ok: true; page: PagedResult<StudentListItem>; turned: boolean }
@@ -21,7 +24,7 @@ type Loaded =
 /** Students of the centre: search, filters and pages, all done by the server. */
 @Component({
   selector: 'app-students-page',
-  imports: [ListStart, RouterLink],
+  imports: [ListStart, RouterLink, ScrollRowDirective],
   template: `
     <div class="page-header">
       <div>
@@ -66,7 +69,14 @@ type Loaded =
       </div>
 
       @if (activeGroups().length) {
-        <div class="chips" role="group" aria-label="المجموعة">
+        <!-- One scrolling row on phones, and on wide screens too once there are many groups. -->
+        <div
+          appScrollRow
+          class="chips scroll-row"
+          [class.one-row]="activeGroups().length > manyGroups"
+          role="group"
+          aria-label="المجموعة"
+        >
           <button
             type="button"
             class="chip"
@@ -186,6 +196,7 @@ export class StudentsPage implements OnInit {
   protected readonly grades = signal<Grade[]>([]);
   protected readonly groups = signal<Group[]>([]);
   protected readonly searchText = signal('');
+  protected readonly manyGroups = manyGroups;
   protected readonly query = signal<StudentQuery>({ includeArchived: false, page: 1, pageSize });
   protected readonly page = signal<PagedResult<StudentListItem> | null>(null);
   protected readonly error = signal<string | null>(null);

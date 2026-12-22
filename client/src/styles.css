@@ -2647,6 +2647,61 @@ button.chip:hover:not(:disabled) {
   color: var(--text-on-hover);
 }
 
+/* A row of chips that scrolls sideways instead of wrapping (phones, or many chips): no
+   scrollbar, chips snap to the edge, and an edge fades only while more chips hide past it. */
+@media (max-width: 48rem) {
+  .chips.scroll-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 1rem;
+    scrollbar-width: none;
+    /* Room for the focus ring, which a scrolling box would clip. */
+    padding-block: 0.25rem;
+    margin-block: -0.25rem;
+  }
+}
+
+.chips.scroll-row.one-row {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 1rem;
+  scrollbar-width: none;
+  padding-block: 0.25rem;
+  margin-block: -0.25rem;
+}
+
+.chips.scroll-row::-webkit-scrollbar {
+  display: none;
+}
+
+.chips.scroll-row > .chip {
+  flex: none;
+  white-space: nowrap;
+  scroll-snap-align: start;
+}
+
+.chips.scroll-row.fade-left {
+  mask-image: linear-gradient(to right, transparent, #000 2.5rem);
+}
+
+.chips.scroll-row.fade-right {
+  mask-image: linear-gradient(to left, transparent, #000 2.5rem);
+}
+
+.chips.scroll-row.fade-left.fade-right {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 2.5rem,
+    #000 calc(100% - 2.5rem),
+    transparent
+  );
+}
+
 /* The chosen chip is dark with light text, under the pointer too. */
 button.chip[aria-pressed='true'],
 button.chip[aria-pressed='true']:hover:not(:disabled) {
