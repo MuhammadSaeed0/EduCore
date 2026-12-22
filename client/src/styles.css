@@ -2674,6 +2674,11 @@ table.data td {
     text-align: right;
   }
 
+  /* A date and time kept on one line on wide screens may wrap between them in a narrow card. */
+  table.cards-on-phone td.nowrap {
+    white-space: normal;
+  }
+
   table.cards-on-phone td .sub {
     grid-column: 2;
   }
