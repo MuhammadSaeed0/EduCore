@@ -92,7 +92,7 @@ type Loaded =
         <p class="status error" role="alert">{{ message }}</p>
       }
 
-      <table appListStart class="data cards-on-phone">
+      <table appListStart class="data cards-on-phone compact">
         <thead>
           <tr>
             <th scope="col">الطالب</th>
@@ -105,21 +105,31 @@ type Loaded =
         <tbody>
           @for (student of page()?.items ?? []; track student.id) {
             <tr [class.archived]="!student.isActive">
-              <td data-label="الطالب">
+              <td class="phone-head" data-label="الطالب">
                 <a class="strong" [routerLink]="['/students', student.id]">{{
                   student.fullName
                 }}</a>
                 <small class="sub">{{ student.gradeName }}</small>
               </td>
-              <td data-label="ولي الأمر">
+              <td class="phone-meta" data-label="ولي الأمر">
                 {{ student.guardianName || '—' }}
                 @if (student.guardianPhone) {
                   <small class="sub" dir="ltr">{{ student.guardianPhone }}</small>
                 }
               </td>
-              <td data-label="موبايل الطالب" dir="ltr">{{ student.phone || '—' }}</td>
-              <td data-label="المجموعات الحالية">{{ groupCount(student.activeGroups) }}</td>
-              <td data-label="الحالة">
+              <td
+                class="phone-meta"
+                [class.phone-hide]="!student.phone"
+                data-label="موبايل الطالب"
+                dir="ltr"
+              >
+                {{ student.phone || '—' }}
+              </td>
+              <td class="phone-meta" data-label="المجموعات الحالية">
+                {{ groupCount(student.activeGroups) }}
+              </td>
+              <!-- On a phone only an archived student's card says so. -->
+              <td class="phone-meta" [class.phone-hide]="student.isActive" data-label="الحالة">
                 @if (student.isActive) {
                   <span class="pill positive">نشط</span>
                 } @else {

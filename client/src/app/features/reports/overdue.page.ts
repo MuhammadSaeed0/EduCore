@@ -30,7 +30,7 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
     @if (aging(); as a) {
       <section class="card" aria-labelledby="aging-title">
         <h2 id="aging-title">أعمار الديون حتى {{ month(a.month) }}</h2>
-        <table appCardLabels class="data aging">
+        <table class="data aging stay-table">
           <thead>
             <tr>
               <th scope="col">العمر</th>
@@ -70,7 +70,7 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
     </div>
 
     <div appListStart class="table-scroll">
-      <table appCardLabels class="data overdue">
+      <table appCardLabels class="data overdue compact">
         <thead>
           <tr>
             <th scope="col">الطالب</th>
@@ -90,22 +90,32 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
         <tbody>
           @for (o of page()?.items ?? []; track o.studentId) {
             <tr>
-              <td>
+              <td class="phone-head">
                 <a [routerLink]="['/students', o.studentId]">{{ o.studentName }}</a>
                 @if (!o.isActive) {
                   <span class="badge">مؤرشف</span>
                 }
               </td>
-              <td>{{ o.gradeName }}</td>
-              <td dir="ltr">{{ o.phone }}</td>
-              <td dir="ltr">{{ o.guardianPhone }}</td>
-              <td>{{ o.months }}</td>
-              <td>{{ month(o.oldestMonth) }}</td>
-              <td>{{ money(o.thisMonthPiasters) }}</td>
-              <td>{{ money(o.oneMonthLatePiasters) }}</td>
-              <td>{{ money(o.twoMonthsLatePiasters) }}</td>
-              <td>{{ money(o.olderPiasters) }}</td>
-              <td>{{ money(o.remainingPiasters) }}</td>
+              <td class="phone-head">{{ o.gradeName }}</td>
+              <td class="phone-meta">
+                @if (o.phone) {
+                  <a class="tel" [href]="'tel:' + o.phone" dir="ltr">{{ o.phone }}</a>
+                }
+              </td>
+              <td class="phone-meta">
+                @if (o.guardianPhone) {
+                  <a class="tel" [href]="'tel:' + o.guardianPhone" dir="ltr">{{
+                    o.guardianPhone
+                  }}</a>
+                }
+              </td>
+              <td class="phone-meta">{{ o.months }}</td>
+              <td class="phone-meta">{{ month(o.oldestMonth) }}</td>
+              <td class="phone-grid">{{ money(o.thisMonthPiasters) }}</td>
+              <td class="phone-grid">{{ money(o.oneMonthLatePiasters) }}</td>
+              <td class="phone-grid">{{ money(o.twoMonthsLatePiasters) }}</td>
+              <td class="phone-grid">{{ money(o.olderPiasters) }}</td>
+              <td class="phone-key">{{ money(o.remainingPiasters) }}</td>
               <td class="row-actions">
                 <a
                   class="button"

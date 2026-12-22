@@ -106,7 +106,7 @@ interface DiscountEdit {
       <p class="status error" role="alert">{{ text }}</p>
     }
 
-    <table appCardLabels appListStart class="data">
+    <table appCardLabels appListStart class="data compact">
       <thead>
         <tr>
           <th scope="col">الطالب</th>
@@ -122,17 +122,24 @@ interface DiscountEdit {
       <tbody>
         @for (c of page()?.items ?? []; track c.id) {
           <tr>
-            <td>
+            <td class="phone-head">
               <a [routerLink]="['/students', c.studentId]">{{ c.studentName }}</a>
             </td>
-            <td>{{ c.groupName }}</td>
-            <td>{{ money(c.amountPiasters) }}</td>
-            <td [title]="c.discountReason ?? ''">
+            <td class="phone-head">{{ c.groupName }}</td>
+            <!-- On a phone the fee and discount show only when there is a discount. -->
+            <td class="phone-meta" [class.phone-hide]="!c.discountPiasters">
+              {{ money(c.amountPiasters) }}
+            </td>
+            <td
+              class="phone-meta"
+              [class.phone-hide]="!c.discountPiasters"
+              [title]="c.discountReason ?? ''"
+            >
               {{ c.discountPiasters ? money(c.discountPiasters) : '—' }}
             </td>
-            <td>{{ money(c.netPiasters) }}</td>
-            <td>{{ money(c.paidPiasters) }}</td>
-            <td>{{ money(c.remainingPiasters) }}</td>
+            <td class="phone-meta">{{ money(c.netPiasters) }}</td>
+            <td class="phone-meta">{{ money(c.paidPiasters) }}</td>
+            <td class="phone-key">{{ money(c.remainingPiasters) }}</td>
             <td class="row-actions">
               @if (c.remainingPiasters > 0) {
                 <a

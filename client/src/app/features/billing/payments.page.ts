@@ -75,7 +75,7 @@ const pageSize = 50;
       }
     }
 
-    <table appCardLabels appListStart class="data">
+    <table appCardLabels appListStart class="data compact">
       <thead>
         <tr>
           <th scope="col">رقم الإيصال</th>
@@ -88,18 +88,18 @@ const pageSize = 50;
       <tbody>
         @for (p of page()?.items ?? []; track p.id) {
           <tr [class.archived]="p.isVoided">
-            <td>
+            <td class="phone-meta">
               <a [routerLink]="['/payments', p.id]" dir="ltr">{{ p.receiptNumber }}</a>
               @if (p.isVoided) {
                 <span class="badge">ملغي</span>
               }
             </td>
-            <td dir="ltr">{{ date(p.paidOn) }}</td>
-            <td>
+            <td class="phone-meta" dir="ltr">{{ date(p.paidOn) }}</td>
+            <td class="phone-head">
               <a [routerLink]="['/students', p.studentId]">{{ p.studentName }}</a>
             </td>
-            <td>{{ money(p.amountPiasters) }}</td>
-            <td>{{ p.recordedByName }}</td>
+            <td class="phone-key">{{ money(p.amountPiasters) }}</td>
+            <td class="phone-meta">{{ p.recordedByName }}</td>
           </tr>
         } @empty {
           <tr>

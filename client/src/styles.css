@@ -2801,6 +2801,150 @@ table.data td {
   }
 }
 
+/* The compact card for the busiest lists (opt-in with "compact"): the row's name as the card's
+   header, the figure that matters most on its own line, the rest as quiet "label value" pairs
+   that share lines. Cells say their part with a class:
+   phone-head   the header (the first one strong, the next ones quiet beside it)
+   phone-key    the emphasised figure, alone on its line
+   phone-meta   quiet pairs flowing on one or two lines
+   phone-grid   pairs in a 2 x 2 grid
+   phone-hide   left out of the card (nothing to say, or said elsewhere)
+   Every value keeps its data-label, shown before it (and read first); a header's is only read. */
+@media screen and (max-width: 60rem) {
+  table.cards-on-phone.compact tbody tr:not(.empty) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.3rem 1rem;
+  }
+
+  table.cards-on-phone.compact tbody :is(td, th)[data-label] {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
+    order: 2;
+  }
+
+  table.cards-on-phone.compact tbody :is(td, th)[data-label]::before {
+    margin-inline-end: 0.35rem;
+  }
+
+  table.cards-on-phone.compact tbody :is(td, th).phone-head {
+    order: 0;
+    font-weight: 600;
+  }
+
+  table.cards-on-phone.compact tbody :is(td, th).phone-head ~ .phone-head {
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    font-weight: 400;
+  }
+
+  table.cards-on-phone.compact tbody :is(td, th).phone-head::before {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  table.cards-on-phone.compact tbody :is(td, th).phone-head .sub {
+    display: inline;
+    margin-inline-start: 0.4rem;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    font-weight: 400;
+  }
+
+  table.cards-on-phone.compact tbody :is(td, th).phone-key {
+    flex-basis: 100%;
+    order: 1;
+    font-size: 1.15rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  table.cards-on-phone.compact tbody :is(td, th).phone-key::before {
+    font-weight: 400;
+  }
+
+  table.cards-on-phone.compact tbody :is(td, th).phone-meta {
+    color: var(--text-muted);
+    font-size: 0.88rem;
+  }
+
+  table.cards-on-phone.compact tbody :is(td, th).phone-meta::before {
+    font-size: inherit;
+  }
+
+  table.cards-on-phone.compact tbody :is(td, th).phone-meta .sub {
+    display: inline;
+    margin-inline-start: 0.35rem;
+  }
+
+  table.cards-on-phone.compact tbody :is(td, th).phone-meta .badge {
+    margin-inline-start: 0.35rem;
+  }
+
+  /* The grid starts on a line of its own. */
+  table.cards-on-phone.compact tbody tr:has(.phone-grid)::after {
+    content: '';
+    flex-basis: 100%;
+    order: 3;
+  }
+
+  table.cards-on-phone.compact tbody :is(td, th).phone-grid {
+    flex: 1 1 calc(50% - 0.5rem);
+    order: 4;
+    font-size: 0.88rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  table.cards-on-phone.compact tbody :is(td, th).phone-hide {
+    display: none;
+  }
+
+  table.cards-on-phone.compact tbody td.row-actions {
+    flex-basis: 100%;
+    order: 5;
+    margin-top: 0.25rem;
+  }
+
+  /* An empty cell (no phone, say) takes no room in the card. */
+  table.cards-on-phone.compact tbody tr:not(.empty) > td:not([data-label], .row-actions) {
+    display: none;
+  }
+
+  /* A small table of a few columns stays a table on phones (opt-in with "stay-table"). */
+  table.data.stay-table thead {
+    display: table-header-group;
+  }
+
+  table.data.stay-table tr {
+    display: table-row;
+    padding: 0;
+  }
+
+  table.data.stay-table :is(td, th) {
+    display: table-cell;
+    padding: 0.45rem 0.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  table.data.stay-table tbody tr:last-child :is(td, th) {
+    border-bottom: 0;
+  }
+}
+
+/* Phone numbers in the overdue list are tappable links; on wide screens they read as plain text. */
+@media screen and (min-width: 60.01rem) {
+  table.data.overdue a.tel {
+    color: inherit;
+    text-decoration: none;
+  }
+}
+
 /* ---- Theme picker (home page, managers) ------------------------------- */
 
 .theme-grid {

@@ -220,6 +220,19 @@ describe('report pages', () => {
     expect(el.querySelector('td.row-actions a')!.getAttribute('href')).toBe(
       '/payments/new?studentId=7',
     );
+
+    // On phones: a compact card with tappable phones; the small aging table stays a table.
+    const overdue = el.querySelector('table.overdue')!;
+    expect(overdue.classList).toContain('compact');
+    expect(
+      Array.from(overdue.querySelectorAll('a.tel')).map((a) => a.getAttribute('href')),
+    ).toEqual(['tel:01011111111', 'tel:01022222222']);
+    const cells = overdue.querySelectorAll('tbody tr:first-child td');
+    expect(cells[0].classList).toContain('phone-head');
+    expect(cells[10].classList).toContain('phone-key');
+    expect(cells[10].getAttribute('data-label')).toBe('الإجمالي');
+    expect(el.querySelector('table.aging')!.classList).toContain('stay-table');
+    expect(el.querySelector('table.aging')!.classList).not.toContain('cards-on-phone');
     // Employees do not see the monthly report.
     expect(el.querySelector('.tabs')!.textContent).not.toContain('التقرير الشهري');
     expect(el.querySelector('.tabs')!.textContent).not.toContain('إقفال الشهور');

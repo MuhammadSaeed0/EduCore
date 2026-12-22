@@ -437,6 +437,19 @@ describe('billing pages', () => {
       expect(el.querySelector('td.row-actions a')!.getAttribute('href')).toBe(
         '/payments/new?studentId=7',
       );
+      // The phone card: what is left stands out; with no discount, fee and discount are left out.
+      const card = Array.from(el.querySelectorAll('tbody tr:first-child td'));
+      expect(card.map((td) => td.className.trim())).toEqual([
+        'phone-head',
+        'phone-head',
+        'phone-meta phone-hide',
+        'phone-meta phone-hide',
+        'phone-meta',
+        'phone-meta',
+        'phone-key',
+        'row-actions',
+      ]);
+      expect(card[6].getAttribute('data-label')).toBe('الباقي');
       expect(el.textContent).not.toContain('إنشاء اشتراكات');
       expect(button(el, 'خصم')).toBeUndefined();
 
