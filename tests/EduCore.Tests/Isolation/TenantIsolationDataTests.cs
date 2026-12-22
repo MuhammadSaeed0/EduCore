@@ -226,7 +226,13 @@ public sealed class TenantIsolationDataTests(ApiFixture fixture)
     private static readonly string[] FilterBypasses =
         ["IgnoreQueryFilters", "ExecuteSql", "FromSql", "SqlQuery"];
 
-    private static readonly HashSet<string> AllowedBypassFiles = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> AllowedBypassFiles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // The platform's list of centres: counts per centre (never rows) of what each limit
+        // counts, for platform admins on the platform host, where no centre is resolved. It sets
+        // aside the tenant filter only, by name. CentreUsageTests checks the figures do not mix.
+        "EduCore.Infrastructure/Platform/PlatformCentreService.Usage.cs",
+    };
 
     [Fact]
     public void Application_code_does_not_bypass_the_tenant_filter()

@@ -95,7 +95,22 @@ describe('platform pages', () => {
   const button = (el: Element, text: string) =>
     Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.trim() === text)!;
 
-  it('lists centres with their plan and status in Arabic', async () => {
+  /** Every limit kind as the server lists it, unlimited and unused unless given. */
+  const limitsOf = (given: Partial<Record<string, [number, number | null]>> = {}) =>
+    [
+      ['students', 'الطلاب'],
+      ['teachers', 'المدرسون'],
+      ['staff', 'حسابات الموظفين والمديرين'],
+      ['groups', 'المجموعات'],
+      ['payments', 'المدفوعات والإيصالات'],
+    ].map(([key, name]) => ({
+      key,
+      name,
+      usage: given[key]?.[0] ?? 0,
+      value: given[key]?.[1] ?? null,
+    }));
+
+  it('lists centres with their plan, status and figures in Arabic', async () => {
     const harness = await RouterTestingHarness.create('/centres');
     const list: PlatformCentreSummary[] = [
       {
@@ -106,6 +121,8 @@ describe('platform pages', () => {
         planCode: 'full',
         planName: 'Full',
         primaryHostName: 'alnoor.com',
+        limits: limitsOf({ students: [24, 50], groups: [6, null], staff: [3, 5] }),
+        lastActivityUtc: '2026-12-14T08:05:00Z',
       },
       {
         id: 6,
@@ -115,16 +132,85 @@ describe('platform pages', () => {
         planCode: 'basic',
         planName: 'Basic',
         primaryHostName: null,
+        limits: limitsOf(),
+        lastActivityUtc: null,
       },
     ];
     http.expectOne('/api/platform/centres').flush(list);
     await harness.fixture.whenStable();
     const el = harness.routeNativeElement!;
+    expect(Array.from(el.querySelectorAll('thead th')).map((th) => th.textContent!.trim())).toEqual(
+      [
+        'السنتر',
+        'الحالة',
+        'المعرّف',
+        'الخطة',
+        'الطلاب',
+        'المجموعات',
+        'الحسابات',
+        'آخر نشاط',
+        'النطاق الأساسي',
+      ],
+    );
     expect(rows(el)).toEqual([
-      ['سنتر النور', 'alnoor', 'الكاملة', 'نشط', 'alnoor.com'],
-      ['سنتر قديم', 'old', 'الأساسية', 'موقوف', '—'],
+      [
+        'سنتر النور',
+        'نشط',
+        'alnoor',
+        'الكاملة',
+        '24 من 50',
+        '6',
+        '3 من 5',
+        '14/12/2026',
+        'alnoor.com',
+      ],
+      ['سنتر قديم', 'موقوف', 'old', 'الأساسية', '0', '0', '0', 'لا يوجد', '—'],
     ]);
     expect(el.querySelector('tbody a')!.getAttribute('href')).toBe('/centres/5');
+    // The day keeps the column short; the time shows on hover.
+    expect(el.querySelector('tbody td[title]')!.getAttribute('title')).toBe('14/12/2026 10:05');
+    expect(el.querySelector('.near-limit')).toBeNull();
+    // On phones: name and status as the card's header, the figures in a 2 x 2 grid.
+    const first = el.querySelector('tbody tr')!;
+    expect(
+      Array.from(first.querySelectorAll('.phone-head')).map((c) => c.textContent!.trim()),
+    ).toEqual(['سنتر النور', 'نشط']);
+    expect(first.querySelectorAll('.phone-grid').length).toBe(4);
+  });
+
+  it('marks a centre at 90% or more of any limit, naming the limits', async () => {
+    const harness = await RouterTestingHarness.create('/centres');
+    const centre = (id: number, limits: ReturnType<typeof limitsOf>): PlatformCentreSummary => ({
+      id,
+      slug: 'c' + id,
+      name: 'سنتر ' + id,
+      status: 1,
+      planCode: 'basic',
+      planName: 'Basic',
+      primaryHostName: null,
+      limits,
+      lastActivityUtc: null,
+    });
+    http.expectOne('/api/platform/centres').flush([
+      // 45 of 50 is 90%; payments are not a column, yet are named.
+      centre(1, limitsOf({ students: [45, 50], payments: [100, 100], groups: [8, 10] })),
+      // 44 of 50 is under 90%.
+      centre(2, limitsOf({ students: [44, 50] })),
+      // A limit of 0 is reached at once.
+      centre(3, limitsOf({ staff: [0, 0] })),
+    ]);
+    await harness.fixture.whenStable();
+    const el = harness.routeNativeElement!;
+    const trs = Array.from(el.querySelectorAll('tbody tr'));
+    expect(trs.map((tr) => tr.classList.contains('near-limit'))).toEqual([true, false, true]);
+    expect(trs[0].querySelector('.near-note')!.textContent!.trim()).toBe(
+      'قارب الحد: الطلاب، المدفوعات والإيصالات',
+    );
+    expect(
+      Array.from(trs[0].querySelectorAll('td.near')).map((td) => td.getAttribute('data-figure')),
+    ).toEqual(['students']);
+    expect(trs[1].querySelector('.near-note')).toBeNull();
+    expect(trs[2].querySelector('.near-note')!.textContent).toContain('حسابات الموظفين والمديرين');
   });
 
   describe('new centre', () => {

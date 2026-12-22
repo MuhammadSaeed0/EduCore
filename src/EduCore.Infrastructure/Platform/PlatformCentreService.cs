@@ -14,8 +14,20 @@ namespace EduCore.Infrastructure.Platform;
 
 public sealed record PlanView(int Id, string Code, string Name);
 
+/// <summary>
+/// One centre in the platform's list. <see cref="Limits"/> has every limit kind in registry order
+/// with what the centre uses of it, the same figures as its limits tab.
+/// </summary>
 public sealed record CentreSummary(
-    int Id, string Slug, string Name, CentreStatus Status, string PlanCode, string PlanName, string? PrimaryHostName);
+    int Id,
+    string Slug,
+    string Name,
+    CentreStatus Status,
+    string PlanCode,
+    string PlanName,
+    string? PrimaryHostName,
+    IReadOnlyList<CentreLimitUsage> Limits,
+    DateTime? LastActivityUtc);
 
 public sealed record DomainView(int Id, string HostName, bool IsPrimary);
 
@@ -67,19 +79,6 @@ public sealed partial class PlatformCentreService(
         await db.Plans.AsNoTracking()
             .OrderBy(p => p.Id)
             .Select(p => new PlanView(p.Id, p.Code, p.Name))
-            .ToListAsync(cancellationToken);
-
-    public async Task<IReadOnlyList<CentreSummary>> ListAsync(CancellationToken cancellationToken = default) =>
-        await db.Centres.AsNoTracking()
-            .OrderBy(c => c.Name)
-            .Select(c => new CentreSummary(
-                c.Id,
-                c.Slug,
-                c.Name,
-                c.Status,
-                c.Plan!.Code,
-                c.Plan.Name,
-                c.Domains.Where(d => d.IsPrimary).Select(d => d.HostName).FirstOrDefault()))
             .ToListAsync(cancellationToken);
 
     public async Task<Result<CentreDetail>> GetAsync(int id, CancellationToken cancellationToken = default)

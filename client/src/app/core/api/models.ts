@@ -557,6 +557,18 @@ export interface PlatformCentreSummary {
   planCode: string;
   planName: string;
   primaryHostName: string | null;
+  /** Every limit kind, in the limits tab's order, with what the centre uses of it. */
+  limits: CentreLimitUsage[];
+  /** The centre's own latest recorded action (not the platform's); null when none yet. */
+  lastActivityUtc: string | null;
+}
+
+/** What a centre uses of one limit; `value` is null while unlimited. */
+export interface CentreLimitUsage {
+  key: string;
+  name: string;
+  usage: number;
+  value: number | null;
 }
 
 export interface PlatformDomain {
