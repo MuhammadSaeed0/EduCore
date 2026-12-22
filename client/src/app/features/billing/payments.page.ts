@@ -1,8 +1,10 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
-import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
+import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { BillingApi } from '../../core/api/billing.api';
-import { PagedResult, PaymentListItem, PaymentQuery } from '../../core/api/models';
+import { PaymentPage, PaymentQuery, PaymentRecorder } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
 import { readApiFailure } from '../../shared/errors';
 import { ListStart } from '../../shared/list-start';
@@ -11,7 +13,10 @@ import { DateInput } from '../../shared/date-input';
 
 const pageSize = 50;
 
-/** Payments received, newest first, for a date range (this month by default). */
+/**
+ * Payments received, newest first, for a date range (this month by default): searched by receipt
+ * number, phone or name, filtered by who received them, with the period's total.
+ */
 @Component({
   selector: 'app-payments-page',
   imports: [DateInput, CardLabelsDirective, ListStart, RouterLink],
@@ -22,6 +27,16 @@ const pageSize = 50;
     </div>
 
     <div class="toolbar">
+      <label class="search">
+        <span class="visually-hidden">بحث</span>
+        <input
+          id="payments-search"
+          type="search"
+          placeholder="دوّر برقم الإيصال أو الاسم أو الموبايل"
+          [value]="searchText()"
+          (input)="onSearch($any($event.target).value)"
+        />
+      </label>
       <label>
         من
         <app-date-input [value]="query().from" [max]="today" (valueChange)="set('from', $event)" />
@@ -30,6 +45,19 @@ const pageSize = 50;
         إلى
         <app-date-input [value]="query().to" [max]="today" (valueChange)="set('to', $event)" />
       </label>
+      @if (recorders().length > 1 || query().recordedBy) {
+        <label>
+          استلم المبلغ
+          <select id="payments-recorder" (change)="setRecorder($any($event.target).value)">
+            <option value="" [selected]="!query().recordedBy">الكل</option>
+            @for (r of recorders(); track r.userId) {
+              <option [value]="r.userId" [selected]="query().recordedBy?.userId === r.userId">
+                {{ r.name }}
+              </option>
+            }
+          </select>
+        </label>
+      }
       <label class="toggle">
         <input type="checkbox" [checked]="query().includeVoided" (change)="toggleVoided()" />
         عرض الإيصالات الملغاة
@@ -38,6 +66,13 @@ const pageSize = 50;
 
     @if (error(); as message) {
       <p class="status error" role="alert">{{ message }}</p>
+    }
+
+    @if (page(); as p) {
+      <p class="total">إجمالي المستلم في هذه الفترة: {{ money(p.amountPiasters) }}</p>
+      @if (query().includeVoided) {
+        <p class="muted total-note">الإيصالات الملغاة تظهر في القائمة ولا تدخل في الإجمالي.</p>
+      }
     }
 
     <table appCardLabels appListStart class="data">
@@ -69,7 +104,7 @@ const pageSize = 50;
         } @empty {
           <tr>
             <td colspan="5">
-              {{ page() === null ? 'جاري التحميل…' : 'لا توجد مدفوعات في هذه الفترة.' }}
+              {{ emptyText() }}
             </td>
           </tr>
         }
@@ -96,15 +131,42 @@ const pageSize = 50;
 })
 export class PaymentsPage implements OnInit {
   private readonly api = inject(BillingApi);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly searches = new Subject<string>();
   protected readonly today = inject(Clock).today();
 
   protected readonly query = signal<
     Required<Pick<PaymentQuery, 'includeVoided' | 'page'>> & {
       from: string;
       to: string;
+      search: string;
+      /** Kept with its name, so the choice still shows in a period where they received nothing. */
+      recordedBy: PaymentRecorder | null;
     }
-  >({ from: `${this.today.slice(0, 7)}-01`, to: this.today, includeVoided: true, page: 1 });
-  protected readonly page = signal<PagedResult<PaymentListItem> | null>(null);
+  >({
+    from: `${this.today.slice(0, 7)}-01`,
+    to: this.today,
+    includeVoided: true,
+    page: 1,
+    search: '',
+    recordedBy: null,
+  });
+  protected readonly searchText = signal('');
+  protected readonly page = signal<PaymentPage | null>(null);
+  protected readonly recorders = computed(() => {
+    const list = this.page()?.recorders ?? [];
+    const chosen = this.query().recordedBy;
+    return chosen && !list.some((r) => r.userId === chosen.userId) ? [...list, chosen] : list;
+  });
+  protected readonly emptyText = computed(() => {
+    if (this.page() === null) {
+      return 'جاري التحميل…';
+    }
+    const q = this.query();
+    return q.search || q.recordedBy
+      ? 'لا توجد مدفوعات تطابق البحث في هذه الفترة.'
+      : 'لا توجد مدفوعات في هذه الفترة.';
+  });
   protected readonly error = signal<string | null>(null);
   protected readonly count = countOf;
   protected readonly pageCount = computed(() => {
@@ -116,6 +178,23 @@ export class PaymentsPage implements OnInit {
   private request: { unsubscribe(): void } | null = null;
 
   ngOnInit(): void {
+    this.searches
+      .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .subscribe((search) => {
+        this.query.update((q) => ({ ...q, search, page: 1 }));
+        this.load();
+      });
+    this.load();
+  }
+
+  protected onSearch(value: string): void {
+    this.searchText.set(value);
+    this.searches.next(value.trim());
+  }
+
+  protected setRecorder(value: string): void {
+    const recordedBy = this.recorders().find((r) => r.userId === Number(value)) ?? null;
+    this.query.update((q) => ({ ...q, recordedBy, page: 1 }));
     this.load();
   }
 
@@ -151,6 +230,8 @@ export class PaymentsPage implements OnInit {
         from: q.from || null,
         to: q.to || null,
         includeVoided: q.includeVoided,
+        search: q.search || null,
+        recordedBy: q.recordedBy?.userId ?? null,
         page: q.page > 1 ? q.page : undefined,
         pageSize,
       })

@@ -15,7 +15,7 @@ import {
   PagedResult,
   Payment,
   PaymentInput,
-  PaymentListItem,
+  PaymentPage,
   PaymentQuery,
   StudentBalance,
 } from './models';
@@ -56,9 +56,13 @@ export class BillingApi {
     return this.http.put<Charge>(`/api/charges/${chargeId}/discount`, { discountPiasters, reason });
   }
 
-  payments(query: PaymentQuery = {}): Observable<PagedResult<PaymentListItem>> {
-    return this.http.get<PagedResult<PaymentListItem>>('/api/payments', {
-      params: params({ ...query, includeVoided: query.includeVoided === false ? false : null }),
+  payments(query: PaymentQuery = {}): Observable<PaymentPage> {
+    return this.http.get<PaymentPage>('/api/payments', {
+      params: params({
+        ...query,
+        includeVoided: query.includeVoided === false ? false : null,
+        search: query.search || null,
+      }),
     });
   }
 

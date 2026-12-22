@@ -66,13 +66,15 @@ public sealed class ChargesController(ChargeService charges) : EduCoreController
 public sealed class PaymentsController(PaymentService payments) : EduCoreControllerBase
 {
     [HttpGet("payments")]
-    public async Task<ActionResult<PagedResult<PaymentListItem>>> List(
+    public async Task<ActionResult<PaymentPage>> List(
         [FromQuery] int? studentId,
         [FromQuery] string? from,
         [FromQuery] string? to,
         [FromQuery] bool includeVoided = true,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = PaymentQuery.DefaultPageSize,
+        [FromQuery] string? search = null,
+        [FromQuery] int? recordedBy = null,
         CancellationToken cancellationToken = default)
     {
         DateOnly? start = null, end = null;
@@ -96,7 +98,7 @@ public sealed class PaymentsController(PaymentService payments) : EduCoreControl
             end = value;
         }
 
-        return await payments.ListAsync(new PaymentQuery(studentId, start, end, includeVoided, page, pageSize), cancellationToken);
+        return await payments.ListAsync(new PaymentQuery(studentId, start, end, includeVoided, page, pageSize, search, recordedBy), cancellationToken);
     }
 
     [HttpGet("payments/{id:int}")]

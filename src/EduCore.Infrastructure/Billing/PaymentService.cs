@@ -1,7 +1,9 @@
+using System.Globalization;
 using EduCore.Infrastructure.Limits;
 using EduCore.Domain.Billing;
 using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
+using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Persistence;
 using EduCore.Infrastructure.Students;
 using Microsoft.EntityFrameworkCore;
@@ -48,11 +50,26 @@ public sealed record PaymentQuery(
     DateOnly? To = null,
     bool IncludeVoided = true,
     int Page = 1,
-    int PageSize = PaymentQuery.DefaultPageSize)
+    int PageSize = PaymentQuery.DefaultPageSize,
+    string? Search = null,
+    int? RecordedBy = null)
 {
     public const int DefaultPageSize = 50;
     public const int MaxPageSize = 200;
 }
+
+/// <summary>Someone who received payments in the chosen period, for the list's filter.</summary>
+public sealed record PaymentRecorder(int UserId, string Name);
+
+/// <param name="AmountPiasters">Received over every matching payment, voided ones never counted.</param>
+/// <param name="Recorders">Who received payments in the period, whatever the other filters.</param>
+public sealed record PaymentPage(
+    IReadOnlyList<PaymentListItem> Items,
+    int Total,
+    int Page,
+    int PageSize,
+    long AmountPiasters,
+    IReadOnlyList<PaymentRecorder> Recorders);
 
 /// <summary>A student's account.</summary>
 /// <param name="DuePiasters">Unpaid amount of charges up to the current month.</param>
@@ -339,7 +356,7 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
         return payment is null ? Result<PaymentView>.NotFound() : Result<PaymentView>.Ok(payment);
     }
 
-    public async Task<PagedResult<PaymentListItem>> ListAsync(PaymentQuery query, CancellationToken cancellationToken = default)
+    public async Task<PaymentPage> ListAsync(PaymentQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
         var page = Math.Clamp(query.Page, 1, StudentQuery.MaxPage);
@@ -361,6 +378,20 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
             payments = payments.Where(p => p.PaidOn <= to);
         }
 
+        // The newest name each person received under (a renamed account shows once).
+        var recorders = await payments
+            .GroupBy(p => p.RecordedByUserId)
+            .Select(g => new PaymentRecorder(g.Key, g.OrderByDescending(p => p.Id).Select(p => p.RecordedByName).First()))
+            .ToListAsync(cancellationToken);
+
+        if (query.RecordedBy is { } recordedBy)
+        {
+            payments = payments.Where(p => p.RecordedByUserId == recordedBy);
+        }
+
+        payments = await SearchAsync(payments, query.Search, cancellationToken);
+
+        var amount = await payments.Where(p => p.VoidedAtUtc == null).SumAsync(p => (long?)p.AmountPiasters, cancellationToken) ?? 0;
         if (!query.IncludeVoided)
         {
             payments = payments.Where(p => p.VoidedAtUtc == null);
@@ -373,7 +404,40 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
             .Take(pageSize)
             .Select(p => new PaymentListItem(p.Id, p.ReceiptNumber, p.StudentId, p.Student!.FullName, p.AmountPiasters, p.PaidOn, p.RecordedByName, p.VoidedAtUtc != null))
             .ToListAsync(cancellationToken);
-        return new PagedResult<PaymentListItem>(items, total, page, pageSize);
+        return new PaymentPage(items, total, page, pageSize, amount, [.. recorders.OrderBy(r => r.Name, StringComparer.Ordinal)]);
+    }
+
+    /// <summary>
+    /// A receipt number finds that receipt; other digits (any part of a phone, spaced or with +20)
+    /// search the student's and the guardian's phone; anything else the student's name.
+    /// </summary>
+    private static async Task<IQueryable<Payment>> SearchAsync(IQueryable<Payment> payments, string? text, CancellationToken cancellationToken)
+    {
+        var search = text?.Trim();
+        if (string.IsNullOrEmpty(search))
+        {
+            return payments;
+        }
+
+        search = search.Length > StudentQuery.MaxSearchLength ? search[..StudentQuery.MaxSearchLength] : search;
+        var phone = LoginIdentifier.PhoneSearchDigits(search);
+        if (phone is null)
+        {
+            var namePattern = $"%{StudentService.EscapeLike(search)}%";
+            return payments.Where(p => EF.Functions.Like(p.Student!.FullName, namePattern, "\\"));
+        }
+
+        if (search.All(char.IsDigit) && int.TryParse(phone, NumberStyles.None, CultureInfo.InvariantCulture, out var receipt) && receipt > 0)
+        {
+            var receipts = payments.Where(p => p.ReceiptNumber == receipt);
+            if (await receipts.AnyAsync(cancellationToken))
+            {
+                return receipts;
+            }
+        }
+
+        var phonePattern = $"%{phone}%";
+        return payments.Where(p => EF.Functions.Like(p.Student!.Phone!, phonePattern) || EF.Functions.Like(p.Student!.GuardianPhone!, phonePattern));
     }
 
     /// <summary>All of a student's charges with what is left, and their latest payments.</summary>

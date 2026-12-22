@@ -332,8 +332,24 @@ export interface PaymentQuery {
   from?: string | null;
   to?: string | null;
   includeVoided?: boolean;
+  /** A receipt number, any part of the student's or guardian's phone, or a name. */
+  search?: string | null;
+  /** Only payments this user received. */
+  recordedBy?: number | null;
   page?: number;
   pageSize?: number;
+}
+
+export interface PaymentRecorder {
+  userId: number;
+  name: string;
+}
+
+export interface PaymentPage extends PagedResult<PaymentListItem> {
+  /** Received over every matching payment; voided receipts never count. Piasters. */
+  amountPiasters: number;
+  /** Who received payments in the period, whatever the other filters. */
+  recorders: PaymentRecorder[];
 }
 
 export interface PaymentInput {

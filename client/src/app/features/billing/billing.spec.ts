@@ -525,20 +525,94 @@ describe('billing pages', () => {
         total: 1,
         page: 1,
         pageSize: 50,
+        amountPiasters: 0,
+        recorders: [{ userId: 2, name: 'موظف الاستقبال' }],
       });
       await harness.fixture.whenStable();
       const el = harness.routeNativeElement!;
       expect(el.querySelector('tbody td')!.textContent).toContain('ملغي');
+      expect(el.querySelector('.total')!.textContent!.trim()).toBe(
+        'إجمالي المستلم في هذه الفترة: 0\u00a0ج.م',
+      );
+      expect(el.querySelector('.total-note')!.textContent).toContain('لا تدخل في الإجمالي');
+      // One person received everything: no filter to offer.
+      expect(el.querySelector('#payments-recorder')).toBeNull();
       expect(el.querySelector('tbody a')!.getAttribute('href')).toBe('/payments/40');
 
       el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
       http
         .expectOne('/api/payments?from=2026-12-01&to=2026-12-13&includeVoided=false&pageSize=50')
-        .flush({ items: [], total: 0, page: 1, pageSize: 50 });
+        .flush({ items: [], total: 0, page: 1, pageSize: 50, amountPiasters: 0, recorders: [] });
       await harness.fixture.whenStable();
       expect(el.querySelector('tbody td')!.textContent!.trim()).toBe(
         'لا توجد مدفوعات في هذه الفترة.',
       );
+      expect(el.querySelector('.total-note')).toBeNull();
+    });
+
+    const listPage = (amountPiasters: number, recorders = twoRecorders) => ({
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: 50,
+      amountPiasters,
+      recorders,
+    });
+    const twoRecorders = [
+      { userId: 1, name: 'المدير' },
+      { userId: 2, name: 'موظف الاستقبال' },
+    ];
+
+    it('searches after typing stops and filters by who received the money', async () => {
+      await signInAs('Employee');
+      const harness = await RouterTestingHarness.create('/payments');
+      http
+        .expectOne('/api/payments?from=2026-12-01&to=2026-12-13&pageSize=50')
+        .flush(listPage(125050));
+      await harness.fixture.whenStable();
+      const el = harness.routeNativeElement!;
+      expect(el.querySelector('.total')!.textContent).toContain('1,250.50\u00a0ج.م');
+
+      const recorder = el.querySelector<HTMLSelectElement>('#payments-recorder')!;
+      expect(Array.from(recorder.options).map((o) => o.textContent!.trim())).toEqual([
+        'الكل',
+        'المدير',
+        'موظف الاستقبال',
+      ]);
+      choose(recorder, 'موظف الاستقبال');
+      // The period's list no longer has them, but the choice stays shown.
+      http
+        .expectOne('/api/payments?from=2026-12-01&to=2026-12-13&recordedBy=2&pageSize=50')
+        .flush(listPage(30000, [{ userId: 1, name: 'المدير' }]));
+      await harness.fixture.whenStable();
+      expect(recorder.selectedOptions[0].textContent!.trim()).toBe('موظف الاستقبال');
+
+      vi.useFakeTimers();
+      try {
+        const search = el.querySelector<HTMLInputElement>('#payments-search')!;
+        type(search, '1');
+        vi.advanceTimersByTime(100);
+        type(search, ' 17 ');
+        vi.advanceTimersByTime(299);
+        http.expectNone((r) => r.url === '/api/payments');
+        vi.advanceTimersByTime(1);
+        http
+          .expectOne(
+            '/api/payments?from=2026-12-01&to=2026-12-13&search=17&recordedBy=2&pageSize=50',
+          )
+          .flush(listPage(0));
+      } finally {
+        vi.useRealTimers();
+      }
+      await harness.fixture.whenStable();
+      expect(el.querySelector('tbody td')!.textContent!.trim()).toBe(
+        'لا توجد مدفوعات تطابق البحث في هذه الفترة.',
+      );
+
+      choose(el.querySelector<HTMLSelectElement>('#payments-recorder')!, 'الكل');
+      http
+        .expectOne('/api/payments?from=2026-12-01&to=2026-12-13&search=17&pageSize=50')
+        .flush(listPage(0));
     });
   });
 });

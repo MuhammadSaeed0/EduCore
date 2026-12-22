@@ -1792,6 +1792,12 @@ input.amount {
   font-weight: 600;
 }
 
+/* A short line under a total: what it leaves out. */
+.total-note {
+  margin: -0.25rem 0 0.5rem;
+  font-size: 0.85rem;
+}
+
 /* A month that spent more than it received. */
 .details dd.loss {
   color: var(--danger);
