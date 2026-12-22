@@ -14,6 +14,7 @@ internal sealed class CentreConfiguration : IEntityTypeConfiguration<Centre>
         builder.Property(c => c.Name).HasMaxLength(Centre.NameMaxLength).IsRequired();
         builder.Property(c => c.Phone).HasMaxLength(Centre.PhoneMaxLength);
         builder.Property(c => c.Address).HasMaxLength(Centre.AddressMaxLength);
+        builder.Property(c => c.ReminderTemplate).HasMaxLength(Centre.ReminderTemplateMaxLength);
         builder.Property(c => c.Currency).HasMaxLength(Centre.CurrencyLength).IsFixedLength().IsRequired();
         builder.Property(c => c.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(c => c.CreatedAtUtc).HasColumnType("datetime2(0)");

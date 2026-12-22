@@ -10,6 +10,7 @@ using EduCore.Infrastructure.Billing;
 using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Identity;
+using EduCore.Infrastructure.Messaging;
 using EduCore.Infrastructure.Persistence;
 using EduCore.Infrastructure.Platform;
 using EduCore.Infrastructure.Students;
@@ -66,6 +67,7 @@ public static class DependencyInjection
         services.AddScoped<StaffService>();
         services.AddScoped<CentreManagerService>();
         services.AddScoped<BillingReportService>();
+        services.AddScoped<ReminderService>();
         services.AddScoped<FeatureService>();
         services.AddScoped<PlatformCentreService>();
         services.AddScoped<AuditLog>();

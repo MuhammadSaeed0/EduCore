@@ -29,11 +29,18 @@ import {
   formatMonth,
 } from '../../shared/format';
 import { DateInput } from '../../shared/date-input';
+import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/whatsapp-reminder';
 
 /** One student: details, guardian, groups, account and attendance; enroll in or leave groups. */
 @Component({
   selector: 'app-student-detail-page',
-  imports: [CardLabelsDirective, DateInput, RouterLink, EndEnrollmentComponent],
+  imports: [
+    CardLabelsDirective,
+    DateInput,
+    RouterLink,
+    EndEnrollmentComponent,
+    WhatsAppReminderComponent,
+  ],
   template: `
     <p><a routerLink="/students">العودة إلى الطلاب</a></p>
 
@@ -162,6 +169,12 @@ import { DateInput } from '../../shared/date-input';
               <a class="button secondary" [routerLink]="['/students', s.id, 'statement']"
                 >كشف حساب للطباعة</a
               >
+              @if (
+                (balance()?.duePiasters ?? 0) > 0 &&
+                (reachable(s.guardianPhone) || reachable(s.phone))
+              ) {
+                <app-whatsapp-reminder [studentId]="s.id" [studentName]="s.fullName" />
+              }
               <a class="button" routerLink="/payments/new" [queryParams]="{ studentId: s.id }"
                 >تسجيل دفعة</a
               >
@@ -491,6 +504,8 @@ export class StudentDetailPage implements OnInit {
   protected toId(value: string): number | null {
     return value ? Number(value) : null;
   }
+
+  protected readonly reachable = reachableOnWhatsApp;
 
   protected money(piasters: number): string {
     return formatMoney(piasters);

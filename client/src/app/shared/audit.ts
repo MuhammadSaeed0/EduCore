@@ -29,6 +29,7 @@ export const auditAreaNames: Record<AuditArea, string> = {
 export const actionNames: Record<string, string> = {
   'payments.created': 'تسجيل دفعة',
   'payments.voided': 'إلغاء دفعة',
+  'payments.reminder_sent': 'تذكير بالدفع على واتساب',
   'charges.generated': 'إنشاء اشتراكات الشهر',
   'expenses.created': 'تسجيل مصروف',
   'expenses.voided': 'إلغاء مصروف',
@@ -57,6 +58,7 @@ export const actionNames: Record<string, string> = {
   'settings.feature_set': 'تغيير ميزة',
   'settings.password_changed': 'تغيير كلمة المرور',
   'settings.branding_set': 'تعديل شكل السنتر',
+  'settings.reminder_template_set': 'تعديل رسالة التذكير بالدفع',
   'settings.logo_set': 'رفع الشعار',
   'settings.logo_removed': 'حذف الشعار',
   'settings.login_image_set': 'رفع صورة صفحة الدخول',
@@ -175,6 +177,10 @@ function describe(item: AuditItem): string {
       return `إيصال رقم ${ref} بمبلغ ${money(d['amountPiasters'])}`;
     case 'payments.voided':
       return withReason(`إيصال رقم ${ref} بمبلغ ${money(d['amountPiasters'])}`, d['reason']);
+    case 'payments.reminder_sent':
+      return `${text(d['fullName'])}، المستحق ${money(d['remainingPiasters'])}`;
+    case 'settings.reminder_template_set':
+      return d['isDefault'] === true ? 'الرجوع للرسالة الأصلية' : 'رسالة خاصة بالسنتر';
     case 'expenses.created':
       return `مصروف رقم ${ref}، ${expenseCategoryName(d['category'])}، بمبلغ ${money(d['amountPiasters'])}: ${text(d['description'])}`;
     case 'expenses.voided':

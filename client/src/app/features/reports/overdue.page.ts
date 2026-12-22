@@ -7,11 +7,18 @@ import { readApiFailure } from '../../shared/errors';
 import { ListStart } from '../../shared/list-start';
 import { countOf, formatMoney, formatMonth } from '../../shared/format';
 import { ReportTabsComponent } from './report-tabs';
+import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/whatsapp-reminder';
 
 /** Students with unpaid charges up to this month, largest amount first, with what is owed by age. */
 @Component({
   selector: 'app-overdue-page',
-  imports: [CardLabelsDirective, ListStart, RouterLink, ReportTabsComponent],
+  imports: [
+    CardLabelsDirective,
+    ListStart,
+    RouterLink,
+    ReportTabsComponent,
+    WhatsAppReminderComponent,
+  ],
   template: `
     <h1>المتأخرات</h1>
     <app-report-tabs />
@@ -106,6 +113,9 @@ import { ReportTabsComponent } from './report-tabs';
                   [queryParams]="{ studentId: o.studentId }"
                   >تحصيل</a
                 >
+                @if (reachable(o)) {
+                  <app-whatsapp-reminder [studentId]="o.studentId" [studentName]="o.studentName" />
+                }
               </td>
             </tr>
           } @empty {
@@ -196,6 +206,11 @@ export class OverduePage implements OnInit {
       },
       error: (error: unknown) => this.error.set(readApiFailure(error).general),
     });
+  }
+
+  /** The reminder goes to the guardian's mobile, or else the student's. */
+  protected reachable(o: OverdueItem): boolean {
+    return reachableOnWhatsApp(o.guardianPhone) || reachableOnWhatsApp(o.phone);
   }
 
   protected money(piasters: number): string {

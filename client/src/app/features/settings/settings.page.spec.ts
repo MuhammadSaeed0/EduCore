@@ -23,6 +23,7 @@ describe('SettingsPage', () => {
       'الميزات',
       'شكل السنتر',
       'الصفوف والمواد',
+      'رسالة واتساب',
       'الحدود والاستخدام',
     ]);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
@@ -39,11 +40,27 @@ describe('SettingsPage', () => {
     await fixture.whenStable();
     expect(el.querySelectorAll('app-catalog-editor').length).toBe(2);
 
-    // The centre's limits, read-only: only the platform sets them.
     tabs[3].click();
+    await fixture.whenStable();
+    expect(el.querySelector('app-reminder-template-editor')).not.toBeNull();
+
+    // The centre's limits, read-only: only the platform sets them.
+    tabs[4].click();
     await fixture.whenStable();
     expect(el.querySelector('app-limits-editor')).not.toBeNull();
     expect(el.querySelector('app-limits-editor input')).toBeNull();
+    TestBed.inject(HttpTestingController).match(() => true);
+  });
+
+  it('has no WhatsApp message tab when billing is off', async () => {
+    useCentre(['attendance']);
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(
+      Array.from(el.querySelectorAll('[role=tab]')).map((t) => t.textContent!.trim()),
+    ).not.toContain('رسالة واتساب');
     TestBed.inject(HttpTestingController).match(() => true);
   });
 });

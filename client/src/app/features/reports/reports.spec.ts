@@ -232,6 +232,36 @@ describe('report pages', () => {
       .flush({ items: [], total: 51, page: 2, pageSize: 50 });
   });
 
+  it('offers a WhatsApp reminder only to students with a mobile WhatsApp can reach', async () => {
+    await signInAs('Employee');
+    const harness = await RouterTestingHarness.create('/reports/overdue');
+    http.expectOne('/api/reports/overdue/aging').flush(aging);
+    http.expectOne('/api/reports/overdue').flush({
+      items: [
+        {
+          ...overdueRow,
+          studentId: 1,
+          studentName: 'ولي أمر بموبايل',
+          guardianPhone: '01022222222',
+        },
+        { ...overdueRow, studentId: 2, studentName: 'طالب بموبايل', phone: '01511111111' },
+        { ...overdueRow, studentId: 3, studentName: 'تليفون أرضي', guardianPhone: '0223456789' },
+      ],
+      total: 3,
+      page: 1,
+      pageSize: 50,
+    });
+    await harness.fixture.whenStable();
+    const el = harness.routeNativeElement!;
+    const offered = Array.from(el.querySelectorAll('table.overdue tbody tr')).map(
+      (r) => r.querySelector('app-whatsapp-reminder button') !== null,
+    );
+    expect(offered).toEqual([true, true, false]);
+    expect(el.querySelector('app-whatsapp-reminder button')!.getAttribute('aria-label')).toContain(
+      'ولي أمر بموبايل',
+    );
+  });
+
   it('keeps only older debts when asked, and drops a late answer for another choice', async () => {
     await signInAs('Employee');
     const harness = await RouterTestingHarness.create('/reports/overdue');

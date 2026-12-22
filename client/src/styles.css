@@ -2853,3 +2853,50 @@ button.theme-option[aria-pressed='true'] {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* WhatsApp payment reminders: the button sits with the row's other actions, its error under it. */
+.whatsapp-reminder {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+  vertical-align: middle;
+}
+
+.whatsapp-reminder .status {
+  margin: 0;
+  max-width: 16rem;
+  font-size: 0.85rem;
+  white-space: normal;
+}
+
+/* The reminder wording: insert buttons for the placeholders, and the message as it will read. */
+.placeholders {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.placeholders > button {
+  padding: 0.3rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+.reminder-preview {
+  max-width: 32rem;
+  margin: 0.25rem 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface, #fff);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#reminder-template {
+  width: 100%;
+  max-width: 40rem;
+  resize: vertical;
+}

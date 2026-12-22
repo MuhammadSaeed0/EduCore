@@ -149,4 +149,10 @@ public static class ErrorCodes
 
     /// <summary>Only the latest closed month can be reopened.</summary>
     public const string NotLast = "not_last";
+
+    /// <summary>A payment reminder for a student who owes nothing up to this month.</summary>
+    public const string NothingOwed = "nothing_owed";
+
+    /// <summary>Neither the guardian nor the student has a mobile number WhatsApp can reach.</summary>
+    public const string NoMobile = "no_mobile";
 }

@@ -12,6 +12,7 @@ public class Centre
     public const int PhoneMaxLength = 30;
     public const int AddressMaxLength = 300;
     public const int CurrencyLength = 3;
+    public const int ReminderTemplateMaxLength = 1000;
 
     public int Id { get; set; }
 
@@ -23,6 +24,9 @@ public class Centre
     public string? Phone { get; set; }
 
     public string? Address { get; set; }
+
+    /// <summary>The centre's own wording for WhatsApp payment reminders; null uses the default wording.</summary>
+    public string? ReminderTemplate { get; set; }
 
     /// <summary>ISO 4217 currency code.</summary>
     public string Currency { get; set; } = "EGP";

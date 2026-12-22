@@ -1,5 +1,8 @@
-import { Component, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { CentreService } from '../../core/centre.service';
+import { Feature } from '../../core/features';
+import { ReminderTemplateEditorComponent } from './reminder-template-editor';
 import { BrandingEditorComponent } from '../../shared/branding-editor';
 import { CatalogEditorComponent } from './catalog-editor';
 import { FeaturesEditorComponent } from '../../shared/features-editor';
@@ -15,6 +18,7 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
     CatalogEditorComponent,
     FeaturesEditorComponent,
     LimitsEditorComponent,
+    ReminderTemplateEditorComponent,
   ],
   template: `
     <div class="page-header">
@@ -27,7 +31,7 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
     </div>
 
     <div class="tabs" role="tablist" aria-label="أقسام الإعدادات">
-      @for (tab of tabs; track tab.id) {
+      @for (tab of tabs(); track tab.id) {
         <button
           type="button"
           role="tab"
@@ -61,35 +65,48 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
           <app-catalog-editor kind="grades" />
           <app-catalog-editor kind="subjects" />
         }
+        @case ('reminders') {
+          <app-reminder-template-editor />
+        }
       }
     </div>
   `,
 })
 export class SettingsPage implements HasUnsavedChanges {
   private readonly confirm = inject(ConfirmService);
+  private readonly centres = inject(CentreService);
   private readonly branding = viewChild(BrandingEditorComponent);
+  private readonly reminders = viewChild(ReminderTemplateEditorComponent);
 
-  protected readonly tabs: { id: SettingsTab; label: string }[] = [
+  /** The WhatsApp reminder wording belongs to billing, so its tab shows only with billing on. */
+  protected readonly tabs = computed<{ id: SettingsTab; label: string }[]>(() => [
     { id: 'features', label: 'الميزات' },
     { id: 'branding', label: 'شكل السنتر' },
     { id: 'catalog', label: 'الصفوف والمواد' },
+    ...(this.centres.hasFeature(Feature.billing)
+      ? [{ id: 'reminders' as const, label: 'رسالة واتساب' }]
+      : []),
     { id: 'limits', label: 'الحدود والاستخدام' },
-  ];
+  ]);
   protected readonly current = signal<SettingsTab>('features');
 
   hasUnsavedChanges(): boolean {
-    return this.branding()?.hasUnsavedChanges() ?? false;
+    return (
+      (this.branding()?.hasUnsavedChanges() ?? false) ||
+      (this.reminders()?.hasUnsavedChanges() ?? false)
+    );
   }
 
-  /** Leaving the appearance tab drops its unsaved values, so ask first. */
+  /** Leaving a tab drops its unsaved values, so ask first. */
   protected async open(tab: SettingsTab): Promise<void> {
     if (tab === this.current()) {
       return;
     }
+    const what = this.current() === 'reminders' ? 'رسالة واتساب' : 'شكل السنتر';
     if (
       this.hasUnsavedChanges() &&
       !(await this.confirm.ask(
-        'توجد تغييرات لم تحفظ في شكل السنتر. الخروج بدون حفظ؟',
+        `توجد تغييرات لم تحفظ في ${what}. الخروج بدون حفظ؟`,
         'خروج بدون حفظ',
       ))
     ) {
@@ -99,4 +116,4 @@ export class SettingsPage implements HasUnsavedChanges {
   }
 }
 
-type SettingsTab = 'features' | 'branding' | 'catalog' | 'limits';
+type SettingsTab = 'features' | 'branding' | 'catalog' | 'reminders' | 'limits';
