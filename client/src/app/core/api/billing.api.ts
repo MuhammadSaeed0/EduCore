@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import {
   Books,
   Charge,
+  ChargePage,
   ChargeQuery,
   DailyCashReport,
   GenerateResult,
@@ -35,9 +36,9 @@ function params(values: Record<string, string | number | boolean | null | undefi
 export class BillingApi {
   private readonly http = inject(HttpClient);
 
-  charges(query: ChargeQuery = {}): Observable<PagedResult<Charge>> {
-    return this.http.get<PagedResult<Charge>>('/api/charges', {
-      params: params({ ...query, status: query.status || null }),
+  charges(query: ChargeQuery = {}): Observable<ChargePage> {
+    return this.http.get<ChargePage>('/api/charges', {
+      params: params({ ...query, status: query.status || null, search: query.search || null }),
     });
   }
 

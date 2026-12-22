@@ -17,13 +17,14 @@ namespace EduCore.Api.Controllers;
 public sealed class ChargesController(ChargeService charges) : EduCoreControllerBase
 {
     [HttpGet]
-    public async Task<ActionResult<PagedResult<ChargeView>>> List(
+    public async Task<ActionResult<ChargePage>> List(
         [FromQuery] string? month,
         [FromQuery] int? groupId,
         [FromQuery] int? studentId,
         [FromQuery] ChargeStatusFilter status = ChargeStatusFilter.All,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = ChargeQuery.DefaultPageSize,
+        [FromQuery] string? search = null,
         CancellationToken cancellationToken = default)
     {
         DateOnly? monthStart = null;
@@ -37,7 +38,7 @@ public sealed class ChargesController(ChargeService charges) : EduCoreController
             monthStart = value;
         }
 
-        return await charges.ListAsync(new ChargeQuery(monthStart, groupId, studentId, status, page, pageSize), cancellationToken);
+        return await charges.ListAsync(new ChargeQuery(monthStart, groupId, studentId, status, page, pageSize, search), cancellationToken);
     }
 
     [HttpGet("{id:int}")]

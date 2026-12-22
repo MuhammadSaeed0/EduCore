@@ -1,11 +1,13 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
 import { MonthPicker } from '../../shared/month-picker';
-import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
+import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { BillingApi } from '../../core/api/billing.api';
 import { GroupsApi } from '../../core/api/groups.api';
-import { Charge, ChargeStatusFilter, Group, PagedResult } from '../../core/api/models';
+import { Charge, ChargePage, ChargeStatusFilter, Group } from '../../core/api/models';
 import { Clock, nextMonth } from '../../shared/clock';
 import { ConfirmService } from '../../shared/confirm';
 import { failureText, readApiFailure } from '../../shared/errors';
@@ -39,6 +41,16 @@ interface DiscountEdit {
     </div>
 
     <div class="toolbar">
+      <label class="search">
+        <span class="visually-hidden">بحث</span>
+        <input
+          id="charges-search"
+          type="search"
+          placeholder="دوّر بالاسم أو موبايل الطالب أو ولي الأمر"
+          [value]="searchText()"
+          (input)="onSearch($any($event.target).value)"
+        />
+      </label>
       <label>
         الشهر
         <app-month-picker [value]="month()" [max]="maxMonth" (valueChange)="setMonth($event)" />
@@ -61,6 +73,31 @@ interface DiscountEdit {
         </select>
       </label>
     </div>
+
+    @if (page()?.summary; as s) {
+      <section class="stats charge-summary" aria-label="ملخص الاشتراكات المعروضة">
+        <div class="stat card">
+          <span class="stat-label">المطلوب بعد الخصم</span>
+          <span class="stat-value">{{ money(s.netPiasters) }}</span>
+        </div>
+        <div class="stat card">
+          <span class="stat-label">الخصومات</span>
+          <span class="stat-value">{{ money(s.discountPiasters) }}</span>
+        </div>
+        <div class="stat card">
+          <span class="stat-label">المحصل</span>
+          <span class="stat-value">{{ money(s.paidPiasters) }}</span>
+        </div>
+        <div class="stat card">
+          <span class="stat-label">الباقي</span>
+          <span class="stat-value">{{ money(s.remainingPiasters) }}</span>
+        </div>
+        <div class="stat card">
+          <span class="stat-label">نسبة التحصيل</span>
+          <span class="stat-value">{{ rate() }}</span>
+        </div>
+      </section>
+    }
 
     @if (message(); as text) {
       <p class="status success" role="status">{{ text }}</p>
@@ -148,7 +185,7 @@ interface DiscountEdit {
         } @empty {
           <tr>
             <td colspan="8">
-              {{ page() === null ? 'جاري التحميل…' : 'لا توجد اشتراكات لهذا الشهر.' }}
+              {{ emptyText() }}
             </td>
           </tr>
         }
@@ -184,6 +221,8 @@ export class ChargesPage implements OnInit {
   private readonly groupsApi = inject(GroupsApi);
   private readonly confirm = inject(ConfirmService);
   private readonly today = inject(Clock).today();
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly searches = new Subject<string>();
 
   protected readonly reasonMaxLength = discountReasonMaxLength;
   /** Charges can be created up to next month. */
@@ -192,13 +231,31 @@ export class ChargesPage implements OnInit {
   protected readonly status = signal<ChargeStatusFilter>(0);
   protected readonly groupId = signal<number | null>(null);
   protected readonly pageNumber = signal(1);
+  protected readonly searchText = signal('');
+  protected readonly search = signal('');
   protected readonly groups = signal<Group[]>([]);
-  protected readonly page = signal<PagedResult<Charge> | null>(null);
+  protected readonly page = signal<ChargePage | null>(null);
   protected readonly edit = signal<DiscountEdit | null>(null);
   protected readonly busy = signal(false);
   protected readonly message = signal<string | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly count = countOf;
+  /** Collected out of what is due after discount, rounded down so 100% means nothing is left. */
+  protected readonly rate = computed(() => {
+    const s = this.page()?.summary;
+    if (!s || s.netPiasters <= 0) {
+      return '—';
+    }
+    return `${Math.floor((s.paidPiasters * 100) / s.netPiasters)}%`;
+  });
+  protected readonly emptyText = computed(() => {
+    if (this.page() === null) {
+      return 'جاري التحميل…';
+    }
+    return this.search()
+      ? 'لا توجد اشتراكات تطابق البحث في هذا الشهر.'
+      : 'لا توجد اشتراكات لهذا الشهر.';
+  });
   protected readonly pageCount = computed(() => {
     const p = this.page();
     return p ? Math.max(1, Math.ceil(p.total / p.pageSize)) : 1;
@@ -208,10 +265,21 @@ export class ChargesPage implements OnInit {
   private request: { unsubscribe(): void } | null = null;
 
   ngOnInit(): void {
+    this.searches
+      .pipe(debounceTime(300), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .subscribe((search) => {
+        this.search.set(search);
+        this.reset();
+      });
     this.groupsApi
       .list({ includeArchived: true })
       .subscribe({ next: (groups) => this.groups.set(groups), error: () => undefined });
     this.load();
+  }
+
+  protected onSearch(value: string): void {
+    this.searchText.set(value);
+    this.searches.next(value.trim());
   }
 
   protected setMonth(value: string): void {
@@ -336,6 +404,7 @@ export class ChargesPage implements OnInit {
         month: this.month(),
         groupId: this.groupId(),
         status: this.status(),
+        search: this.search() || null,
         page: this.pageNumber() > 1 ? this.pageNumber() : undefined,
         pageSize,
       })

@@ -2,6 +2,7 @@ using EduCore.Infrastructure.Limits;
 using EduCore.Domain.Billing;
 using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
+using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Persistence;
 using EduCore.Infrastructure.Students;
 using Microsoft.EntityFrameworkCore;
@@ -35,11 +36,23 @@ public sealed record ChargeQuery(
     int? StudentId = null,
     ChargeStatusFilter Status = ChargeStatusFilter.All,
     int Page = 1,
-    int PageSize = ChargeQuery.DefaultPageSize)
+    int PageSize = ChargeQuery.DefaultPageSize,
+    string? Search = null)
 {
     public const int DefaultPageSize = 100;
     public const int MaxPageSize = 200;
 }
+
+/// <summary>Totals over every charge the filters match, not only the page shown.</summary>
+public sealed record ChargeSummary(
+    int Charges,
+    long AmountPiasters,
+    long DiscountPiasters,
+    long NetPiasters,
+    long PaidPiasters,
+    long RemainingPiasters);
+
+public sealed record ChargePage(IReadOnlyList<ChargeView> Items, int Total, int Page, int PageSize, ChargeSummary Summary);
 
 public sealed record GenerateResult(DateOnly Month, int Created, int AlreadyExisting);
 
@@ -123,7 +136,7 @@ public sealed class ChargeService(EduCoreDbContext db, CentreClock clock, AuditL
         return Result<GenerateResult>.Ok(new GenerateResult(month, missing.Count, due.Count - missing.Count));
     }
 
-    public async Task<PagedResult<ChargeView>> ListAsync(ChargeQuery query, CancellationToken cancellationToken = default)
+    public async Task<ChargePage> ListAsync(ChargeQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
         var page = Math.Clamp(query.Page, 1, StudentQuery.MaxPage);
@@ -145,6 +158,25 @@ public sealed class ChargeService(EduCoreDbContext db, CentreClock clock, AuditL
             charges = charges.Where(c => c.StudentId == studentId);
         }
 
+        var search = query.Search?.Trim();
+        if (!string.IsNullOrEmpty(search))
+        {
+            search = search.Length > StudentQuery.MaxSearchLength ? search[..StudentQuery.MaxSearchLength] : search;
+            // The students page's rule: digits search the student's and the guardian's phone,
+            // anything else the student's name.
+            var phone = LoginIdentifier.PhoneSearchDigits(search);
+            if (phone is not null)
+            {
+                var phonePattern = $"%{phone}%";
+                charges = charges.Where(c => EF.Functions.Like(c.Student!.Phone!, phonePattern) || EF.Functions.Like(c.Student!.GuardianPhone!, phonePattern));
+            }
+            else
+            {
+                var namePattern = $"%{StudentService.EscapeLike(search)}%";
+                charges = charges.Where(c => EF.Functions.Like(c.Student!.FullName, namePattern, "\\"));
+            }
+        }
+
         charges = query.Status switch
         {
             ChargeStatusFilter.Unpaid => charges.Where(c => c.AmountPiasters - c.DiscountPiasters - c.PaidPiasters > 0),
@@ -152,14 +184,24 @@ public sealed class ChargeService(EduCoreDbContext db, CentreClock clock, AuditL
             _ => charges,
         };
 
-        var total = await charges.CountAsync(cancellationToken);
+        var summary = await charges
+            .GroupBy(_ => 1)
+            .Select(g => new ChargeSummary(
+                g.Count(),
+                g.Sum(c => (long)c.AmountPiasters),
+                g.Sum(c => (long)c.DiscountPiasters),
+                g.Sum(c => (long)c.AmountPiasters - c.DiscountPiasters),
+                g.Sum(c => (long)c.PaidPiasters),
+                g.Sum(c => (long)c.AmountPiasters - c.DiscountPiasters - c.PaidPiasters)))
+            .FirstOrDefaultAsync(cancellationToken) ?? new ChargeSummary(0, 0, 0, 0, 0, 0);
+        var total = summary.Charges;
         var items = await charges
             .OrderByDescending(c => c.Month).ThenBy(c => c.Student!.FullName).ThenBy(c => c.Group!.Name).ThenBy(c => c.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(ToView)
             .ToListAsync(cancellationToken);
-        return new PagedResult<ChargeView>(items, total, page, pageSize);
+        return new ChargePage(items, total, page, pageSize, summary);
     }
 
     public async Task<Result<ChargeView>> GetAsync(int id, CancellationToken cancellationToken = default)

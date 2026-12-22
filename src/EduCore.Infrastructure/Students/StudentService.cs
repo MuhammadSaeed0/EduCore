@@ -345,7 +345,7 @@ public sealed class StudentService(EduCoreDbContext db, CentreClock clock, Audit
         return await GetAsync(id, cancellationToken);
     }
 
-    private static string EscapeLike(string value) =>
+    internal static string EscapeLike(string value) =>
         value.Replace("\\", "\\\\", StringComparison.Ordinal)
             .Replace("%", "\\%", StringComparison.Ordinal)
             .Replace("_", "\\_", StringComparison.Ordinal)

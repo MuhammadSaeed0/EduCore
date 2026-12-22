@@ -1508,6 +1508,33 @@ a.stat:hover {
   line-height: 1.1;
 }
 
+/* The charges page's totals: five compact figures in a row, two columns on phones. */
+.charge-summary {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.charge-summary .stat {
+  padding: 0.85rem 1rem;
+}
+
+.charge-summary .stat-value {
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 48rem) {
+  .charge-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Five figures: the rate takes the last row alone, across both columns. */
+  .charge-summary .stat:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
 dialog.confirm {
   max-width: 26rem;
   padding: 1.5rem;

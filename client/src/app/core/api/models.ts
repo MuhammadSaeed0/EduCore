@@ -263,8 +263,24 @@ export interface ChargeQuery {
   groupId?: number | null;
   studentId?: number | null;
   status?: ChargeStatusFilter;
+  /** A name, or any part of the student's or guardian's phone. */
+  search?: string | null;
   page?: number;
   pageSize?: number;
+}
+
+/** Totals over every charge the filters match, not only the page shown. Piasters. */
+export interface ChargeSummary {
+  charges: number;
+  amountPiasters: number;
+  discountPiasters: number;
+  netPiasters: number;
+  paidPiasters: number;
+  remainingPiasters: number;
+}
+
+export interface ChargePage extends PagedResult<Charge> {
+  summary: ChargeSummary;
 }
 
 export interface GenerateResult {

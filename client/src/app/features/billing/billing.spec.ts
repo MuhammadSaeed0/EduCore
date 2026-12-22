@@ -320,12 +320,107 @@ describe('billing pages', () => {
         { id: 5, name: 'رياضيات أولى' },
         { id: 6, name: 'فيزياء' },
       ]);
-      http
-        .expectOne('/api/charges?month=2026-12&pageSize=100')
-        .flush({ items: [charge(2, '2026-12-01', 20000)], total: 1, page: 1, pageSize: 100 });
+      http.expectOne('/api/charges?month=2026-12&pageSize=100').flush({
+        items: [charge(2, '2026-12-01', 20000)],
+        total: 1,
+        page: 1,
+        pageSize: 100,
+        summary,
+      });
       await harness.fixture.whenStable();
       return { harness, el: harness.routeNativeElement! };
     }
+
+    const summary = {
+      charges: 3,
+      amountPiasters: 130000,
+      discountPiasters: 10000,
+      netPiasters: 120000,
+      paidPiasters: 70050,
+      remainingPiasters: 49950,
+    };
+
+    const figures = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll('.charge-summary .stat')).map((stat) => [
+        stat.querySelector('.stat-label')!.textContent!.trim(),
+        stat.querySelector('.stat-value')!.textContent!.trim(),
+      ]);
+
+    it('shows the totals of every matching charge, not only this page', async () => {
+      const { el } = await openCharges('Employee');
+      expect(figures(el)).toEqual([
+        ['المطلوب بعد الخصم', '1,200\u00a0ج.م'],
+        ['الخصومات', '100\u00a0ج.م'],
+        ['المحصل', '700.50\u00a0ج.م'],
+        ['الباقي', '499.50\u00a0ج.م'],
+        ['نسبة التحصيل', '58%'],
+      ]);
+    });
+
+    it('rounds the rate down and shows a dash when nothing is due', async () => {
+      const { harness, el } = await openCharges('Employee');
+      const [status] = Array.from(el.querySelectorAll('select')).filter(
+        (s) => !s.closest('app-month-picker'),
+      );
+      choose(status, 'غير مدفوع');
+      http.expectOne('/api/charges?month=2026-12&status=1&pageSize=100').flush({
+        items: [],
+        total: 0,
+        page: 1,
+        pageSize: 100,
+        summary: { ...summary, netPiasters: 1000, paidPiasters: 999 },
+      });
+      await harness.fixture.whenStable();
+      expect(figures(el)[4]).toEqual(['نسبة التحصيل', '99%']);
+
+      choose(status, 'مدفوع');
+      http.expectOne('/api/charges?month=2026-12&status=2&pageSize=100').flush({
+        items: [],
+        total: 0,
+        page: 1,
+        pageSize: 100,
+        summary: { ...summary, netPiasters: 0, paidPiasters: 0 },
+      });
+      await harness.fixture.whenStable();
+      expect(figures(el)[4]).toEqual(['نسبة التحصيل', '—']);
+    });
+
+    it('searches after typing stops, together with the other filters, from the first page', async () => {
+      const { harness, el } = await openCharges('Employee');
+      const [status] = Array.from(el.querySelectorAll('select')).filter(
+        (s) => !s.closest('app-month-picker'),
+      );
+      choose(status, 'غير مدفوع');
+      http
+        .expectOne('/api/charges?month=2026-12&status=1&pageSize=100')
+        .flush({ items: [], total: 250, page: 1, pageSize: 100, summary });
+      await harness.fixture.whenStable();
+      button(el, 'التالي').click();
+      http
+        .expectOne('/api/charges?month=2026-12&status=1&page=2&pageSize=100')
+        .flush({ items: [], total: 250, page: 2, pageSize: 100, summary });
+      await harness.fixture.whenStable();
+
+      vi.useFakeTimers();
+      try {
+        const search = el.querySelector<HTMLInputElement>('#charges-search')!;
+        type(search, '010');
+        vi.advanceTimersByTime(100);
+        type(search, ' 0101 ');
+        vi.advanceTimersByTime(299);
+        http.expectNone((r) => r.url === '/api/charges');
+        vi.advanceTimersByTime(1);
+        http
+          .expectOne('/api/charges?month=2026-12&status=1&search=0101&pageSize=100')
+          .flush({ items: [], total: 0, page: 1, pageSize: 100, summary });
+      } finally {
+        vi.useRealTimers();
+      }
+      await harness.fixture.whenStable();
+      expect(el.querySelector('tbody td')!.textContent!.trim()).toBe(
+        'لا توجد اشتراكات تطابق البحث في هذا الشهر.',
+      );
+    });
 
     it('lists this month’s charges with a link to collect, and filters on the server', async () => {
       const { harness, el } = await openCharges('Employee');
