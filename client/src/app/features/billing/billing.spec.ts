@@ -470,6 +470,20 @@ describe('billing pages', () => {
       );
     });
 
+    it('opens on the status a link asks for (unpaid, from the home page)', async () => {
+      await signInAs('Manager');
+      const harness = await RouterTestingHarness.create('/charges?status=1');
+      http.expectOne('/api/groups?includeArchived=true').flush([]);
+      http
+        .expectOne('/api/charges?month=2026-12&status=1&pageSize=100')
+        .flush({ items: [], total: 0, page: 1, pageSize: 100, summary });
+      await harness.fixture.whenStable();
+      const [status] = Array.from(
+        harness.routeNativeElement!.querySelectorAll<HTMLSelectElement>('select'),
+      ).filter((s) => !s.closest('app-month-picker'));
+      expect(status.selectedOptions[0].textContent!.trim()).toBe('غير مدفوع');
+    });
+
     it('lets a manager create the month’s charges after confirming', async () => {
       const { harness, el } = await openCharges('Manager');
       vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);

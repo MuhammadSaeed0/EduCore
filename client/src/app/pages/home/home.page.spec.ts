@@ -155,6 +155,7 @@ describe('home page', () => {
       .flush({ items: [], total: 0, page: 1, pageSize: 1 });
     http.expectOne('/api/teachers').flush([]);
     http.expectOne('/api/groups').flush([]);
+    flushMoney();
     await harness.fixture.whenStable();
     expect(harness.routeNativeElement!.querySelector('tbody td')!.textContent!.trim()).toBe(
       'لا توجد مجموعات اليوم.',
@@ -168,9 +169,99 @@ describe('home page', () => {
       .flush({ items: [], total: 0, page: 1, pageSize: 1 });
     http.expectOne('/api/teachers').flush([]);
     http.expectOne('/api/groups').flush([]);
+    flushMoney();
     await harness.fixture.whenStable();
     return harness.routeNativeElement!;
   }
+
+  /** A manager's money figures: answered when asked for (managers with billing only). */
+  function flushMoney() {
+    for (const r of http.match('/api/reports/daily')) {
+      r.flush({ receivedPiasters: 125050 });
+    }
+    for (const r of http.match((req) => req.url === '/api/charges')) {
+      r.flush({
+        items: [],
+        total: 9,
+        page: 1,
+        pageSize: 1,
+        summary: { remainingPiasters: 300000 },
+      });
+    }
+    for (const r of http.match('/api/reports/overdue/aging')) {
+      r.flush({
+        month: '2026-12-01',
+        students: 4,
+        remainingPiasters: 95000,
+        buckets: [
+          { age: 0, students: 3, amountPiasters: 60000 },
+          { age: 1, students: 1, amountPiasters: 25000 },
+          { age: 2, students: 0, amountPiasters: 0 },
+          { age: 3, students: 1, amountPiasters: 10000 },
+        ],
+      });
+    }
+  }
+
+  const figures = (page: HTMLElement) =>
+    Array.from(page.querySelectorAll('.home-money .stat')).map((a) => [
+      a.querySelector('.stat-label')!.textContent!.trim(),
+      a.querySelector('.stat-value')!.textContent!.trim(),
+      a.getAttribute('href'),
+    ]);
+
+  it('shows managers today’s takings, this month’s remainder and earlier months’ arrears', async () => {
+    await signInAs('Manager');
+    const harness = await RouterTestingHarness.create('/');
+    http
+      .expectOne((r) => r.url === '/api/students')
+      .flush({ items: [], total: 0, page: 1, pageSize: 1 });
+    http.expectOne('/api/teachers').flush([]);
+    http.expectOne('/api/groups').flush([]);
+    const month = http.expectOne((r) => r.url === '/api/charges');
+    expect(month.request.params.get('month')).toBe('2026-12');
+    month.flush({
+      items: [],
+      total: 9,
+      page: 1,
+      pageSize: 1,
+      summary: { remainingPiasters: 300000 },
+    });
+    flushMoney();
+    await harness.fixture.whenStable();
+    expect(figures(harness.routeNativeElement!)).toEqual([
+      ['المحصل اليوم', '1,250.50\u00a0ج.م', '/reports/daily'],
+      ['الباقي من اشتراكات ديسمبر 2026', '3,000\u00a0ج.م', '/charges?status=1'],
+      ['متأخرات الشهور السابقة', '350\u00a0ج.م', '/reports/overdue?minAge=1'],
+    ]);
+  });
+
+  it('shows a dash for a figure that could not be read', async () => {
+    await signInAs('Manager');
+    const harness = await RouterTestingHarness.create('/');
+    http
+      .expectOne((r) => r.url === '/api/students')
+      .flush({ items: [], total: 0, page: 1, pageSize: 1 });
+    http.expectOne('/api/teachers').flush([]);
+    http.expectOne('/api/groups').flush([]);
+    http.expectOne('/api/reports/daily').flush(null, { status: 500, statusText: 'Server Error' });
+    flushMoney();
+    await harness.fixture.whenStable();
+    expect(figures(harness.routeNativeElement!)[0][1]).toBe('—');
+  });
+
+  it('shows no money to employees, nor to managers when billing is off', async () => {
+    await signInAs('Employee');
+    expect((await renderHome()).querySelector('.home-money')).toBeNull();
+    http.expectNone('/api/reports/daily');
+    http.expectNone('/api/reports/overdue/aging');
+  });
+
+  it('asks for no money figures when billing is off', async () => {
+    useCentre(['attendance']);
+    await signInAs('Manager');
+    expect((await renderHome()).querySelector('.home-money')).toBeNull();
+  });
 
   const allow = (allowed: string[], switcher: boolean) =>
     TestBed.inject(ThemeService).configure({

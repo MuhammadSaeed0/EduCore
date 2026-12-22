@@ -161,6 +161,18 @@ describe('report pages', () => {
       Array.from(r.querySelectorAll('td')).map((td) => td.textContent!.trim()),
     );
 
+  it('opens on the filter a link asks for (earlier months, from the home page)', async () => {
+    await signInAs('Manager');
+    const harness = await RouterTestingHarness.create('/reports/overdue?minAge=1');
+    http.expectOne('/api/reports/overdue/aging').flush(aging);
+    http
+      .expectOne('/api/reports/overdue?minAge=1')
+      .flush({ items: [], total: 0, page: 1, pageSize: 50 });
+    await harness.fixture.whenStable();
+    const select = harness.routeNativeElement!.querySelector<HTMLSelectElement>('#min-age')!;
+    expect(select.selectedOptions[0].textContent!.trim()).toBe('المتأخر شهرًا فأكثر');
+  });
+
   it('lists overdue students with how long and how much, and a link to collect', async () => {
     await signInAs('Employee');
     const harness = await RouterTestingHarness.create('/reports/overdue');

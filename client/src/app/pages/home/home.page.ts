@@ -12,9 +12,14 @@ import { IconComponent } from '../../shared/icon';
 import { ThemePickerComponent } from '../../shared/theme-picker';
 import { ThemeService } from '../../core/theme.service';
 import { AuthService } from '../../core/auth.service';
-import { formatLongDate, formatTime } from '../../shared/format';
+import { BillingApi } from '../../core/api/billing.api';
+import { formatLongDate, formatMoney, formatMonth, formatTime } from '../../shared/format';
 
-/** Landing page after sign-in: a greeting, a few counts, quick links and today's groups. */
+/**
+ * Landing page after sign-in: the day, a few counts, quick links and today's groups. Managers of a
+ * centre with billing also see the money: received today, what is left of this month's charges and
+ * what earlier months still owe, each linking to its page.
+ */
 @Component({
   selector: 'app-home-page',
   imports: [CardLabelsDirective, RouterLink, IconComponent, ThemePickerComponent],
@@ -29,7 +34,7 @@ import { formatLongDate, formatTime } from '../../shared/format';
       </div>
     </div>
 
-    <div class="stats">
+    <div class="stats home-stats">
       <a class="stat card" routerLink="/students">
         <span class="stat-icon"><app-icon name="students" /></span>
         <span class="stat-label">الطلاب النشطون</span>
@@ -46,6 +51,26 @@ import { formatLongDate, formatTime } from '../../shared/format';
         <span class="stat-value">{{ teachers() ?? '—' }}</span>
       </a>
     </div>
+
+    @if (showMoney()) {
+      <div class="stats home-money" role="group" aria-label="الفلوس">
+        <a class="stat card" routerLink="/reports/daily">
+          <span class="stat-icon"><app-icon name="payments" /></span>
+          <span class="stat-label">المحصل اليوم</span>
+          <span class="stat-value">{{ amount(receivedToday()) }}</span>
+        </a>
+        <a class="stat card" routerLink="/charges" [queryParams]="{ status: 1 }">
+          <span class="stat-icon"><app-icon name="charges" /></span>
+          <span class="stat-label">الباقي من اشتراكات {{ monthName }}</span>
+          <span class="stat-value">{{ amount(monthRemaining()) }}</span>
+        </a>
+        <a class="stat card" routerLink="/reports/overdue" [queryParams]="{ minAge: 1 }">
+          <span class="stat-icon"><app-icon name="reports" /></span>
+          <span class="stat-label">متأخرات الشهور السابقة</span>
+          <span class="stat-value">{{ amount(overdueEarlier()) }}</span>
+        </a>
+      </div>
+    }
 
     <section class="card" aria-labelledby="today-title">
       <h2 id="today-title">مجموعات اليوم</h2>
@@ -91,18 +116,25 @@ export class HomePage implements OnInit {
   private readonly teachersApi = inject(TeachersApi);
   private readonly studentsApi = inject(StudentsApi);
   private readonly centres = inject(CentreService);
+  private readonly billing = inject(BillingApi);
   /** Only managers choose how the app looks. */
   protected readonly manager = inject(AuthService).isManager;
   /** The platform allows this centre more than one design (theme_switcher on). */
   protected readonly themes = inject(ThemeService);
   protected readonly attendanceOn = computed(() => this.centres.hasFeature(Feature.attendance));
   protected readonly billingOn = computed(() => this.centres.hasFeature(Feature.billing));
+  /** The money figures are for managers, and only when the centre has billing. */
+  protected readonly showMoney = computed(() => this.manager() && this.billingOn());
+  protected readonly receivedToday = signal<number | null>(null);
+  protected readonly monthRemaining = signal<number | null>(null);
+  protected readonly overdueEarlier = signal<number | null>(null);
 
   protected readonly students = signal<number | null>(null);
   protected readonly groups = signal<number | null>(null);
   protected readonly teachers = signal<number | null>(null);
   protected readonly today = inject(Clock).today();
   protected readonly title = formatLongDate(this.today);
+  protected readonly monthName = formatMonth(this.today.slice(0, 7));
   protected readonly groupList = signal<Group[] | null>(null);
 
   /** Active groups meeting today, in order of their start time. */
@@ -129,6 +161,33 @@ export class HomePage implements OnInit {
     this.teachersApi
       .list()
       .subscribe({ next: (list) => this.teachers.set(list.length), error: () => undefined });
+    if (this.showMoney()) {
+      this.loadMoney();
+    }
+  }
+
+  /** Each figure from the page it links to; one that fails shows a dash. */
+  private loadMoney(): void {
+    this.billing.daily().subscribe({
+      next: (day) => this.receivedToday.set(day.receivedPiasters),
+      error: () => undefined,
+    });
+    this.billing.charges({ month: this.today.slice(0, 7), pageSize: 1 }).subscribe({
+      next: (page) => this.monthRemaining.set(page.summary.remainingPiasters),
+      error: () => undefined,
+    });
+    this.billing.aging().subscribe({
+      // Age 0 is this month; the rest is owed from earlier months.
+      next: (aging) =>
+        this.overdueEarlier.set(
+          aging.buckets.filter((b) => b.age > 0).reduce((sum, b) => sum + b.amountPiasters, 0),
+        ),
+      error: () => undefined,
+    });
+  }
+
+  protected amount(piasters: number | null): string {
+    return piasters === null ? '—' : formatMoney(piasters);
   }
 
   protected time(value: Schedule['startTime']): string {

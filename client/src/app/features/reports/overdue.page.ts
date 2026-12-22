@@ -1,6 +1,6 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { BillingApi } from '../../core/api/billing.api';
 import { AgingSummary, OverdueItem, PagedResult } from '../../core/api/models';
 import { readApiFailure } from '../../shared/errors';
@@ -8,6 +8,11 @@ import { ListStart } from '../../shared/list-start';
 import { countOf, formatMoney, formatMonth } from '../../shared/format';
 import { ReportTabsComponent } from './report-tabs';
 import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/whatsapp-reminder';
+
+function readAge(value: string | null): number {
+  const age = Number(value);
+  return Number.isInteger(age) && age >= 0 && age <= 3 ? age : 0;
+}
 
 /** Students with unpaid charges up to this month, largest amount first, with what is owed by age. */
 @Component({
@@ -174,7 +179,10 @@ export class OverduePage implements OnInit {
   ];
 
   protected readonly aging = signal<AgingSummary | null>(null);
-  protected readonly minAge = signal(0);
+  /** A link may ask for a filter, e.g. ?minAge=1 for earlier months only (home page). */
+  protected readonly minAge = signal(
+    readAge(inject(ActivatedRoute).snapshot.queryParamMap.get('minAge')),
+  );
   protected readonly page = signal<PagedResult<OverdueItem> | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly count = countOf;

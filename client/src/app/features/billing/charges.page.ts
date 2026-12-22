@@ -2,7 +2,7 @@ import { CardLabelsDirective } from '../../shared/card-labels';
 import { MonthPicker } from '../../shared/month-picker';
 import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
 import { BillingApi } from '../../core/api/billing.api';
@@ -22,6 +22,10 @@ interface DiscountEdit {
   amount: string;
   reason: string;
   error: string | null;
+}
+
+function readStatus(value: string | null): ChargeStatusFilter {
+  return value === '1' ? 1 : value === '2' ? 2 : 0;
 }
 
 /** A month's charges per student and group. Managers create the month's charges and set discounts. */
@@ -235,7 +239,10 @@ export class ChargesPage implements OnInit {
   /** Charges can be created up to next month. */
   protected readonly maxMonth = nextMonth(this.today.slice(0, 7));
   protected readonly month = signal(this.today.slice(0, 7));
-  protected readonly status = signal<ChargeStatusFilter>(0);
+  /** A link may ask for a status, e.g. ?status=1 for unpaid charges (home page). */
+  protected readonly status = signal<ChargeStatusFilter>(
+    readStatus(inject(ActivatedRoute).snapshot.queryParamMap.get('status')),
+  );
   protected readonly groupId = signal<number | null>(null);
   protected readonly pageNumber = signal(1);
   protected readonly searchText = signal('');
