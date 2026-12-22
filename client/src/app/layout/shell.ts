@@ -42,6 +42,14 @@ const navItems: NavItem[] = [
   { path: '/', icon: 'home', label: 'الرئيسية', managerOnly: false, exact: true },
   { path: '/students', icon: 'students', label: 'الطلاب', managerOnly: false, exact: false },
   { path: '/groups', icon: 'groups', label: 'المجموعات', managerOnly: false, exact: false },
+  {
+    path: '/attendance/scan',
+    icon: 'scan',
+    label: 'الحضور بالكارت',
+    managerOnly: false,
+    exact: false,
+    feature: Feature.attendance,
+  },
   { path: '/teachers', icon: 'teacher', label: 'المدرسون', managerOnly: false, exact: false },
   {
     path: '/charges',

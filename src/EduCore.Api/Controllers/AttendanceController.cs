@@ -13,7 +13,7 @@ namespace EduCore.Api.Controllers;
 [Route("api")]
 [Authorize(Roles = Roles.Staff)]
 [RequireFeature(FeatureKeys.Attendance)]
-public sealed class AttendanceController(AttendanceService attendance) : EduCoreControllerBase
+public sealed class AttendanceController(AttendanceService attendance, StudentCardService cards) : EduCoreControllerBase
 {
     [HttpGet("groups/{id:int}/sessions")]
     public async Task<ActionResult<IReadOnlyList<SessionSummary>>> List(
@@ -55,7 +55,29 @@ public sealed class AttendanceController(AttendanceService attendance) : EduCore
             ? FromResult(await attendance.SaveSessionAsync(id, day, request, cancellationToken))
             : Invalid("date", ErrorCodes.OutOfRange);
 
+    /// <summary>A card scanned at the door: the student is marked present in the group's session today.</summary>
+    [HttpPost("groups/{id:int}/scan")]
+    public async Task<ActionResult<ScanResult>> Scan(int id, ScanRequest request, CancellationToken cancellationToken) =>
+        FromResult(await attendance.ScanAsync(id, request.Code, cancellationToken));
+
+    /// <summary>The student's attendance card; a code is given the first time.</summary>
+    [HttpGet("students/{id:int}/card")]
+    public async Task<ActionResult<StudentCard>> Card(int id, CancellationToken cancellationToken) =>
+        FromResult(await cards.CardAsync(id, renew: false, cancellationToken));
+
+    /// <summary>A new code for a lost card: the old card stops working.</summary>
+    [HttpPost("students/{id:int}/card/renew")]
+    public async Task<ActionResult<StudentCard>> RenewCard(int id, CancellationToken cancellationToken) =>
+        FromResult(await cards.CardAsync(id, renew: true, cancellationToken));
+
+    /// <summary>Cards for every student in the group today, to print them together.</summary>
+    [HttpGet("groups/{id:int}/cards")]
+    public async Task<ActionResult<IReadOnlyList<StudentCard>>> GroupCards(int id, CancellationToken cancellationToken) =>
+        FromResult(await cards.GroupCardsAsync(id, cancellationToken));
+
     [HttpGet("students/{id:int}/attendance")]
     public async Task<ActionResult<IReadOnlyList<StudentAttendanceItem>>> ForStudent(int id, CancellationToken cancellationToken) =>
         FromResult(await attendance.ForStudentAsync(id, cancellationToken));
 }
+
+public sealed record ScanRequest(string? Code);

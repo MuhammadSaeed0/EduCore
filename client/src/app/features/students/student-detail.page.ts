@@ -287,7 +287,16 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
 
       @if (attendanceOn()) {
         <section class="card" aria-labelledby="attendance-title">
-          <h2 id="attendance-title">الحضور</h2>
+          <div class="page-header">
+            <h2 id="attendance-title">الحضور</h2>
+            @if (s.isActive) {
+              <div class="actions">
+                <a class="button secondary" [routerLink]="['/students', s.id, 'card']"
+                  >كارت الحضور</a
+                >
+              </div>
+            }
+          </div>
           @if (attendance().length > 0) {
             <p class="counts">
               حاضر {{ attendanceCounts()[1] }} · غائب {{ attendanceCounts()[2] }} · بعذر

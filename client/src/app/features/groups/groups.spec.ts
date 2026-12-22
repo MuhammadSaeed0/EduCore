@@ -277,7 +277,7 @@ describe('groups pages', () => {
       expect(el.querySelector('dl')!.textContent).toContain('300\u00a0ج.م');
       expect(el.querySelector('tbody td')!.textContent!.trim()).toBe('سارة محمود');
       expect(el.querySelector('tbody td:nth-child(3)')!.textContent).toBe('01/10/2026');
-      expect(el.querySelector('.page-header .actions')).toBeNull();
+      expect(el.querySelector('.page-header')!.querySelector('.actions')).toBeNull();
     });
 
     it('lets managers archive after confirmation', async () => {

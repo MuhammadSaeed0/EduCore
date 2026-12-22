@@ -89,6 +89,13 @@ export const routes: Routes = [
           import('./features/billing/family-statement.page').then((m) => m.FamilyStatementPage),
       },
       {
+        path: 'students/:id/card',
+        canActivate: [featureGuard(Feature.attendance)],
+        data: { cards: 'student' },
+        loadComponent: () =>
+          import('./features/attendance/student-cards.page').then((m) => m.StudentCardsPage),
+      },
+      {
         path: 'students/:id/edit',
         loadComponent: () =>
           import('./features/students/student-form.page').then((m) => m.StudentFormPage),
@@ -113,6 +120,18 @@ export const routes: Routes = [
         canActivate: [managerGuard],
         loadComponent: () =>
           import('./features/groups/group-form.page').then((m) => m.GroupFormPage),
+      },
+      {
+        path: 'groups/:id/cards',
+        canActivate: [featureGuard(Feature.attendance)],
+        data: { cards: 'group' },
+        loadComponent: () =>
+          import('./features/attendance/student-cards.page').then((m) => m.StudentCardsPage),
+      },
+      {
+        path: 'attendance/scan',
+        canActivate: [featureGuard(Feature.attendance)],
+        loadComponent: () => import('./features/attendance/scan.page').then((m) => m.ScanPage),
       },
       {
         path: 'groups/:id/attendance/:date',

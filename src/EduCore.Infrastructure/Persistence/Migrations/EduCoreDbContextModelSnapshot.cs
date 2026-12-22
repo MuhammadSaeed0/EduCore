@@ -1542,6 +1542,11 @@ namespace EduCore.Infrastructure.Persistence.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("CardCode")
+                        .HasMaxLength(12)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(12)");
+
                     b.Property<int>("CentreId")
                         .HasColumnType("int");
 
@@ -1595,6 +1600,10 @@ namespace EduCore.Infrastructure.Persistence.Migrations
 
                     b.HasAlternateKey("CentreId", "Id")
                         .HasName("AK_Students_CentreId_Id");
+
+                    b.HasIndex("CentreId", "CardCode")
+                        .IsUnique()
+                        .HasFilter("[CardCode] IS NOT NULL");
 
                     b.HasIndex("CentreId", "FullName");
 

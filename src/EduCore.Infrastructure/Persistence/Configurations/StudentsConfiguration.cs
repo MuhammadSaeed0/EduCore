@@ -16,6 +16,7 @@ internal sealed class StudentConfiguration : IEntityTypeConfiguration<Student>
         builder.Property(s => s.GuardianRelation).HasMaxLength(Student.GuardianRelationMaxLength);
         builder.Property(s => s.School).HasMaxLength(Student.SchoolMaxLength);
         builder.Property(s => s.Notes).HasMaxLength(Student.NotesMaxLength);
+        builder.Property(s => s.CardCode).HasMaxLength(Student.CardCodeLength).IsUnicode(false);
         builder.Property(s => s.CreatedAtUtc).HasColumnType("datetime2(0)");
         builder.Property(s => s.UpdatedAtUtc).HasColumnType("datetime2(0)");
 
@@ -27,6 +28,7 @@ internal sealed class StudentConfiguration : IEntityTypeConfiguration<Student>
         builder.HasIndex(s => new { s.CentreId, s.FullName });
         builder.HasIndex(s => new { s.CentreId, s.Phone }).HasFilter("[Phone] IS NOT NULL");
         builder.HasIndex(s => new { s.CentreId, s.GuardianPhone }).HasFilter("[GuardianPhone] IS NOT NULL");
+        builder.HasIndex(s => new { s.CentreId, s.CardCode }).IsUnique().HasFilter("[CardCode] IS NOT NULL");
     }
 }
 

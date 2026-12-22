@@ -34,6 +34,7 @@ const icons = {
   centres: ['M4 21V8l8-5 8 5v13', 'M9 21v-6h6v6', 'M3 21h18'],
   key: ['M8 15a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z', 'M11 11h10', 'M18 11v3', 'M15 11v2'],
   logout: ['M14 4h5v16h-5', 'M10 8l-4 4 4 4', 'M6 12h10'],
+  scan: ['M4 9V4h5', 'M15 4h5v5', 'M20 15v5h-5', 'M9 20H4v-5', 'M7 12h10'],
   check: ['m5 12.5 4.5 4.5L19 7'],
   more: ['M4 7h16', 'M4 12h16', 'M4 17h16'],
 } satisfies Record<string, string[]>;

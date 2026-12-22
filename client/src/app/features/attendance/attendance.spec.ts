@@ -77,6 +77,14 @@ describe('attendance page', () => {
     return { harness, el: harness.routeNativeElement! };
   }
 
+  /** Saving today's sheet first reads it again, to keep cards scanned at the door meanwhile. */
+  async function reread(harness: RouterTestingHarness, value: SessionSheet) {
+    http.expectOne({ method: 'GET', url: `/api/groups/5/sessions/${value.date}` }).flush(value);
+    // The confirmation and the save follow in later turns of the event loop.
+    await new Promise((resolve) => setTimeout(resolve));
+    await harness.fixture.whenStable();
+  }
+
   const button = (el: HTMLElement, text: string) =>
     Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.trim() === text)!;
   const choice = (el: HTMLElement, name: string, label: string) =>
@@ -113,6 +121,7 @@ describe('attendance page', () => {
 
     button(el, 'حفظ الحضور').click();
     await harness.fixture.whenStable();
+    await reread(harness, sheet('2026-12-13'));
     const request = http.expectOne('/api/groups/5/sessions/2026-12-13');
     expect(request.request.method).toBe('PUT');
     expect(request.request.body).toEqual({
@@ -137,15 +146,47 @@ describe('attendance page', () => {
 
     button(el, 'حفظ الحضور').click();
     await harness.fixture.whenStable();
+    await reread(harness, sheet('2026-12-13'));
     expect(ask).toHaveBeenCalledWith(expect.stringContaining('2 من الطلاب بدون تسجيل'), 'حفظ');
     http.expectNone('/api/groups/5/sessions/2026-12-13');
 
     ask.mockResolvedValue(true);
     button(el, 'حفظ الحضور').click();
     await harness.fixture.whenStable();
+    await reread(harness, sheet('2026-12-13'));
     const request = http.expectOne('/api/groups/5/sessions/2026-12-13');
     expect(request.request.body.records).toEqual([{ studentId: 7, status: 1 }]);
     request.flush(sheet('2026-12-13', true));
+  });
+
+  it('keeps students scanned at the door while the sheet was open', async () => {
+    const { harness, el } = await open('2026-12-13', sheet('2026-12-13'));
+    vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+    choice(el, 'عمر خالد', 'غائب').click();
+
+    button(el, 'حفظ الحضور').click();
+    await harness.fixture.whenStable();
+    // Meanwhile سارة's card was scanned, and عمر's too; the absence marked here stays.
+    const scanned = sheet('2026-12-13');
+    scanned.students[0].status = 1;
+    scanned.students[1].status = 1;
+    await reread(harness, scanned);
+
+    const request = http.expectOne({ method: 'PUT', url: '/api/groups/5/sessions/2026-12-13' });
+    expect(request.request.body.records).toEqual([
+      { studentId: 7, status: 1 },
+      { studentId: 8, status: 2 },
+    ]);
+    request.flush(sheet('2026-12-13', true));
+  });
+
+  it('saves an earlier day without reading it again', async () => {
+    const { harness, el } = await open('2026-12-10', sheet('2026-12-10', true));
+    button(el, 'حفظ الحضور').click();
+    await harness.fixture.whenStable();
+    const request = http.expectOne('/api/groups/5/sessions/2026-12-10');
+    expect(request.request.method).toBe('PUT');
+    request.flush(sheet('2026-12-10', true));
   });
 
   it('shows why saving failed', async () => {
@@ -153,6 +194,7 @@ describe('attendance page', () => {
     button(el, 'الكل حاضر').click();
     button(el, 'حفظ الحضور').click();
     await harness.fixture.whenStable();
+    await reread(harness, sheet('2026-12-13'));
     http
       .expectOne('/api/groups/5/sessions/2026-12-13')
       .flush({ errors: { records: ['not_enrolled'] } }, { status: 400, statusText: 'Bad Request' });

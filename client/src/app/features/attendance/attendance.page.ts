@@ -1,5 +1,6 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { firstValueFrom } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AttendanceApi } from '../../core/api/attendance.api';
 import { GroupsApi } from '../../core/api/groups.api';
@@ -246,6 +247,8 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
     if (!sheet || this.saving()) {
       return;
     }
+    this.saving.set(true);
+    await this.keepScans(sheet);
     const unmarked = this.unmarked();
     if (
       unmarked > 0 &&
@@ -254,13 +257,13 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
         'حفظ',
       ))
     ) {
+      this.saving.set(false);
       return;
     }
 
     const records = Object.entries(this.marks())
       .filter(([, status]) => status !== null)
       .map(([studentId, status]) => ({ studentId: Number(studentId), status: status! }));
-    this.saving.set(true);
     this.saveError.set(null);
     this.savedMessage.set(null);
     this.api
@@ -276,6 +279,33 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
           this.saveError.set(failureText(error));
         },
       });
+  }
+
+  /**
+   * Cards scanned at the door while this sheet was open are saved on the server only. Saving
+   * replaces the whole sheet, so students still unmarked here take the status recorded meanwhile
+   * instead of losing it.
+   */
+  private async keepScans(sheet: SessionSheet): Promise<void> {
+    if (sheet.date !== this.today) {
+      return;
+    }
+    let latest: SessionSheet;
+    try {
+      latest = await firstValueFrom(this.api.sheet(this.groupId, sheet.date));
+    } catch {
+      return;
+    }
+    const marks = this.marks();
+    const recorded = latest.students.filter(
+      (row) => row.status !== null && (marks[row.studentId] ?? null) === null,
+    );
+    if (recorded.length) {
+      this.marks.update((current) => ({
+        ...current,
+        ...Object.fromEntries(recorded.map((row) => [row.studentId, row.status])),
+      }));
+    }
   }
 
   private go(date: string): void {

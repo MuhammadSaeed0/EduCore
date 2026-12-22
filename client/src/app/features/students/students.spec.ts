@@ -447,7 +447,7 @@ describe('student pages', () => {
         ['10/12/2026', 'الباب الثاني', 'رياضيات أولى', 'غائب'],
         ['01/12/2026', 'الباب الأول', 'رياضيات أولى', '18.5 من 20'],
       ]);
-      expect(section.querySelector('a')!.getAttribute('href')).toBe('/exams/41');
+      expect(section.querySelector('tbody a')!.getAttribute('href')).toBe('/exams/41');
     });
 
     it('shows details and groups with dates as day/month/year', async () => {
@@ -483,7 +483,7 @@ describe('student pages', () => {
         ['10/12/2026', 'رياضيات أولى', 'غائب'],
         ['03/12/2026', 'رياضيات أولى', 'حاضر'],
       ]);
-      expect(section.querySelector('a')!.getAttribute('href')).toBe(
+      expect(section.querySelector('tbody a')!.getAttribute('href')).toBe(
         '/groups/5/attendance/2026-12-10',
       );
     });

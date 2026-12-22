@@ -121,9 +121,20 @@ import { scheduleText } from './schedule-text';
           <div class="page-header">
             <h2 id="sessions-title">الحصص</h2>
             @if (g.isActive) {
-              <a class="button" [routerLink]="['/groups', g.id, 'attendance', today]">
-                تسجيل حضور اليوم
-              </a>
+              <div class="actions">
+                <a class="button" [routerLink]="['/groups', g.id, 'attendance', today]">
+                  تسجيل حضور اليوم
+                </a>
+                <a
+                  class="button secondary"
+                  routerLink="/attendance/scan"
+                  [queryParams]="{ group: g.id }"
+                  >الحضور بالكارت</a
+                >
+                <a class="button secondary" [routerLink]="['/groups', g.id, 'cards']"
+                  >طباعة كروت الطلاب</a
+                >
+              </div>
             }
           </div>
           <table appCardLabels class="data">

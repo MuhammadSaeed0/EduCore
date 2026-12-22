@@ -616,3 +616,24 @@ export interface FamilyStatement {
   moreSiblings: boolean;
   duePiasters: number;
 }
+
+/** What is printed on a student's attendance card; the code is drawn as a QR. */
+export interface StudentCard {
+  studentId: number;
+  fullName: string;
+  gradeName: string | null;
+  /** 12 digits. */
+  cardCode: string;
+}
+
+export type ScanOutcome =
+  'Present' | 'AlreadyPresent' | 'UnknownCard' | 'StudentArchived' | 'NotEnrolled';
+
+/** One card read at the door; the student is absent for an unknown card. */
+export interface ScanResult {
+  outcome: ScanOutcome;
+  studentId: number | null;
+  studentName: string | null;
+  /** Students marked present in the group's session today. */
+  presentCount: number;
+}

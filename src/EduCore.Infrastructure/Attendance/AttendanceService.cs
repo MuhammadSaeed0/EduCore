@@ -4,6 +4,7 @@ using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Persistence;
 using EduCore.Infrastructure.Students;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 
 namespace EduCore.Infrastructure.Attendance;
@@ -26,6 +27,24 @@ public sealed record AttendanceInputRow(int StudentId, AttendanceStatus Status);
 public sealed record SessionInput(string? Notes, IReadOnlyList<AttendanceInputRow>? Records);
 
 public sealed record StudentAttendanceItem(int SessionId, int GroupId, string GroupName, DateOnly Date, AttendanceStatus Status);
+
+/// <summary>How a card scan went; anything but <see cref="Present"/> and <see cref="AlreadyPresent"/> recorded nothing.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<ScanOutcome>))]
+public enum ScanOutcome
+{
+    Present,
+    AlreadyPresent,
+
+    /// <summary>No student of this centre has the code (a typo, an old card, or another centre's card).</summary>
+    UnknownCard,
+    StudentArchived,
+
+    /// <summary>The student is not in the chosen group today.</summary>
+    NotEnrolled,
+}
+
+/// <summary>The result of one scan at the door. Student details are absent for <see cref="ScanOutcome.UnknownCard"/>.</summary>
+public sealed record ScanResult(ScanOutcome Outcome, int? StudentId, string? StudentName, int PresentCount);
 
 /// <summary>
 /// Attendance per group and day. Only students who were in the group on that day
@@ -198,6 +217,113 @@ public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock, Li
 
         db.ChangeTracker.Clear();
         return await GetSessionAsync(groupId, date, cancellationToken);
+    }
+
+    /// <summary>
+    /// Marks the student whose card was scanned present in the group's session today, creating the
+    /// session if needed. Other students' records are left as they are.
+    /// </summary>
+    public async Task<Result<ScanResult>> ScanAsync(int groupId, string? code, CancellationToken cancellationToken = default)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var result = await TryScanAsync(groupId, code, cancellationToken);
+            if (result is not null)
+            {
+                return result;
+            }
+
+            // Another scan or a manual save created the session or record at the same moment.
+            db.ChangeTracker.Clear();
+            if (attempt == 3)
+            {
+                return Result<ScanResult>.Conflict("code", ErrorCodes.Busy);
+            }
+        }
+    }
+
+    private async Task<Result<ScanResult>?> TryScanAsync(int groupId, string? code, CancellationToken cancellationToken)
+    {
+        var group = await db.Groups.Where(g => g.Id == groupId).Select(g => new { g.Name, g.IsActive }).FirstOrDefaultAsync(cancellationToken);
+        if (group is null)
+        {
+            return Result<ScanResult>.NotFound();
+        }
+
+        var today = clock.Today;
+        var session = await db.GroupSessions.Include(s => s.Records)
+            .FirstOrDefaultAsync(s => s.GroupId == groupId && s.Date == today, cancellationToken);
+        int Present() => session?.Records.Count(r => r.Status == AttendanceStatus.Present) ?? 0;
+        if (session is null && !group.IsActive)
+        {
+            return Result<ScanResult>.Invalid("groupId", ErrorCodes.Archived);
+        }
+
+        // The query filter keeps the search inside this centre: another centre's card is unknown here.
+        var cardCode = StudentCardService.ReadCode(code);
+        var student = cardCode is null
+            ? null
+            : await db.Students.AsNoTracking()
+                .Where(s => s.CardCode == cardCode)
+                .Select(s => new { s.Id, s.FullName, s.IsActive })
+                .FirstOrDefaultAsync(cancellationToken);
+        if (student is null)
+        {
+            return Result<ScanResult>.Ok(new ScanResult(ScanOutcome.UnknownCard, null, null, Present()));
+        }
+
+        ScanResult Outcome(ScanOutcome outcome) => new(outcome, student.Id, student.FullName, Present());
+        if (!student.IsActive)
+        {
+            return Result<ScanResult>.Ok(Outcome(ScanOutcome.StudentArchived));
+        }
+
+        var member = await db.Enrollments.Where(e => e.GroupId == groupId && e.StudentId == student.Id)
+            .Where(Membership.OnDay(today))
+            .AnyAsync(cancellationToken);
+        if (!member)
+        {
+            return Result<ScanResult>.Ok(Outcome(ScanOutcome.NotEnrolled));
+        }
+
+        var record = session?.Records.FirstOrDefault(r => r.StudentId == student.Id);
+        if (record?.Status == AttendanceStatus.Present)
+        {
+            return Result<ScanResult>.Ok(Outcome(ScanOutcome.AlreadyPresent));
+        }
+
+        if (session is null)
+        {
+            if (await limits.RefusalAsync(LimitKeys.AttendanceSessions, 1, cancellationToken) is { } refusal)
+            {
+                return Result<ScanResult>.LimitReached(refusal);
+            }
+
+            session = new GroupSession { GroupId = groupId, Date = today };
+            db.GroupSessions.Add(session);
+        }
+
+        if (record is null)
+        {
+            session.Records.Add(new AttendanceRecord { StudentId = student.Id, Status = AttendanceStatus.Present });
+        }
+        else
+        {
+            // Marked absent or excused earlier, but the card was scanned at the door: they came.
+            record.Status = AttendanceStatus.Present;
+        }
+
+        audit.Record(AuditActions.AttendanceScanned, "student", student.Id, new { student.FullName, Group = group.Name, Date = today });
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (DbErrors.IsRace(exception))
+        {
+            return null;
+        }
+
+        return Result<ScanResult>.Ok(Outcome(ScanOutcome.Present));
     }
 
     /// <summary>The group's sessions between two dates (default: the last 90 days), newest first.</summary>

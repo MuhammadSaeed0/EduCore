@@ -142,6 +142,10 @@ public sealed class FeatureTests(ApiFixture fixture)
             await AssertDisabledAsync(employee, HttpMethod.Put, $"/api/groups/{own.GroupId}/sessions/{date}",
                 new { notes = (string?)null, records = new[] { new { studentId = own.StudentId, status = 2 } } });
             await AssertDisabledAsync(employee, HttpMethod.Get, $"/api/students/{own.StudentId}/attendance");
+            await AssertDisabledAsync(employee, HttpMethod.Post, $"/api/groups/{own.GroupId}/scan", new { code = "123456789012" });
+            await AssertDisabledAsync(employee, HttpMethod.Get, $"/api/students/{own.StudentId}/card");
+            await AssertDisabledAsync(employee, HttpMethod.Post, $"/api/students/{own.StudentId}/card/renew");
+            await AssertDisabledAsync(employee, HttpMethod.Get, $"/api/groups/{own.GroupId}/cards");
 
             // Core features keep working, and so does the other centre.
             await AssertAllowedAsync(employee, $"/api/groups/{own.GroupId}");

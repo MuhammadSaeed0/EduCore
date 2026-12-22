@@ -2900,3 +2900,189 @@ button.theme-option[aria-pressed='true'] {
   max-width: 40rem;
   resize: vertical;
 }
+
+/* Attendance cards: the size of a bank card, QR at the end, cut along the dashed border. */
+.student-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.student-card {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 3mm;
+  width: min(85.6mm, 100%);
+  height: 54mm;
+  padding: 4mm;
+  border: 1px dashed var(--border-strong);
+  border-radius: 3mm;
+  background: #fff;
+  color: #111;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.student-card .qr-code {
+  order: 2;
+  flex: 0 0 30mm;
+  width: 30mm;
+  height: 30mm;
+}
+
+.qr-code svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.student-card-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.student-card-text p {
+  margin: 0;
+}
+
+.student-card-centre {
+  display: flex;
+  align-items: center;
+  gap: 2mm;
+  font-size: 9pt;
+  color: #444;
+}
+
+.student-card-centre img {
+  width: 7mm;
+  height: 7mm;
+  object-fit: contain;
+}
+
+.student-card-name {
+  margin-top: 3mm !important;
+  font-size: 12pt;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.student-card-grade {
+  font-size: 9pt;
+  color: #444;
+}
+
+.student-card-code {
+  margin-top: 2mm !important;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 9pt;
+  letter-spacing: 0.04em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  /* Centred, so the outer cards keep their cut line away from the printable edge. */
+  .student-cards {
+    gap: 4mm;
+    justify-content: center;
+  }
+
+  .student-card {
+    border-color: #999;
+  }
+}
+
+/* The door scanner: the group and the code box side by side, and a large result to read at a glance. */
+.scan-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 1rem;
+}
+
+.scan-fields select,
+.scan-fields input {
+  width: 100%;
+}
+
+#card-code {
+  font-size: 1.15rem;
+  letter-spacing: 0.06em;
+}
+
+.scan-camera {
+  display: block;
+  width: 100%;
+  max-width: 24rem;
+  margin-top: 1rem;
+  border-radius: var(--radius-lg);
+  background: #000;
+}
+
+.scan-camera[hidden] {
+  display: none;
+}
+
+.scan-result {
+  margin-top: 1rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  font-size: 1.25rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.scan-result p {
+  margin: 0;
+}
+
+.scan-result .muted {
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.scan-result.success {
+  border-color: color-mix(in srgb, var(--success) 45%, transparent);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
+  color: var(--success);
+}
+
+.scan-result.info {
+  background: var(--surface-2, var(--bg));
+}
+
+.scan-result.error {
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+}
+
+.scan-count {
+  margin: 0.75rem 0 0;
+  color: var(--text-muted);
+}
+
+.scan-recent {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scan-recent li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.scan-recent li:last-child {
+  border-bottom: 0;
+}
+
+.scan-recent li.error > span:first-child {
+  color: var(--danger);
+}
