@@ -61,6 +61,13 @@ const report: MonthlyReport = {
   cashReceivedPiasters: 65000,
   payments: 4,
   voidedPayments: 1,
+  methods: [
+    { method: 1, payments: 3, amountPiasters: 40000 },
+    { method: 2, payments: 1, amountPiasters: 25000 },
+    { method: 3, payments: 0, amountPiasters: 0 },
+    { method: 4, payments: 0, amountPiasters: 0 },
+    { method: 5, payments: 0, amountPiasters: 0 },
+  ],
   groups: [
     {
       groupId: 5,
@@ -95,6 +102,13 @@ const daily: DailyCashReport = {
   expensesPiasters: null,
   payoutsPiasters: null,
   netPiasters: 55000,
+  methods: [
+    { method: 1, payments: 1, amountPiasters: 30000 },
+    { method: 2, payments: 0, amountPiasters: 0 },
+    { method: 3, payments: 1, amountPiasters: 25000 },
+    { method: 4, payments: 0, amountPiasters: 0 },
+    { method: 5, payments: 0, amountPiasters: 0 },
+  ],
   recorders: [
     { userId: 2, name: 'منى السيد', payments: 1, amountPiasters: 30000 },
     { userId: 1, name: 'أحمد المدير', payments: 1, amountPiasters: 25000 },
@@ -106,6 +120,7 @@ const daily: DailyCashReport = {
       studentId: 7,
       studentName: 'سارة محمود',
       amountPiasters: 30000,
+      method: 1,
       recordedByName: 'منى السيد',
       createdAtUtc: '2026-12-13T08:05:00',
       isVoided: false,
@@ -116,6 +131,7 @@ const daily: DailyCashReport = {
       studentId: 8,
       studentName: 'علي حسن',
       amountPiasters: 10000,
+      method: 2,
       recordedByName: 'منى السيد',
       createdAtUtc: '2026-12-13T09:30:00',
       isVoided: true,
@@ -126,6 +142,7 @@ const daily: DailyCashReport = {
       studentId: 9,
       studentName: 'ريم عادل',
       amountPiasters: 25000,
+      method: 3,
       recordedByName: 'أحمد المدير',
       createdAtUtc: '2026-12-13T10:00:00',
       isVoided: false,
@@ -348,7 +365,13 @@ describe('report pages', () => {
       (dt) => `${dt.textContent!.trim()}=${dt.nextElementSibling!.textContent!.trim()}`,
     );
     expect(pairs).toContain('المحصل من اشتراكات الشهر=500\u00a0ج.م');
-    expect(pairs).toContain('النقدية المستلمة في الشهر=650\u00a0ج.م');
+    expect(pairs).toContain('المستلم في الشهر=650\u00a0ج.م');
+    expect(pairs).toContain('منه نقدي=400\u00a0ج.م');
+    // Only the methods used that month are listed.
+    expect(rows(el.querySelector('table.methods')!)).toEqual([
+      ['نقدي', '3', '400\u00a0ج.م'],
+      ['فودافون كاش أو محفظة', '1', '250\u00a0ج.م'],
+    ]);
     expect(pairs).toContain('عدد الإيصالات=4 · الملغاة 1');
     expect(rows(el.querySelector('table.groups')!)).toEqual([
       ['رياضيات أولى', 'أحمد علي', '3', '800\u00a0ج.م', '500\u00a0ج.م', '300\u00a0ج.م'],
@@ -445,7 +468,19 @@ describe('report pages', () => {
         ['أحمد المدير', '1', '250\u00a0ج.م'],
       ]);
       const receipts = rows(el.querySelector('table.receipts')!);
-      expect(receipts[0]).toEqual(['101', 'سارة محمود', '300\u00a0ج.م', 'منى السيد', '10:05']);
+      expect(receipts[0]).toEqual([
+        '101',
+        'سارة محمود',
+        '300\u00a0ج.م',
+        'نقدي',
+        'منى السيد',
+        '10:05',
+      ]);
+      expect(text(el, 'dd.cash')).toBe('300\u00a0ج.م');
+      expect(rows(el.querySelector('table.methods')!)).toEqual([
+        ['نقدي', '1', '300\u00a0ج.م'],
+        ['إنستاباي', '1', '250\u00a0ج.م'],
+      ]);
       expect(receipts[1][0]).toContain('ملغى');
       expect(el.querySelector('tr[data-payment="41"]')!.classList).toContain('voided');
       expect(el.querySelector('tr[data-payment="40"] a')!.getAttribute('href')).toBe(
@@ -478,10 +513,13 @@ describe('report pages', () => {
         receipts: [],
         payments: 0,
         receivedPiasters: 0,
+        methods: daily.methods.map((m) => ({ ...m, payments: 0, amountPiasters: 0 })),
       });
       await harness.fixture.whenStable();
       expect(text(el, 'h2')).toBe('10/12/2026');
       expect(text(el, 'table.recorders tbody')).toBe('لم تُستلم مدفوعات في هذا اليوم.');
+      expect(text(el, 'table.methods tbody')).toBe('لم تُستلم مدفوعات في هذا اليوم.');
+      expect(text(el, 'dd.cash')).toBe('0\u00a0ج.م');
     });
 
     it('shows why the server refused the day', async () => {

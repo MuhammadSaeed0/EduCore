@@ -60,6 +60,8 @@ const payment: Payment = {
   studentName: 'سارة محمود',
   amountPiasters: 25000,
   paidOn: '2026-12-13',
+  method: 1,
+  reference: null,
   notes: null,
   recordedByName: 'موظف الاستقبال',
   createdAtUtc: '2026-12-13T10:00:00Z',
@@ -140,6 +142,8 @@ describe('billing pages', () => {
       expect(request.request.body).toEqual({
         studentId: 7,
         paidOn: '2026-12-13',
+        method: 1,
+        reference: null,
         notes: 'نقدًا',
         allocations: [
           { chargeId: 2, amountPiasters: 20000 },
@@ -151,6 +155,55 @@ describe('billing pages', () => {
       http.expectOne('/api/payments/40').flush(payment);
       await harness.fixture.whenStable();
       expect(harness.routeNativeElement!.querySelector('h1')!.textContent).toContain('17');
+    });
+
+    it('starts on cash and asks for a reference only for other methods', async () => {
+      const { harness, el } = await openForm();
+      const method = el.querySelector<HTMLSelectElement>('#payment-method')!;
+      expect(method.selectedOptions[0].textContent!.trim()).toBe('نقدي');
+      expect(Array.from(method.options).map((o) => o.textContent!.trim())).toEqual([
+        'نقدي',
+        'فودافون كاش أو محفظة',
+        'إنستاباي',
+        'تحويل بنكي',
+        'طريقة أخرى',
+      ]);
+      expect(el.querySelector('#payment-reference')).toBeNull();
+
+      choose(method, 'فودافون كاش أو محفظة');
+      await harness.fixture.whenStable();
+      const reference = el.querySelector<HTMLInputElement>('#payment-reference')!;
+      expect(reference.maxLength).toBe(100);
+      type(reference, ' VF-123 ');
+      type(el.querySelector('#payment-total')!, '250');
+      await harness.fixture.whenStable();
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      const request = http.expectOne('/api/payments');
+      expect(request.request.body).toMatchObject({ method: 2, reference: 'VF-123' });
+      request.flush({ ...payment, method: 2, reference: 'VF-123' });
+      await harness.fixture.whenStable();
+      http.expectOne('/api/payments/40').flush({ ...payment, method: 2, reference: 'VF-123' });
+      await harness.fixture.whenStable();
+    });
+
+    it('drops a reference typed before going back to cash', async () => {
+      const { harness, el } = await openForm();
+      const method = el.querySelector<HTMLSelectElement>('#payment-method')!;
+      choose(method, 'إنستاباي');
+      await harness.fixture.whenStable();
+      type(el.querySelector('#payment-reference')!, 'IP-9');
+      choose(method, 'نقدي');
+      await harness.fixture.whenStable();
+      expect(el.querySelector('#payment-reference')).toBeNull();
+      type(el.querySelector('#payment-total')!, '100');
+      await harness.fixture.whenStable();
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      const request = http.expectOne('/api/payments');
+      expect(request.request.body).toMatchObject({ method: 1, reference: null });
+      request.flush(payment);
+      await harness.fixture.whenStable();
+      http.expectOne('/api/payments/40').flush(payment);
+      await harness.fixture.whenStable();
     });
 
     it('lets the split be changed by hand and checks each line before sending', async () => {
@@ -229,6 +282,18 @@ describe('billing pages', () => {
       ]);
       expect(el.querySelector('.receipt .total')!.textContent).toContain('250\u00a0ج.م');
       expect(el.querySelector('#void-reason')).toBeNull();
+      expect(el.querySelector('.payment-method')!.textContent!.trim()).toBe('نقدي');
+      expect(el.querySelector('.payment-reference')).toBeNull();
+    });
+
+    it('shows how it was paid and the transfer reference', async () => {
+      const { el } = await openReceipt('Employee', {
+        ...payment,
+        method: 4,
+        reference: 'TRX-88',
+      });
+      expect(el.querySelector('.payment-method')!.textContent!.trim()).toBe('تحويل بنكي');
+      expect(el.querySelector('.payment-reference')!.textContent!.trim()).toBe('TRX-88');
     });
 
     it('shows the logo, contact line, amount in words and footer of the centre', async () => {
@@ -545,6 +610,7 @@ describe('billing pages', () => {
             studentName: 'سارة محمود',
             amountPiasters: 25000,
             paidOn: '2026-12-13',
+            method: 2,
             recordedByName: 'موظف الاستقبال',
             isVoided: true,
           },
@@ -565,6 +631,7 @@ describe('billing pages', () => {
       // One person received everything: no filter to offer.
       expect(el.querySelector('#payments-recorder')).toBeNull();
       expect(el.querySelector('tbody a')!.getAttribute('href')).toBe('/payments/40');
+      expect(el.querySelector('td[data-method]')!.textContent!.trim()).toBe('فودافون كاش أو محفظة');
 
       el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
       http
@@ -640,6 +707,26 @@ describe('billing pages', () => {
       http
         .expectOne('/api/payments?from=2026-12-01&to=2026-12-13&search=17&pageSize=50')
         .flush(listPage(0));
+    });
+
+    it('filters by how the money was paid', async () => {
+      await signInAs('Employee');
+      const harness = await RouterTestingHarness.create('/payments');
+      http.expectOne('/api/payments?from=2026-12-01&to=2026-12-13&pageSize=50').flush(listPage(0));
+      await harness.fixture.whenStable();
+      const el = harness.routeNativeElement!;
+      const method = el.querySelector<HTMLSelectElement>('#payments-method')!;
+      expect(method.options[0].textContent!.trim()).toBe('الكل');
+      choose(method, 'إنستاباي');
+      http
+        .expectOne('/api/payments?from=2026-12-01&to=2026-12-13&method=3&pageSize=50')
+        .flush(listPage(0));
+      await harness.fixture.whenStable();
+      expect(el.querySelector('tbody td')!.textContent!.trim()).toBe(
+        'لا توجد مدفوعات تطابق البحث في هذه الفترة.',
+      );
+      choose(method, 'الكل');
+      http.expectOne('/api/payments?from=2026-12-01&to=2026-12-13&pageSize=50').flush(listPage(0));
     });
   });
 });

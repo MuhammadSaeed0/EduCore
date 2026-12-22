@@ -487,6 +487,9 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2(0)");
 
+                    b.Property<int>("Method")
+                        .HasColumnType("int");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -504,6 +507,10 @@ namespace EduCore.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("RecordedByUserId")
                         .HasColumnType("int");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<int>("StudentId")
                         .HasColumnType("int");
@@ -541,6 +548,8 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.ToTable("Payments", null, t =>
                         {
                             t.HasCheckConstraint("CK_Payments_Amount", "[AmountPiasters] > 0");
+
+                            t.HasCheckConstraint("CK_Payments_Method", "[Method] BETWEEN 1 AND 5");
 
                             t.HasCheckConstraint("CK_Payments_Receipt", "[ReceiptNumber] > 0");
 

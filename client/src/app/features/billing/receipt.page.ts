@@ -9,7 +9,7 @@ import { CentreService } from '../../core/centre.service';
 import { ConfirmService } from '../../shared/confirm';
 import { failureText, readApiFailure } from '../../shared/errors';
 import { amountInWords } from '../../shared/amount-words';
-import { formatDate, formatMoney, formatMonth } from '../../shared/format';
+import { formatDate, formatMoney, formatMonth, paymentMethodNames } from '../../shared/format';
 
 export const voidReasonMaxLength = 200;
 
@@ -85,6 +85,12 @@ function readPaper(): Paper {
           <dd>{{ p.studentName }}</dd>
           <dt>تاريخ الدفع</dt>
           <dd dir="ltr">{{ date(p.paidOn) }}</dd>
+          <dt>طريقة الدفع</dt>
+          <dd class="payment-method">{{ methodNames[p.method] }}</dd>
+          @if (p.reference) {
+            <dt>رقم العملية</dt>
+            <dd class="payment-reference" dir="ltr">{{ p.reference }}</dd>
+          }
           <dt>استلم المبلغ</dt>
           <dd>{{ p.recordedByName }}</dd>
           @if (p.notes) {
@@ -229,6 +235,8 @@ export class ReceiptPage implements OnInit, OnDestroy {
       },
     });
   }
+
+  protected readonly methodNames = paymentMethodNames;
 
   protected money(piasters: number): string {
     return formatMoney(piasters);

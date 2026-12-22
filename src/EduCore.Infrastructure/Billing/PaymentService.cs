@@ -12,7 +12,15 @@ namespace EduCore.Infrastructure.Billing;
 
 public sealed record AllocationInput(int ChargeId, int AmountPiasters);
 
-public sealed record PaymentInput(int StudentId, DateOnly? PaidOn, string? Notes, IReadOnlyList<AllocationInput>? Allocations);
+/// <param name="Method">Cash when not given.</param>
+/// <param name="Reference">A transfer or wallet reference; kept only for methods other than cash.</param>
+public sealed record PaymentInput(
+    int StudentId,
+    DateOnly? PaidOn,
+    string? Notes,
+    IReadOnlyList<AllocationInput>? Allocations,
+    PaymentMethod? Method = null,
+    string? Reference = null);
 
 public sealed record VoidInput(string? Reason);
 
@@ -25,6 +33,8 @@ public sealed record PaymentView(
     string StudentName,
     int AmountPiasters,
     DateOnly PaidOn,
+    PaymentMethod Method,
+    string? Reference,
     string? Notes,
     string RecordedByName,
     DateTime CreatedAtUtc,
@@ -41,6 +51,7 @@ public sealed record PaymentListItem(
     string StudentName,
     int AmountPiasters,
     DateOnly PaidOn,
+    PaymentMethod Method,
     string RecordedByName,
     bool IsVoided);
 
@@ -52,7 +63,8 @@ public sealed record PaymentQuery(
     int Page = 1,
     int PageSize = PaymentQuery.DefaultPageSize,
     string? Search = null,
-    int? RecordedBy = null)
+    int? RecordedBy = null,
+    PaymentMethod? Method = null)
 {
     public const int DefaultPageSize = 50;
     public const int MaxPageSize = 200;
@@ -171,6 +183,16 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
 
         var errors = new ValidationErrors();
         var notes = Input.OptionalText(input.Notes, Payment.NotesMaxLength, "notes", errors);
+        var method = input.Method ?? PaymentMethod.Cash;
+        if (!Enum.IsDefined(method))
+        {
+            errors.Add("method", ErrorCodes.OutOfRange);
+        }
+
+        // Cash has no reference; one typed before switching back to cash is dropped.
+        var reference = method == PaymentMethod.Cash
+            ? null
+            : Input.OptionalText(input.Reference, Payment.ReferenceMaxLength, "reference", errors);
         var paidOn = input.PaidOn ?? clock.Today;
         if (paidOn > clock.Today)
         {
@@ -247,6 +269,8 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
             ReceiptNumber = lastReceipt + 1,
             AmountPiasters = allocations.Sum(a => a.AmountPiasters),
             PaidOn = paidOn,
+            Method = method,
+            Reference = reference,
             Notes = notes,
             RecordedByUserId = actor.UserId,
             RecordedByName = Truncate(actor.Name),
@@ -259,7 +283,7 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
 
         db.Payments.Add(payment);
         audit.Record(AuditActions.PaymentCreated, "payment", payment.ReceiptNumber,
-            new { payment.StudentId, payment.AmountPiasters, payment.PaidOn });
+            new { payment.StudentId, payment.AmountPiasters, payment.PaidOn, payment.Method, payment.Reference });
         return (null, payment);
     }
 
@@ -323,7 +347,7 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
         }
 
         audit.Record(AuditActions.PaymentVoided, "payment", payment.ReceiptNumber,
-            new { payment.StudentId, payment.AmountPiasters, Reason = reason });
+            new { payment.StudentId, payment.AmountPiasters, payment.Method, Reason = reason });
 
         await db.SaveChangesAsync(cancellationToken);
         db.ChangeTracker.Clear();
@@ -341,6 +365,8 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
                 p.Student!.FullName,
                 p.AmountPiasters,
                 p.PaidOn,
+                p.Method,
+                p.Reference,
                 p.Notes,
                 p.RecordedByName,
                 p.CreatedAtUtc,
@@ -389,6 +415,11 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
             payments = payments.Where(p => p.RecordedByUserId == recordedBy);
         }
 
+        if (query.Method is { } method)
+        {
+            payments = payments.Where(p => p.Method == method);
+        }
+
         payments = await SearchAsync(payments, query.Search, cancellationToken);
 
         var amount = await payments.Where(p => p.VoidedAtUtc == null).SumAsync(p => (long?)p.AmountPiasters, cancellationToken) ?? 0;
@@ -402,7 +433,7 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
             .OrderByDescending(p => p.ReceiptNumber)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(p => new PaymentListItem(p.Id, p.ReceiptNumber, p.StudentId, p.Student!.FullName, p.AmountPiasters, p.PaidOn, p.RecordedByName, p.VoidedAtUtc != null))
+            .Select(p => new PaymentListItem(p.Id, p.ReceiptNumber, p.StudentId, p.Student!.FullName, p.AmountPiasters, p.PaidOn, p.Method, p.RecordedByName, p.VoidedAtUtc != null))
             .ToListAsync(cancellationToken);
         return new PaymentPage(items, total, page, pageSize, amount, [.. recorders.OrderBy(r => r.Name, StringComparer.Ordinal)]);
     }

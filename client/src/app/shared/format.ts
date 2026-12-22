@@ -1,4 +1,4 @@
-import { AttendanceStatus, DayOfWeek } from '../core/api/models';
+import { AttendanceStatus, DayOfWeek, MethodLine, PaymentMethod } from '../core/api/models';
 
 /** Western digits in Arabic text (decided for EduCore: clearer next to phone numbers). */
 const numberFormat = new Intl.NumberFormat('ar-EG-u-nu-latn', {
@@ -154,6 +154,27 @@ export function planName(code: string): string {
 }
 
 export const centreStatusNames: Record<1 | 2, string> = { 1: 'نشط', 2: 'موقوف' };
+
+/** How a payment was made, in the order the form offers them (cash first, the usual one). */
+export const paymentMethodNames: Record<PaymentMethod, string> = {
+  1: 'نقدي',
+  2: 'فودافون كاش أو محفظة',
+  3: 'إنستاباي',
+  4: 'تحويل بنكي',
+  5: 'طريقة أخرى',
+};
+
+export const paymentMethods: PaymentMethod[] = [1, 2, 3, 4, 5];
+
+/** What came in as cash, the money in the drawer, from a split by method. */
+export function cashPiasters(lines: MethodLine[]): number {
+  return lines.find((l) => l.method === 1)?.amountPiasters ?? 0;
+}
+
+/** The methods that were used, in their order. */
+export function usedMethods(lines: MethodLine[]): MethodLine[] {
+  return lines.filter((l) => l.payments > 0);
+}
 
 export const attendanceNames: Record<AttendanceStatus, string> = {
   1: 'حاضر',

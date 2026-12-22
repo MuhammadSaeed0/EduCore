@@ -47,6 +47,7 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
     {
         builder.ConfigureTenantTable("Payments");
         builder.Property(p => p.Notes).HasMaxLength(Payment.NotesMaxLength);
+        builder.Property(p => p.Reference).HasMaxLength(Payment.ReferenceMaxLength);
         builder.Property(p => p.RecordedByName).HasMaxLength(Payment.UserNameMaxLength).IsRequired();
         builder.Property(p => p.VoidedByName).HasMaxLength(Payment.UserNameMaxLength);
         builder.Property(p => p.VoidReason).HasMaxLength(Payment.VoidReasonMaxLength);
@@ -73,6 +74,7 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         {
             t.HasCheckConstraint("CK_Payments_Amount", "[AmountPiasters] > 0");
             t.HasCheckConstraint("CK_Payments_Receipt", "[ReceiptNumber] > 0");
+            t.HasCheckConstraint("CK_Payments_Method", "[Method] BETWEEN 1 AND 5");
             t.HasCheckConstraint(
                 "CK_Payments_Void",
                 "([VoidedAtUtc] IS NULL AND [VoidedByUserId] IS NULL AND [VoidReason] IS NULL) OR " +

@@ -297,6 +297,16 @@ export interface Allocation {
   amountPiasters: number;
 }
 
+/** 1 cash, 2 Vodafone Cash or another mobile wallet, 3 InstaPay, 4 bank transfer, 5 other. */
+export type PaymentMethod = 1 | 2 | 3 | 4 | 5;
+
+/** Received by one method (payments not voided); every method is listed, unused ones as zero. */
+export interface MethodLine {
+  method: PaymentMethod;
+  payments: number;
+  amountPiasters: number;
+}
+
 export interface Payment {
   id: number;
   receiptNumber: number;
@@ -305,6 +315,9 @@ export interface Payment {
   amountPiasters: number;
   /** "yyyy-MM-dd" */
   paidOn: string;
+  method: PaymentMethod;
+  /** A transfer or wallet reference; never for cash. */
+  reference: string | null;
   notes: string | null;
   recordedByName: string;
   createdAtUtc: string;
@@ -322,6 +335,7 @@ export interface PaymentListItem {
   studentName: string;
   amountPiasters: number;
   paidOn: string;
+  method: PaymentMethod;
   recordedByName: string;
   isVoided: boolean;
 }
@@ -336,6 +350,8 @@ export interface PaymentQuery {
   search?: string | null;
   /** Only payments this user received. */
   recordedBy?: number | null;
+  /** Only payments made this way. */
+  method?: PaymentMethod | null;
   page?: number;
   pageSize?: number;
 }
@@ -358,6 +374,9 @@ export interface PaymentInput {
   paidOn: string | null;
   notes: string | null;
   allocations: { chargeId: number; amountPiasters: number }[];
+  method: PaymentMethod;
+  /** Sent only for methods other than cash. */
+  reference: string | null;
 }
 
 export interface StudentBalance {
@@ -452,13 +471,14 @@ export interface DailyReceipt {
   studentId: number;
   studentName: string;
   amountPiasters: number;
+  method: PaymentMethod;
   recordedByName: string;
   createdAtUtc: string;
   isVoided: boolean;
 }
 
 /**
- * One day's cash by payment date. Expenses and teacher payouts are null unless the user is a
+ * One day's cash by payment date, split by how it was paid so the cash in the drawer is clear. Expenses and teacher payouts are null unless the user is a
  * manager and the feature is on; the net subtracts only those shown.
  */
 export interface DailyCashReport {
@@ -469,6 +489,7 @@ export interface DailyCashReport {
   expensesPiasters: number | null;
   payoutsPiasters: number | null;
   netPiasters: number;
+  methods: MethodLine[];
   recorders: DailyRecorderLine[];
   receipts: DailyReceipt[];
 }
@@ -516,6 +537,8 @@ export interface MonthlyReport {
   cashReceivedPiasters: number;
   payments: number;
   voidedPayments: number;
+  /** The month's received money by how it was paid. */
+  methods: MethodLine[];
   groups: MonthlyGroupLine[];
   teachers: MonthlyTeacherLine[];
 }

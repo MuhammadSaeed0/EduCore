@@ -4,18 +4,25 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { BillingApi } from '../../core/api/billing.api';
-import { PaymentPage, PaymentQuery, PaymentRecorder } from '../../core/api/models';
+import { PaymentMethod, PaymentPage, PaymentQuery, PaymentRecorder } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
 import { readApiFailure } from '../../shared/errors';
 import { ListStart } from '../../shared/list-start';
-import { countOf, formatDate, formatMoney } from '../../shared/format';
+import {
+  countOf,
+  formatDate,
+  formatMoney,
+  paymentMethodNames,
+  paymentMethods,
+} from '../../shared/format';
 import { DateInput } from '../../shared/date-input';
 
 const pageSize = 50;
 
 /**
  * Payments received, newest first, for a date range (this month by default): searched by receipt
- * number, phone or name, filtered by who received them, with the period's total.
+ * number, phone or name, filtered by who received them and how they were paid, with the period's
+ * total.
  */
 @Component({
   selector: 'app-payments-page',
@@ -58,6 +65,15 @@ const pageSize = 50;
           </select>
         </label>
       }
+      <label>
+        طريقة الدفع
+        <select id="payments-method" (change)="setMethod($any($event.target).value)">
+          <option value="" [selected]="!query().method">الكل</option>
+          @for (m of methods; track m) {
+            <option [value]="m" [selected]="query().method === m">{{ methodNames[m] }}</option>
+          }
+        </select>
+      </label>
       <label class="toggle">
         <input type="checkbox" [checked]="query().includeVoided" (change)="toggleVoided()" />
         عرض الإيصالات الملغاة
@@ -82,6 +98,7 @@ const pageSize = 50;
           <th scope="col">التاريخ</th>
           <th scope="col">الطالب</th>
           <th scope="col">المبلغ</th>
+          <th scope="col">طريقة الدفع</th>
           <th scope="col">استلم المبلغ</th>
         </tr>
       </thead>
@@ -99,11 +116,12 @@ const pageSize = 50;
               <a [routerLink]="['/students', p.studentId]">{{ p.studentName }}</a>
             </td>
             <td class="phone-key">{{ money(p.amountPiasters) }}</td>
+            <td class="phone-meta" [attr.data-method]="p.method">{{ methodNames[p.method] }}</td>
             <td class="phone-meta">{{ p.recordedByName }}</td>
           </tr>
         } @empty {
           <tr>
-            <td colspan="5">
+            <td colspan="6">
               {{ emptyText() }}
             </td>
           </tr>
@@ -142,6 +160,7 @@ export class PaymentsPage implements OnInit {
       search: string;
       /** Kept with its name, so the choice still shows in a period where they received nothing. */
       recordedBy: PaymentRecorder | null;
+      method: PaymentMethod | null;
     }
   >({
     from: `${this.today.slice(0, 7)}-01`,
@@ -150,7 +169,10 @@ export class PaymentsPage implements OnInit {
     page: 1,
     search: '',
     recordedBy: null,
+    method: null,
   });
+  protected readonly methods = paymentMethods;
+  protected readonly methodNames = paymentMethodNames;
   protected readonly searchText = signal('');
   protected readonly page = signal<PaymentPage | null>(null);
   protected readonly recorders = computed(() => {
@@ -163,7 +185,7 @@ export class PaymentsPage implements OnInit {
       return 'جاري التحميل…';
     }
     const q = this.query();
-    return q.search || q.recordedBy
+    return q.search || q.recordedBy || q.method
       ? 'لا توجد مدفوعات تطابق البحث في هذه الفترة.'
       : 'لا توجد مدفوعات في هذه الفترة.';
   });
@@ -195,6 +217,12 @@ export class PaymentsPage implements OnInit {
   protected setRecorder(value: string): void {
     const recordedBy = this.recorders().find((r) => r.userId === Number(value)) ?? null;
     this.query.update((q) => ({ ...q, recordedBy, page: 1 }));
+    this.load();
+  }
+
+  protected setMethod(value: string): void {
+    const method = paymentMethods.find((m) => m === Number(value)) ?? null;
+    this.query.update((q) => ({ ...q, method, page: 1 }));
     this.load();
   }
 
@@ -232,6 +260,7 @@ export class PaymentsPage implements OnInit {
         includeVoided: q.includeVoided,
         search: q.search || null,
         recordedBy: q.recordedBy?.userId ?? null,
+        method: q.method,
         page: q.page > 1 ? q.page : undefined,
         pageSize,
       })

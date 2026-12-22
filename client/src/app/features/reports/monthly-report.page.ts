@@ -3,10 +3,16 @@ import { MonthPicker } from '../../shared/month-picker';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BillingApi } from '../../core/api/billing.api';
-import { MonthlyReport } from '../../core/api/models';
+import { MethodLine, MonthlyReport } from '../../core/api/models';
 import { Clock, nextMonth } from '../../shared/clock';
 import { readApiFailure } from '../../shared/errors';
-import { formatMoney, formatMonth } from '../../shared/format';
+import {
+  cashPiasters,
+  formatMoney,
+  formatMonth,
+  paymentMethodNames,
+  usedMethods,
+} from '../../shared/format';
 import { ReportTabsComponent } from './report-tabs';
 
 /** One month's money: charges and what was collected for them, cash received, per group and teacher. */
@@ -44,15 +50,43 @@ import { ReportTabsComponent } from './report-tabs';
           <dd>{{ money(r.collectedPiasters) }}</dd>
           <dt>الباقي من اشتراكات الشهر</dt>
           <dd>{{ money(r.remainingPiasters) }}</dd>
-          <dt>النقدية المستلمة في الشهر</dt>
+          <dt>المستلم في الشهر</dt>
           <dd>{{ money(r.cashReceivedPiasters) }}</dd>
+          <dt>منه نقدي</dt>
+          <dd class="cash">{{ money(cashOf(r.methods)) }}</dd>
           <dt>عدد الإيصالات</dt>
           <dd>{{ r.payments }} · الملغاة {{ r.voidedPayments }}</dd>
         </dl>
         <p class="muted">
-          المحصل هو ما دُفع لاشتراكات هذا الشهر في أي وقت. النقدية المستلمة هي كل ما دُفع خلال الشهر،
-          أيًّا كانت الشهور التي دُفع عنها. الإيصالات الملغاة لا تدخل في الحساب.
+          المحصل هو ما دُفع لاشتراكات هذا الشهر في أي وقت. المستلم هو كل ما دُفع خلال الشهر، أيًّا كانت
+          الشهور التي دُفع عنها وأيًّا كانت طريقة الدفع. الإيصالات الملغاة لا تدخل في الحساب.
         </p>
+      </section>
+
+      <section class="card" aria-labelledby="methods-title">
+        <h2 id="methods-title">المستلم حسب طريقة الدفع</h2>
+        <table appCardLabels class="data methods">
+          <thead>
+            <tr>
+              <th scope="col">طريقة الدفع</th>
+              <th scope="col">عدد الإيصالات</th>
+              <th scope="col">المبلغ</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of used(r.methods); track line.method) {
+              <tr [attr.data-method]="line.method">
+                <td>{{ methodNames[line.method] }}</td>
+                <td>{{ line.payments }}</td>
+                <td>{{ money(line.amountPiasters) }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="3">لم تُستلم مدفوعات في هذا الشهر.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
       </section>
 
       <section class="card" aria-labelledby="groups-title">
@@ -141,6 +175,16 @@ export class MonthlyReportPage implements OnInit {
       this.month.set(value);
       this.load();
     }
+  }
+
+  protected readonly methodNames = paymentMethodNames;
+
+  protected cashOf(lines: MethodLine[]): number {
+    return cashPiasters(lines);
+  }
+
+  protected used(lines: MethodLine[]): MethodLine[] {
+    return usedMethods(lines);
   }
 
   protected money(piasters: number): string {

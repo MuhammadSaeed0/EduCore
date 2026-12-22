@@ -1,3 +1,4 @@
+using EduCore.Domain.Billing;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Persistence;
 using EduCore.Infrastructure.Students;
@@ -38,6 +39,9 @@ public sealed record MonthlyGroupLine(
     int CollectedPiasters,
     int RemainingPiasters);
 
+/// <summary>Received by one method (payments not voided); every method is listed, unused ones as zero.</summary>
+public sealed record MethodLine(PaymentMethod Method, int Payments, int AmountPiasters);
+
 public sealed record MonthlyTeacherLine(int TeacherId, string TeacherName, int Groups, int NetPiasters, int CollectedPiasters, int RemainingPiasters);
 
 /// <summary>
@@ -61,6 +65,7 @@ public sealed record MonthlyReport(
     int CashReceivedPiasters,
     int Payments,
     int VoidedPayments,
+    IReadOnlyList<MethodLine> Methods,
     IReadOnlyList<MonthlyGroupLine> Groups,
     IReadOnlyList<MonthlyTeacherLine> Teachers);
 
@@ -68,10 +73,19 @@ public sealed record MonthlyReport(
 public sealed record DailyRecorderLine(int UserId, string Name, int Payments, int AmountPiasters);
 
 public sealed record DailyReceipt(
-    int Id, int ReceiptNumber, int StudentId, string StudentName, int AmountPiasters, string RecordedByName, DateTime CreatedAtUtc, bool IsVoided);
+    int Id,
+    int ReceiptNumber,
+    int StudentId,
+    string StudentName,
+    int AmountPiasters,
+    PaymentMethod Method,
+    string RecordedByName,
+    DateTime CreatedAtUtc,
+    bool IsVoided);
 
 /// <summary>
-/// One day's cash, by payment date. <see cref="ExpensesPiasters"/> and <see cref="PayoutsPiasters"/>
+/// One day's cash, by payment date; <see cref="Methods"/> splits what was received by how it was
+/// paid, so the cash in the drawer is clear. <see cref="ExpensesPiasters"/> and <see cref="PayoutsPiasters"/>
 /// are null when not shown (only managers see them, each when its feature is on);
 /// <see cref="NetPiasters"/> subtracts only what is shown.
 /// </summary>
@@ -83,6 +97,7 @@ public sealed record DailyCashReport(
     int? ExpensesPiasters,
     int? PayoutsPiasters,
     int NetPiasters,
+    IReadOnlyList<MethodLine> Methods,
     IReadOnlyList<DailyRecorderLine> Recorders,
     IReadOnlyList<DailyReceipt> Receipts);
 
@@ -207,10 +222,11 @@ public sealed class BillingReportService(EduCoreDbContext db, CentreClock clock)
         var next = month.AddMonths(1);
         var cash = await db.Payments.AsNoTracking()
             .Where(p => p.PaidOn >= month && p.PaidOn < next)
-            .GroupBy(p => p.VoidedAtUtc != null)
-            .Select(g => new { Voided = g.Key, Count = g.Count(), Amount = g.Sum(p => p.AmountPiasters) })
+            .GroupBy(p => new { Voided = p.VoidedAtUtc != null, p.Method })
+            .Select(g => new { g.Key.Voided, g.Key.Method, Count = g.Count(), Amount = g.Sum(p => p.AmountPiasters) })
             .ToListAsync(cancellationToken);
-        var received = cash.FirstOrDefault(c => !c.Voided);
+        var counted = cash.Where(c => !c.Voided).ToList();
+        var methods = ByMethod(counted.Select(c => (c.Method, c.Count, c.Amount)));
 
         return Result<MonthlyReport>.Ok(new MonthlyReport(
             month,
@@ -220,9 +236,10 @@ public sealed class BillingReportService(EduCoreDbContext db, CentreClock clock)
             groups.Sum(g => g.NetPiasters),
             groups.Sum(g => g.CollectedPiasters),
             groups.Sum(g => g.RemainingPiasters),
-            received?.Amount ?? 0,
-            received?.Count ?? 0,
-            cash.FirstOrDefault(c => c.Voided)?.Count ?? 0,
+            counted.Sum(c => c.Amount),
+            counted.Sum(c => c.Count),
+            cash.Where(c => c.Voided).Sum(c => c.Count),
+            methods,
             groups,
             teachers));
     }
@@ -252,7 +269,7 @@ public sealed class BillingReportService(EduCoreDbContext db, CentreClock clock)
             .Select(p => new
             {
                 Receipt = new DailyReceipt(
-                    p.Id, p.ReceiptNumber, p.StudentId, p.Student!.FullName, p.AmountPiasters, p.RecordedByName, p.CreatedAtUtc, p.VoidedAtUtc != null),
+                    p.Id, p.ReceiptNumber, p.StudentId, p.Student!.FullName, p.AmountPiasters, p.Method, p.RecordedByName, p.CreatedAtUtc, p.VoidedAtUtc != null),
                 p.RecordedByUserId,
             })
             .ToListAsync(cancellationToken);
@@ -285,7 +302,18 @@ public sealed class BillingReportService(EduCoreDbContext db, CentreClock clock)
             expenses,
             payouts,
             received - (expenses ?? 0) - (payouts ?? 0),
+            ByMethod(counted.Select(p => (p.Receipt.Method, 1, p.Receipt.AmountPiasters))),
             recorders,
             [.. payments.Select(p => p.Receipt)]));
+    }
+
+    /// <summary>Every method in order, with its count and amount (zero when unused).</summary>
+    private static List<MethodLine> ByMethod(IEnumerable<(PaymentMethod Method, int Count, int Amount)> rows)
+    {
+        var list = rows.ToList();
+        return [.. Enum.GetValues<PaymentMethod>().Select(m => new MethodLine(
+            m,
+            list.Where(r => r.Method == m).Sum(r => r.Count),
+            list.Where(r => r.Method == m).Sum(r => r.Amount)))];
     }
 }

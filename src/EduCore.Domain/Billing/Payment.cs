@@ -13,6 +13,7 @@ public class Payment : ITenantEntity
     public const int NotesMaxLength = 500;
     public const int VoidReasonMaxLength = 200;
     public const int UserNameMaxLength = 150;
+    public const int ReferenceMaxLength = 100;
 
     public int Id { get; set; }
 
@@ -28,6 +29,11 @@ public class Payment : ITenantEntity
     public int AmountPiasters { get; set; }
 
     public DateOnly PaidOn { get; set; }
+
+    public PaymentMethod Method { get; set; } = PaymentMethod.Cash;
+
+    /// <summary>A transfer or wallet reference, for methods other than cash; null for cash.</summary>
+    public string? Reference { get; set; }
 
     public string? Notes { get; set; }
 

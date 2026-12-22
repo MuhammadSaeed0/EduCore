@@ -1,3 +1,4 @@
+using EduCore.Domain.Billing;
 using EduCore.Api.Features;
 using EduCore.Infrastructure.Billing;
 using EduCore.Infrastructure.Common;
@@ -75,8 +76,14 @@ public sealed class PaymentsController(PaymentService payments) : EduCoreControl
         [FromQuery] int pageSize = PaymentQuery.DefaultPageSize,
         [FromQuery] string? search = null,
         [FromQuery] int? recordedBy = null,
+        [FromQuery] int? method = null,
         CancellationToken cancellationToken = default)
     {
+        if (method is { } m && !Enum.IsDefined((PaymentMethod)m))
+        {
+            return Invalid("method", ErrorCodes.OutOfRange);
+        }
+
         DateOnly? start = null, end = null;
         if (from is not null)
         {
@@ -98,7 +105,7 @@ public sealed class PaymentsController(PaymentService payments) : EduCoreControl
             end = value;
         }
 
-        return await payments.ListAsync(new PaymentQuery(studentId, start, end, includeVoided, page, pageSize, search, recordedBy), cancellationToken);
+        return await payments.ListAsync(new PaymentQuery(studentId, start, end, includeVoided, page, pageSize, search, recordedBy, (PaymentMethod?)method), cancellationToken);
     }
 
     [HttpGet("payments/{id:int}")]

@@ -2,10 +2,17 @@ import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BillingApi } from '../../core/api/billing.api';
-import { DailyCashReport } from '../../core/api/models';
+import { DailyCashReport, MethodLine } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
 import { failureText } from '../../shared/errors';
-import { formatDate, formatDateTime, formatMoney } from '../../shared/format';
+import {
+  cashPiasters,
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  paymentMethodNames,
+  usedMethods,
+} from '../../shared/format';
 import { ReportTabsComponent } from './report-tabs';
 import { DateInput } from '../../shared/date-input';
 
@@ -35,6 +42,8 @@ import { DateInput } from '../../shared/date-input';
         <dl class="details">
           <dt>المستلم</dt>
           <dd class="received">{{ money(r.receivedPiasters) }}</dd>
+          <dt>منه نقدي في الدرج</dt>
+          <dd class="cash">{{ money(cashOf(r.methods)) }}</dd>
           <dt>عدد الإيصالات</dt>
           <dd class="payments">{{ r.payments }}</dd>
           @if (r.voidedPayments > 0) {
@@ -57,6 +66,32 @@ import { DateInput } from '../../shared/date-input';
         <p class="muted">
           الحساب بتاريخ الدفع المكتوب في الإيصال. الإيصالات الملغاة لا تدخل في المستلم.
         </p>
+      </section>
+
+      <section class="card" aria-labelledby="methods-title">
+        <h2 id="methods-title">حسب طريقة الدفع</h2>
+        <table appCardLabels class="data methods">
+          <thead>
+            <tr>
+              <th scope="col">طريقة الدفع</th>
+              <th scope="col">عدد الإيصالات</th>
+              <th scope="col">المبلغ</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (line of used(r.methods); track line.method) {
+              <tr [attr.data-method]="line.method">
+                <td>{{ methodNames[line.method] }}</td>
+                <td>{{ line.payments }}</td>
+                <td>{{ money(line.amountPiasters) }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="3">لم تُستلم مدفوعات في هذا اليوم.</td>
+              </tr>
+            }
+          </tbody>
+        </table>
       </section>
 
       <section class="card" aria-labelledby="recorders-title">
@@ -93,6 +128,7 @@ import { DateInput } from '../../shared/date-input';
               <th scope="col">رقم الإيصال</th>
               <th scope="col">الطالب</th>
               <th scope="col">المبلغ</th>
+              <th scope="col">طريقة الدفع</th>
               <th scope="col">الموظف</th>
               <th scope="col">وقت التسجيل</th>
             </tr>
@@ -108,12 +144,13 @@ import { DateInput } from '../../shared/date-input';
                 </td>
                 <td>{{ p.studentName }}</td>
                 <td>{{ money(p.amountPiasters) }}</td>
+                <td>{{ methodNames[p.method] }}</td>
                 <td>{{ p.recordedByName }}</td>
                 <td dir="ltr">{{ time(p.createdAtUtc) }}</td>
               </tr>
             } @empty {
               <tr>
-                <td colspan="5">لا توجد إيصالات في هذا اليوم.</td>
+                <td colspan="6">لا توجد إيصالات في هذا اليوم.</td>
               </tr>
             }
           </tbody>
@@ -151,8 +188,18 @@ export class DailyCashPage implements OnInit {
     window.print();
   }
 
+  protected readonly methodNames = paymentMethodNames;
+
   protected money(piasters: number): string {
     return formatMoney(piasters);
+  }
+
+  protected cashOf(lines: MethodLine[]): number {
+    return cashPiasters(lines);
+  }
+
+  protected used(lines: MethodLine[]): MethodLine[] {
+    return usedMethods(lines);
   }
 
   protected day(value: string): string {

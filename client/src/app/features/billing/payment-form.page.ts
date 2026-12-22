@@ -2,14 +2,22 @@ import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { BillingApi } from '../../core/api/billing.api';
-import { StudentBalance, StudentListItem } from '../../core/api/models';
+import { PaymentMethod, StudentBalance, StudentListItem } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
 import { failureText, readApiFailure } from '../../shared/errors';
-import { formatMoney, formatMonth, moneyInput, parseMoney } from '../../shared/format';
+import {
+  formatMoney,
+  formatMonth,
+  moneyInput,
+  parseMoney,
+  paymentMethodNames,
+  paymentMethods,
+} from '../../shared/format';
 import { StudentPickerComponent } from '../../shared/student-picker';
 import { DateInput } from '../../shared/date-input';
 
 export const paymentNotesMaxLength = 500;
+export const paymentReferenceMaxLength = 100;
 
 /** Records a payment: the amount is split over the student's unpaid charges, oldest first. */
 @Component({
@@ -92,6 +100,23 @@ export const paymentNotesMaxLength = 500;
             [value]="paidOn()"
             (valueChange)="paidOn.set($event)"
           />
+          <label for="payment-method">طريقة الدفع</label>
+          <select id="payment-method" (change)="setMethod($any($event.target).value)">
+            @for (m of methods; track m) {
+              <option [value]="m" [selected]="m === method()">{{ methodNames[m] }}</option>
+            }
+          </select>
+          @if (method() !== 1) {
+            <label for="payment-reference">رقم العملية أو المرجع (اختياري)</label>
+            <input
+              id="payment-reference"
+              dir="ltr"
+              autocomplete="off"
+              [maxLength]="referenceMaxLength"
+              [value]="reference()"
+              (input)="reference.set($any($event.target).value)"
+            />
+          }
           <label for="payment-notes">ملاحظات</label>
           <textarea
             id="payment-notes"
@@ -126,6 +151,16 @@ export class PaymentFormPage implements OnInit {
 
   protected readonly today = inject(Clock).today();
   protected readonly notesMaxLength = paymentNotesMaxLength;
+  protected readonly referenceMaxLength = paymentReferenceMaxLength;
+  protected readonly methods = paymentMethods;
+  protected readonly methodNames = paymentMethodNames;
+  /** Most payments are cash. */
+  protected readonly method = signal<PaymentMethod>(1);
+
+  protected setMethod(value: string): void {
+    this.method.set(Number(value) as PaymentMethod);
+  }
+  protected readonly reference = signal('');
   protected readonly studentId = signal<number | null>(null);
   protected readonly balance = signal<StudentBalance | null>(null);
   protected readonly amounts = signal<Record<number, string>>({});
@@ -237,6 +272,9 @@ export class PaymentFormPage implements OnInit {
         paidOn: this.paidOn() || null,
         notes: this.notes().trim() || null,
         allocations,
+        method: this.method(),
+        // Cash has no reference, even one typed before switching back to cash.
+        reference: this.method() === 1 ? null : this.reference().trim() || null,
       })
       .subscribe({
         next: (payment) => void this.router.navigate(['/payments', payment.id]),

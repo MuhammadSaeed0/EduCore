@@ -101,6 +101,7 @@ const balance: StudentBalance = {
       studentName: 'سارة محمود',
       amountPiasters: 10000,
       paidOn: '2026-12-02',
+      method: 1,
       recordedByName: 'موظف',
       isVoided: true,
     },
