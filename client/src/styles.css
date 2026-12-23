@@ -331,12 +331,13 @@ input[type='radio']:focus-visible {
 
 /* The button lines up with the inputs, not with the bottom of the fields: it starts one label
    line and the field's gap down and is as tall as an input, so an error under a field moves
-   nothing. On a phone the form is one column instead (below). */
+   nothing. On a narrow form it is one column instead (below). */
 .inline-form {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
   align-items: start;
+  container: inline-form / inline-size;
 }
 
 .inline-form > :is(.actions, button) {
@@ -364,8 +365,10 @@ input[type='radio']:focus-visible {
   flex: 0 0 auto;
 }
 
-/* On a phone the form is one column: each field the full width, the button right under them. */
-@media (max-width: 30rem) {
+/* Where the form is too narrow for its fields and the button on one line (a phone, a side card)
+   it is one column instead: each field the full width, the button right under them. Measured on
+   the form itself, so the button never wraps alone under a label's worth of empty space. */
+@container inline-form (max-width: 42rem) {
   .inline-form .field,
   .inline-form .field.narrow,
   .inline-form .field.narrow:has(.date-input) {
