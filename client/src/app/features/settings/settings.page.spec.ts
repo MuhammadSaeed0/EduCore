@@ -25,6 +25,7 @@ describe('SettingsPage', () => {
       'الصفوف والمواد',
       'رسالة واتساب',
       'الحدود والاستخدام',
+      'نسخة من البيانات',
     ]);
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
     expect(el.querySelector('app-features-editor')).not.toBeNull();
@@ -49,6 +50,10 @@ describe('SettingsPage', () => {
     await fixture.whenStable();
     expect(el.querySelector('app-limits-editor')).not.toBeNull();
     expect(el.querySelector('app-limits-editor input')).toBeNull();
+
+    tabs[5].click();
+    await fixture.whenStable();
+    expect(el.querySelector('app-data-export')).not.toBeNull();
     TestBed.inject(HttpTestingController).match(() => true);
   });
 

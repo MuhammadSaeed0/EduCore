@@ -5,6 +5,7 @@ import { Feature } from '../../core/features';
 import { ReminderTemplateEditorComponent } from './reminder-template-editor';
 import { BrandingEditorComponent } from '../../shared/branding-editor';
 import { CatalogEditorComponent } from './catalog-editor';
+import { DataExportComponent } from './data-export';
 import { FeaturesEditorComponent } from '../../shared/features-editor';
 import { LimitsEditorComponent } from '../../shared/limits-editor';
 import { ConfirmService } from '../../shared/confirm';
@@ -16,6 +17,7 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
     RouterLink,
     BrandingEditorComponent,
     CatalogEditorComponent,
+    DataExportComponent,
     FeaturesEditorComponent,
     LimitsEditorComponent,
     ReminderTemplateEditorComponent,
@@ -68,6 +70,9 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
         @case ('reminders') {
           <app-reminder-template-editor />
         }
+        @case ('data') {
+          <app-data-export />
+        }
       }
     </div>
   `,
@@ -87,6 +92,7 @@ export class SettingsPage implements HasUnsavedChanges {
       ? [{ id: 'reminders' as const, label: 'رسالة واتساب' }]
       : []),
     { id: 'limits', label: 'الحدود والاستخدام' },
+    { id: 'data', label: 'نسخة من البيانات' },
   ]);
   protected readonly current = signal<SettingsTab>('features');
 
@@ -116,4 +122,4 @@ export class SettingsPage implements HasUnsavedChanges {
   }
 }
 
-type SettingsTab = 'features' | 'branding' | 'catalog' | 'reminders' | 'limits';
+type SettingsTab = 'features' | 'branding' | 'catalog' | 'reminders' | 'limits' | 'data';

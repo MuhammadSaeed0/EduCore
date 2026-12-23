@@ -25,11 +25,15 @@ public sealed class SecurityOptions
 
     /// <summary>Sign-in attempts allowed per client IP and host per minute.</summary>
     public int LoginAttemptsPerMinute { get; set; } = 10;
+
+    /// <summary>Data downloads (centre exports, platform backups) allowed per user and host per hour.</summary>
+    public int ExportsPerHour { get; set; } = 5;
 }
 
 public static class AuthSetup
 {
     public const string LoginRateLimitPolicy = "login";
+    public const string ExportRateLimitPolicy = "export";
     public const string XsrfCookieName = "XSRF-TOKEN";
     public const string XsrfHeaderName = "X-XSRF-TOKEN";
 
@@ -106,6 +110,20 @@ public static class AuthSetup
                 {
                     PermitLimit = limit,
                     Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                });
+            });
+            // Each download reads a whole centre (or the whole database): a few an hour is plenty.
+            options.AddPolicy(ExportRateLimitPolicy, context =>
+            {
+                var limit = context.RequestServices
+                    .GetRequiredService<Microsoft.Extensions.Options.IOptions<SecurityOptions>>().Value.ExportsPerHour;
+                var user = context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
+                var key = $"{user}|{context.Request.Host.Host}";
+                return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = limit,
+                    Window = TimeSpan.FromHours(1),
                     QueueLimit = 0,
                 });
             });

@@ -3961,3 +3961,18 @@ button.theme-option[aria-pressed='true'] {
 .periods tr.editing td {
   background: var(--row-selected-bg);
 }
+
+/* Backups: when the last platform backup was taken; more than a week ago reads as a warning. */
+.backup-last {
+  margin: 0 0 0.75rem;
+}
+
+.backup-last.overdue {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+.backup-reminder a {
+  margin-inline-start: 0.5rem;
+  font-weight: 500;
+}

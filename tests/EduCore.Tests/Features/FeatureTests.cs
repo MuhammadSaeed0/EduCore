@@ -255,6 +255,8 @@ public sealed class FeatureTests(ApiFixture fixture)
         typeof(SubjectsController),
         typeof(TeachersController),
         typeof(UsersController),
+        // A copy of the centre's own data is part of every plan: it is the centre's data.
+        typeof(CentreExportController),
     ];
 
     [Fact]

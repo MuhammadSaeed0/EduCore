@@ -66,6 +66,7 @@ public static class AuditActions
     public const string StaffDeactivated = "settings.staff_deactivated";
     public const string StaffReactivated = "settings.staff_reactivated";
     public const string StaffPasswordSet = "settings.staff_password_set";
+    public const string DataExported = "settings.data_exported";
     public const string CentreCreated = "platform.centre_created";
     public const string CentreUpdated = "platform.centre_updated";
     public const string CentreStatusSet = "platform.status_set";
@@ -79,6 +80,7 @@ public static class AuditActions
     public const string ManagerReactivated = "platform.manager_reactivated";
     public const string ManagerRemoved = "platform.manager_removed";
     public const string LimitSet = "platform.limit_set";
+    public const string BackupTaken = "platform.backup_taken";
 
     /// <summary>What the platform bills a centre: shown on the platform site only, never to the centre.</summary>
     public const string BillingPrefix = "platform.billing_";

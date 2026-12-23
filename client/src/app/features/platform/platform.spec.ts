@@ -137,8 +137,15 @@ describe('platform pages', () => {
       },
     ];
     http.expectOne('/api/platform/centres').flush(list);
+    http.expectOne('/api/platform/backup').flush({
+      lastBackupAtUtc: '2026-12-20T08:00:00Z',
+      lastBackupBy: 'مالك المنصة',
+      overdue: false,
+    });
     await harness.fixture.whenStable();
     const el = harness.routeNativeElement!;
+    // A backup this week: nothing to remind.
+    expect(el.querySelector('.backup-reminder')).toBeNull();
     expect(Array.from(el.querySelectorAll('thead th')).map((th) => th.textContent!.trim())).toEqual(
       [
         'السنتر',
@@ -199,6 +206,9 @@ describe('platform pages', () => {
       // A limit of 0 is reached at once.
       centre(3, limitsOf({ staff: [0, 0] })),
     ]);
+    http
+      .expectOne('/api/platform/backup')
+      .flush({ lastBackupAtUtc: null, lastBackupBy: null, overdue: true });
     await harness.fixture.whenStable();
     const el = harness.routeNativeElement!;
     const trs = Array.from(el.querySelectorAll('tbody tr'));
@@ -211,6 +221,34 @@ describe('platform pages', () => {
     ).toEqual(['students']);
     expect(trs[1].querySelector('.near-note')).toBeNull();
     expect(trs[2].querySelector('.near-note')!.textContent).toContain('حسابات الموظفين والمديرين');
+  });
+
+  it('reminds of the backup when the last one is more than a week old', async () => {
+    const harness = await RouterTestingHarness.create('/centres');
+    http.expectOne('/api/platform/centres').flush([]);
+    http.expectOne('/api/platform/backup').flush({
+      lastBackupAtUtc: '2026-12-01T08:00:00Z',
+      lastBackupBy: 'مالك المنصة',
+      overdue: true,
+    });
+    await harness.fixture.whenStable();
+    const reminder = harness.routeNativeElement!.querySelector('.backup-reminder')!;
+    expect(reminder.textContent).toContain('منذ أكثر من أسبوع');
+    // Not a super admin: no link, who to ask instead.
+    expect(reminder.querySelector('a')).toBeNull();
+    expect(reminder.textContent).toContain('اطلب من مالك المنصة');
+  });
+
+  it('says so when no backup was ever taken', async () => {
+    const harness = await RouterTestingHarness.create('/centres');
+    http.expectOne('/api/platform/centres').flush([]);
+    http
+      .expectOne('/api/platform/backup')
+      .flush({ lastBackupAtUtc: null, lastBackupBy: null, overdue: true });
+    await harness.fixture.whenStable();
+    expect(harness.routeNativeElement!.querySelector('.backup-reminder')!.textContent).toContain(
+      'لم تُؤخذ أي نسخة احتياطية للمنصة بعد',
+    );
   });
 
   describe('new centre', () => {

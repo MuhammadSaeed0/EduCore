@@ -548,6 +548,39 @@ and enter marks; only managers delete an exam.
 The list shows how many sat it, how many were absent and the average of those who sat it. Exam
 changes and saved sheets are in the audit trail (`exams`). In the client: "الامتحانات" (menu).
 
+## Backups and data export
+
+The hosting keeps no backups, so the application makes its own downloads. Nothing is kept on the
+web server: each file is built in a temporary file that is deleted when the download ends.
+
+- **Centre data export** (managers, *Settings → نسخة من البيانات*, `POST /api/export`): a ZIP with
+  one CSV file per table the centre owns (students, teachers, groups, schedules, enrolments,
+  sessions, attendance, charges, payments, expenses, payroll, exams and results, catalogue,
+  branding) and its audit trail. UTF-8 with a BOM so Excel shows Arabic; text that a spreadsheet
+  would run as a formula is prefixed with an apostrophe. Only the request's centre is read; what the
+  platform bills the centre, its limits and features, image bytes and accounts are left out.
+- **Platform backup** (platform super admins, *Platform settings*, `POST /api/platform/backup`):
+  every table of the database, as JSON lines per table, plus `manifest.json` with the row counts,
+  the app version and the migration the schema is at. Any platform admin sees when the last one was
+  taken (`GET /api/platform/backup`); the centres list warns after 7 days without one.
+- Both are recorded in the audit trail and limited to `Security:ExportsPerHour` (default 5) per user
+  and host.
+
+### Restoring a backup
+
+Restore runs from a shell on a trusted machine, never over HTTP. Use the app version that took the
+backup (`appVersion` in the manifest); the database must be new and empty:
+
+```
+dotnet run --project src/EduCore.Api -- restore-backup C:\backups\educore-backup-2026-12-24-0930.zip --connection "Server=(localdb)\EduCore;Database=EduCore_Restored;Trusted_Connection=True;TrustServerCertificate=True"
+```
+
+It migrates the database, checks that it is at the backup's migration and holds no centre or user,
+then loads every table in one transaction (ids kept, links checked at the end) and compares the row
+counts with the manifest. On any error nothing is changed. Without `--connection` it uses
+`ConnectionStrings:EduCore`. To put a restored database live, publish it to the hosting with the
+host's own database tools and point the connection string at it.
+
 ## Deployment
 
 ### Automatic deployment

@@ -1,4 +1,5 @@
 using EduCore.Api.Auth;
+using EduCore.Api.Backups;
 using EduCore.Api.Development;
 using EduCore.Api.Platform;
 using EduCore.Api.Security;
@@ -8,6 +9,12 @@ using EduCore.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// A shell command, not a web request: loads a platform backup into a new database (see the README).
+if (args.Length > 0 && args[0] == RestoreCommand.Name)
+{
+    return await RestoreCommand.RunAsync(args, builder.Configuration);
+}
 
 builder.Services.AddControllers(options => options.AddAntiforgeryValidation());
 builder.Services.AddProblemDetails();
@@ -60,6 +67,7 @@ app.MapFallback("/api/{*path}", () => Results.NotFound()).AllowAnonymous();
 app.MapFallbackToFile("index.html").AllowAnonymous();
 
 await app.RunAsync();
+return 0;
 
 /// <summary>Entry point marker for integration tests (WebApplicationFactory).</summary>
 public partial class Program;

@@ -96,6 +96,11 @@ export function readApiFailure(error: unknown): ApiFailure {
         : { fields: {}, general: 'ليس لديك صلاحية لتنفيذ هذا الإجراء.' };
     case 404:
       return { fields: {}, general: 'العنصر غير موجود. ربما تم حذفه أو لا يخص هذا السنتر.' };
+    case 429:
+      return {
+        fields: {},
+        general: 'تم الوصول للحد المسموح به خلال هذه الساعة. حاول مرة أخرى لاحقًا.',
+      };
     default:
       return { fields: {}, general: 'تعذر حفظ البيانات. حاول مرة أخرى.' };
   }

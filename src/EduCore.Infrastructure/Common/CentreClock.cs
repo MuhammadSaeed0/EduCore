@@ -5,7 +5,10 @@ public sealed class CentreClock(TimeProvider time)
 {
     private static readonly TimeZoneInfo Zone = FindZone();
 
-    public DateOnly Today => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), Zone).DateTime);
+    public DateOnly Today => DateOnly.FromDateTime(Now);
+
+    /// <summary>The date and time in Cairo now.</summary>
+    public DateTime Now => TimeZoneInfo.ConvertTime(time.GetUtcNow(), Zone).DateTime;
 
     private static TimeZoneInfo FindZone()
     {

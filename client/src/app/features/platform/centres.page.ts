@@ -2,6 +2,8 @@ import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PlatformApi } from '../../core/api/platform.api';
+import { BackupStatus, BackupsApi } from '../../core/api/backups.api';
+import { AuthService } from '../../core/auth.service';
 import { CentreLimitUsage, PlatformCentreSummary } from '../../core/api/models';
 import { readApiFailure } from '../../shared/errors';
 import { centreStatusNames, formatDateTime, planName } from '../../shared/format';
@@ -27,6 +29,21 @@ export function isNearLimit(limit: CentreLimitUsage): boolean {
 
     @if (error(); as message) {
       <p class="status error" role="alert">{{ message }}</p>
+    }
+
+    @if (backup()?.overdue) {
+      <p class="status warning backup-reminder" role="status">
+        @if (backup()?.lastBackupAtUtc; as at) {
+          آخر نسخة احتياطية للمنصة كانت يوم <bdi>{{ day(at) }}</bdi>، أي منذ أكثر من أسبوع.
+        } @else {
+          لم تُؤخذ أي نسخة احتياطية للمنصة بعد.
+        }
+        @if (auth.isPlatformSuperAdmin()) {
+          <a routerLink="/platform-settings">تنزيل نسخة الآن</a>
+        } @else {
+          اطلب من مالك المنصة تنزيل نسخة.
+        }
+      </p>
     }
 
     <table appCardLabels class="data card compact centres-list">
@@ -83,7 +100,11 @@ export function isNearLimit(limit: CentreLimitUsage): boolean {
 })
 export class PlatformCentresPage implements OnInit {
   private readonly api = inject(PlatformApi);
+  private readonly backups = inject(BackupsApi);
+  protected readonly auth = inject(AuthService);
 
+  /** The hosting keeps no backups: after a week without one, the home page says so. */
+  protected readonly backup = signal<BackupStatus | null>(null);
   protected readonly centres = signal<PlatformCentreSummary[] | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly statusNames = centreStatusNames;
@@ -93,6 +114,10 @@ export class PlatformCentresPage implements OnInit {
   protected readonly figures = ['students', 'groups', 'staff'];
 
   ngOnInit(): void {
+    this.backups.platformStatus().subscribe({
+      next: (status) => this.backup.set(status),
+      error: () => undefined,
+    });
     this.api.centres().subscribe({
       next: (centres) => this.centres.set(centres),
       error: (error: unknown) => {
