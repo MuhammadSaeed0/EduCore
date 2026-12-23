@@ -655,7 +655,8 @@ describe('student pages', () => {
       const actions = Array.from(
         el.querySelector('.page-header')!.querySelectorAll('.actions > *'),
       ).map((a) => a.textContent!.trim());
-      expect(actions).toEqual(['تعديل']);
+      expect(actions).toEqual(['تعديل', 'التقرير الشهري']);
+      expect(el.querySelector('.page-header a[href="/students/7/report"]')).not.toBeNull();
     });
 
     it('offers only groups the student is not in, and enrolls with an optional date', async () => {

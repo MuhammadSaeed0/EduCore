@@ -92,6 +92,11 @@ export const routes: Routes = [
           import('./features/billing/family-statement.page').then((m) => m.FamilyStatementPage),
       },
       {
+        path: 'students/:id/report',
+        loadComponent: () =>
+          import('./features/students/student-report.page').then((m) => m.StudentReportPage),
+      },
+      {
         path: 'students/:id/cards',
         canActivate: [featureGuard(Feature.attendance)],
         data: { cards: 'student' },

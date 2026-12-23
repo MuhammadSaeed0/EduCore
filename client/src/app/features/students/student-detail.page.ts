@@ -59,6 +59,9 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
         </h1>
         <div class="actions">
           <a class="button" [routerLink]="['/students', s.id, 'edit']">تعديل</a>
+          <a class="button secondary" [routerLink]="['/students', s.id, 'report']"
+            >التقرير الشهري</a
+          >
           @if (auth.isManager()) {
             <button type="button" class="secondary" (click)="toggleActive(s)">
               {{ s.isActive ? 'أرشفة' : 'استرجاع' }}

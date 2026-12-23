@@ -1,3 +1,4 @@
+using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Students;
 using Microsoft.AspNetCore.Authorization;
@@ -9,7 +10,7 @@ namespace EduCore.Api.Controllers;
 [ApiController]
 [Route("api/students")]
 [Authorize(Roles = Roles.Staff)]
-public sealed class StudentsController(StudentService students) : EduCoreControllerBase
+public sealed class StudentsController(StudentService students, StudentReportService reports, CentreClock clock) : EduCoreControllerBase
 {
     [HttpGet]
     public Task<PagedResult<StudentListItem>> List(
@@ -48,4 +49,21 @@ public sealed class StudentsController(StudentService students) : EduCoreControl
     [Authorize(Roles = Roles.Manager)]
     public async Task<ActionResult<StudentView>> Restore(int id, CancellationToken cancellationToken) =>
         FromResult(await students.SetActiveAsync(id, true, cancellationToken));
+
+    /// <summary>
+    /// The month (default this month) for the guardian: attendance, exams and money, each only
+    /// when its feature is on.
+    /// </summary>
+    [HttpGet("{id:int}/monthly-report")]
+    public async Task<ActionResult<StudentMonthlyReport>> MonthlyReport(int id, [FromQuery] string? month, CancellationToken cancellationToken)
+    {
+        var current = Months.Start(clock.Today);
+        var value = current;
+        if (month is not null && (!TryParseMonth(month, out value) || value < Months.Earliest || value > current))
+        {
+            return Invalid("month", ErrorCodes.OutOfRange);
+        }
+
+        return FromResult(await reports.MonthlyAsync(id, value, cancellationToken));
+    }
 }

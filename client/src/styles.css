@@ -3791,3 +3791,71 @@ button.theme-option[aria-pressed='true'] {
 .absences .guardian-name {
   margin-inline-end: 0.5rem;
 }
+
+/* Guardian monthly report: one A4 portrait page; the note is typed above it and printed inside. */
+.report-note-field {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 40rem;
+  margin-bottom: 1rem;
+}
+
+.report-note-field textarea {
+  resize: vertical;
+}
+
+.guardian-report section + section {
+  margin-top: 1rem;
+}
+
+.guardian-report h2 {
+  margin: 0.75rem 0 0.375rem;
+  font-size: 1.05rem;
+}
+
+.guardian-report .money-totals {
+  margin-top: 0.75rem;
+}
+
+.guardian-report .owed {
+  font-weight: 600;
+}
+
+.guardian-report .report-note p {
+  margin: 0;
+  white-space: pre-line;
+}
+
+/* Laid out as printed (added on print): compact, then scaled to fit the page if still too tall. */
+.guardian-report.print-fit {
+  gap: 3mm;
+  padding: 6mm;
+  font-size: 10pt;
+}
+
+.guardian-report.print-fit header {
+  margin-bottom: 0;
+}
+
+.guardian-report.print-fit dl.details {
+  gap: 1mm 8mm;
+}
+
+.guardian-report.print-fit section + section {
+  margin-top: 0;
+}
+
+.guardian-report.print-fit h2 {
+  margin: 0 0 1mm;
+  font-size: 11.5pt;
+}
+
+.guardian-report.print-fit table.data th,
+.guardian-report.print-fit table.data td {
+  height: auto;
+  padding: 1mm 2mm;
+}
+
+.guardian-report.print-fit section {
+  break-inside: avoid;
+}

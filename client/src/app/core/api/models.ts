@@ -754,3 +754,54 @@ export interface AbsenceQuery {
   minAbsences: number;
   consecutiveOnly: boolean;
 }
+
+/** The student's sessions in one group in the month. */
+export interface ReportAttendance {
+  groupId: number;
+  groupName: string;
+  present: number;
+  absent: number;
+  excused: number;
+}
+
+/** An exam held in the month; the average is over the students who sat it. */
+export interface ReportExam {
+  examId: number;
+  groupName: string;
+  title: string;
+  heldOn: string;
+  maxScore: number;
+  score: number | null;
+  isAbsent: boolean;
+  average: number | null;
+}
+
+export interface ReportCharge {
+  chargeId: number;
+  groupName: string;
+  netPiasters: number;
+  paidPiasters: number;
+  remainingPiasters: number;
+}
+
+export interface ReportMoney {
+  lines: ReportCharge[];
+  duePiasters: number;
+  paidPiasters: number;
+  remainingPiasters: number;
+  /** Still owed for months before this one. */
+  arrearsPiasters: number;
+}
+
+/** One student's month for the guardian; a section is null when its feature is off. */
+export interface StudentMonthlyReport {
+  studentId: number;
+  fullName: string;
+  gradeName: string;
+  guardianName: string | null;
+  /** "yyyy-MM-01" */
+  month: string;
+  attendance: ReportAttendance[] | null;
+  exams: ReportExam[] | null;
+  money: ReportMoney | null;
+}

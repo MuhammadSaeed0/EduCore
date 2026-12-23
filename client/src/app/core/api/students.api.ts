@@ -7,6 +7,7 @@ import {
   Student,
   StudentInput,
   StudentListItem,
+  StudentMonthlyReport,
   StudentQuery,
 } from './models';
 
@@ -52,6 +53,13 @@ export class StudentsApi {
 
   update(id: number, input: StudentInput): Observable<Student> {
     return this.http.put<Student>(`/api/students/${id}`, input);
+  }
+
+  /** The month ("yyyy-MM") for the guardian: attendance, exams and money. */
+  monthlyReport(id: number, month: string): Observable<StudentMonthlyReport> {
+    return this.http.get<StudentMonthlyReport>(`/api/students/${id}/monthly-report`, {
+      params: { month },
+    });
   }
 
   setActive(id: number, active: boolean): Observable<Student> {
