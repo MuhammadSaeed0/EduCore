@@ -3095,9 +3095,18 @@ table.data td {
     white-space: nowrap;
   }
 
+  /* The name and the line after it are each one box: the second goes beside the name when the
+     two fit on the line, and under it (with no indent) otherwise, never over a name that wrapped. */
+  table.cards-on-phone.compact tbody :is(td, th).phone-head:has(.sub) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 0.4rem;
+  }
+
   table.cards-on-phone.compact tbody :is(td, th).phone-head .sub {
-    display: inline;
-    margin-inline-start: 0.4rem;
+    display: block;
+    max-width: 100%;
     color: var(--text-muted);
     font-size: 0.9rem;
     font-weight: 400;
