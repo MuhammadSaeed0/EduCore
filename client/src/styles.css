@@ -331,7 +331,7 @@ input[type='radio']:focus-visible {
 
 /* The button lines up with the inputs, not with the bottom of the fields: it starts one label
    line and the field's gap down and is as tall as an input, so an error under a field moves
-   nothing. Wrapped under the fields on a narrow screen it keeps that space above it. */
+   nothing. On a phone the form is one column instead (below). */
 .inline-form {
   display: flex;
   flex-wrap: wrap;
@@ -343,9 +343,12 @@ input[type='radio']:focus-visible {
   margin-top: calc(1lh + 0.35rem);
 }
 
+/* The same box as an input (min height, block padding, border, inherited line), so the two stay
+   the same height whatever the centre's font. */
 .inline-form > .actions button,
 .inline-form > button {
   min-height: 2.5rem;
+  padding-block: 0.4rem;
 }
 
 .inline-form .field {
@@ -359,6 +362,19 @@ input[type='radio']:focus-visible {
 /* A date field takes the room its picker needs. */
 .inline-form .field.narrow:has(.date-input) {
   flex: 0 0 auto;
+}
+
+/* On a phone the form is one column: each field the full width, the button right under them. */
+@media (max-width: 30rem) {
+  .inline-form .field,
+  .inline-form .field.narrow,
+  .inline-form .field.narrow:has(.date-input) {
+    flex: 1 1 100%;
+  }
+
+  .inline-form > :is(.actions, button) {
+    margin-top: 0;
+  }
 }
 
 .field-error {
