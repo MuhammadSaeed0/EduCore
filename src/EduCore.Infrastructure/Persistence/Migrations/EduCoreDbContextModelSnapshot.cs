@@ -1503,6 +1503,108 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EduCore.Domain.PlatformBilling.CentrePayment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AmountPiasters")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<int>("Method")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateOnly>("PaidOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("RecordedByName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int?>("RecordedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PaidOn");
+
+                    b.HasIndex("CentreId", "PaidOn");
+
+                    b.ToTable("CentrePayments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CentrePayments_Amount", "[AmountPiasters] > 0");
+
+                            t.HasCheckConstraint("CK_CentrePayments_Method", "[Method] BETWEEN 1 AND 5");
+                        });
+                });
+
+            modelBuilder.Entity("EduCore.Domain.PlatformBilling.CentreSubscription", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<DateOnly>("EndsOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("PlanId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PricePiasters")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("StartsOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EndsOn");
+
+                    b.HasIndex("PlanId");
+
+                    b.HasIndex("CentreId", "StartsOn");
+
+                    b.ToTable("CentreSubscriptions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CentreSubscriptions_Period", "[EndsOn] >= [StartsOn]");
+
+                            t.HasCheckConstraint("CK_CentreSubscriptions_Price", "[PricePiasters] >= 0 AND [PricePiasters] <= 100000000");
+                        });
+                });
+
             modelBuilder.Entity("EduCore.Domain.Students.Enrollment", b =>
                 {
                     b.Property<int>("Id")
@@ -2327,6 +2429,36 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         .HasForeignKey("PlanId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Plan");
+                });
+
+            modelBuilder.Entity("EduCore.Domain.PlatformBilling.CentrePayment", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", "Centre")
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Centre");
+                });
+
+            modelBuilder.Entity("EduCore.Domain.PlatformBilling.CentreSubscription", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", "Centre")
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Domain.Plans.Plan", "Plan")
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Centre");
 
                     b.Navigation("Plan");
                 });

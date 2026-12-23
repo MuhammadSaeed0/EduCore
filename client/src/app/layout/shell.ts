@@ -26,6 +26,13 @@ interface NavItem {
 const platformNavItems: NavItem[] = [
   { path: '/centres', icon: 'centres', label: 'السناتر', managerOnly: false, exact: false },
   {
+    path: '/billing',
+    icon: 'payments',
+    label: 'اشتراكات السناتر',
+    managerOnly: false,
+    exact: false,
+  },
+  {
     path: '/platform-settings',
     icon: 'settings',
     label: 'إعدادات المنصة',

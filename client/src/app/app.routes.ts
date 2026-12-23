@@ -41,6 +41,11 @@ export const routes: Routes = [
           import('./features/platform/centre-detail.page').then((m) => m.PlatformCentreDetailPage),
       },
       {
+        path: 'billing',
+        loadComponent: () =>
+          import('./features/platform/billing.page').then((m) => m.PlatformBillingPage),
+      },
+      {
         path: 'platform-settings',
         canActivate: [platformSuperAdminGuard],
         canDeactivate: [unsavedChangesGuard],

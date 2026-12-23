@@ -76,6 +76,10 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
 
     public DbSet<Plan> Plans => Set<Plan>();
 
+    public DbSet<Domain.PlatformBilling.CentreSubscription> CentreSubscriptions => Set<Domain.PlatformBilling.CentreSubscription>();
+
+    public DbSet<Domain.PlatformBilling.CentrePayment> CentrePayments => Set<Domain.PlatformBilling.CentrePayment>();
+
     public DbSet<PlanFeature> PlanFeatures => Set<PlanFeature>();
 
     public DbSet<CentreFeature> CentreFeatures => Set<CentreFeature>();

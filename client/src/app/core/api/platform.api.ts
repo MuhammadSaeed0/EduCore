@@ -2,6 +2,9 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  BillingOverview,
+  CentreBilling,
+  CentrePlatformPaymentInput,
   CentreStatus,
   NewPlatformCentre,
   NewPlatformManager,
@@ -11,6 +14,7 @@ import {
   PlatformManager,
   PlatformManagerInput,
   PlatformPlan,
+  SubscriptionPeriodInput,
 } from './models';
 
 /** Platform administration of centres (platform site only). */
@@ -83,5 +87,45 @@ export class PlatformApi {
 
   deleteManager(id: number, managerId: number): Observable<PlatformCentre> {
     return this.http.delete<PlatformCentre>(`${this.base}/centres/${id}/managers/${managerId}`);
+  }
+
+  /** What the platform bills every centre, with this month's totals. */
+  billing(): Observable<BillingOverview> {
+    return this.http.get<BillingOverview>(`${this.base}/billing`);
+  }
+
+  centreBilling(id: number): Observable<CentreBilling> {
+    return this.http.get<CentreBilling>(`${this.base}/centres/${id}/billing`);
+  }
+
+  addPeriod(id: number, input: SubscriptionPeriodInput): Observable<CentreBilling> {
+    return this.http.post<CentreBilling>(`${this.base}/centres/${id}/billing/periods`, input);
+  }
+
+  updatePeriod(
+    id: number,
+    periodId: number,
+    input: SubscriptionPeriodInput,
+  ): Observable<CentreBilling> {
+    return this.http.put<CentreBilling>(
+      `${this.base}/centres/${id}/billing/periods/${periodId}`,
+      input,
+    );
+  }
+
+  removePeriod(id: number, periodId: number): Observable<CentreBilling> {
+    return this.http.delete<CentreBilling>(
+      `${this.base}/centres/${id}/billing/periods/${periodId}`,
+    );
+  }
+
+  addCentrePayment(id: number, input: CentrePlatformPaymentInput): Observable<CentreBilling> {
+    return this.http.post<CentreBilling>(`${this.base}/centres/${id}/billing/payments`, input);
+  }
+
+  removeCentrePayment(id: number, paymentId: number): Observable<CentreBilling> {
+    return this.http.delete<CentreBilling>(
+      `${this.base}/centres/${id}/billing/payments/${paymentId}`,
+    );
   }
 }

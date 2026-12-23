@@ -201,6 +201,7 @@ describe('ShellComponent', () => {
     const el = harness.routeNativeElement!;
     expect(Array.from(el.querySelectorAll('nav a')).map((a) => a.textContent!.trim())).toEqual([
       'السناتر',
+      'اشتراكات السناتر',
     ]);
     expect(el.querySelector('.brand')!.textContent).toContain('إدارة المنصة');
   });
@@ -234,6 +235,7 @@ describe('ShellComponent', () => {
     const el = await render();
     expect(Array.from(el.querySelectorAll('nav a')).map((a) => a.textContent!.trim())).toEqual([
       'السناتر',
+      'اشتراكات السناتر',
     ]);
     const disabled = el.querySelector('.nav-disabled')!;
     expect(disabled.getAttribute('aria-disabled')).toBe('true');

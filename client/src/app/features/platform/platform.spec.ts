@@ -352,6 +352,7 @@ describe('platform pages', () => {
       expect(tabs(el).map((t) => t.textContent!.trim())).toEqual([
         'البيانات',
         'الخطة',
+        'الاشتراك',
         'النطاقات',
         'المديرون',
         'المميزات',
@@ -362,9 +363,9 @@ describe('platform pages', () => {
       // Only the chosen tab is in the keyboard's Tab order; the panel is labelled by it.
       expect(tabs(el).map((t) => t.getAttribute('aria-selected'))).toEqual([
         'true',
-        ...Array(7).fill('false'),
+        ...Array(8).fill('false'),
       ]);
-      expect(tabs(el).map((t) => t.tabIndex)).toEqual([0, ...Array(7).fill(-1)]);
+      expect(tabs(el).map((t) => t.tabIndex)).toEqual([0, ...Array(8).fill(-1)]);
       const panel = () => el.querySelector('[role="tabpanel"]')!;
       expect(panel().getAttribute('aria-labelledby')).toBe('centre-tab-details');
       expect(tabs(el)[0].getAttribute('aria-controls')).toBe(panel().id);
@@ -421,8 +422,8 @@ describe('platform pages', () => {
       expect(key(first, 'ArrowLeft')).toBe('الخطة');
       expect(key(first, 'ArrowRight')).toBe('سجل العمليات');
       expect(key(first, 'End')).toBe('سجل العمليات');
-      expect(key(tabs(el)[7], 'Home')).toBe('البيانات');
-      expect(key(tabs(el)[7], 'ArrowLeft')).toBe('البيانات');
+      expect(key(tabs(el)[8], 'Home')).toBe('البيانات');
+      expect(key(tabs(el)[8], 'ArrowLeft')).toBe('البيانات');
       // Moving the focus opens nothing.
       expect(selectedTab(el)).toBe('البيانات');
       expect(url()).toBe('/centres/5');

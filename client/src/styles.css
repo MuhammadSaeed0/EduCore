@@ -3887,3 +3887,31 @@ button.theme-option[aria-pressed='true'] {
 .guardian-report.print-fit section {
   break-inside: avoid;
 }
+
+/* Platform billing: a badge beside the centre's name, what is owed in red while owed. */
+.billing-list .state-badge,
+.centre-billing-summary .state-badge {
+  margin-inline-start: 0.5rem;
+  vertical-align: middle;
+}
+
+.billing-list td.owed.loss,
+.centre-billing-summary dd.owed.loss {
+  color: var(--danger-text);
+  font-weight: 600;
+}
+
+:is(.period-form, .centre-payment-form) {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+:is(.period-form, .centre-payment-form) h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+}
+
+.periods tr.editing td {
+  background: var(--row-selected-bg);
+}

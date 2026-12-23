@@ -21,11 +21,13 @@ import { FeaturesEditorComponent } from '../../shared/features-editor';
 import { LimitsEditorComponent } from '../../shared/limits-editor';
 import { HasUnsavedChanges } from '../../shared/unsaved-changes';
 import { ScrollRowDirective } from '../../shared/scroll-row';
+import { CentreBillingComponent } from './centre-billing';
 
 /** The centre page's tabs, in order; the chosen one is kept in the address as `?tab=`. */
 const centreTabs = [
   { id: 'details', label: 'البيانات' },
   { id: 'plan', label: 'الخطة' },
+  { id: 'billing', label: 'الاشتراك' },
   { id: 'domains', label: 'النطاقات' },
   { id: 'managers', label: 'المديرون' },
   { id: 'features', label: 'المميزات' },
@@ -49,6 +51,7 @@ function readTab(value: string | null): CentreTab {
     ReactiveFormsModule,
     RouterLink,
     FieldErrorsComponent,
+    CentreBillingComponent,
     AuditTrailComponent,
     BrandingEditorComponent,
     FeaturesEditorComponent,
@@ -392,6 +395,9 @@ function readTab(value: string | null): CentreTab {
                 </div>
               </form>
             </section>
+          }
+          @case ('billing') {
+            <app-centre-billing [centreId]="c.id" />
           }
           @case ('features') {
             <app-features-editor [centreId]="c.id" [planCode]="c.planCode" />

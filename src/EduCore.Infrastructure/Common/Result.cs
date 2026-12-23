@@ -120,6 +120,7 @@ public static class ErrorCodes
     public const string InvalidHost = "invalid_host";
     public const string Reserved = "reserved";
     public const string IsPrimary = "is_primary";
+    public const string Overlaps = "overlaps";
     public const string InvalidEmail = "invalid_email";
     public const string WeakPassword = "weak_password";
 

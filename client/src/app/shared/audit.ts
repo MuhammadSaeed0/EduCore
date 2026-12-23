@@ -1,4 +1,4 @@
-import { AuditArea, AuditItem } from '../core/api/models';
+import { AuditArea, AuditItem, PaymentMethod } from '../core/api/models';
 import { featureNames } from '../core/features';
 import { formatScore } from '../core/api/exams.api';
 import { expenseCategoryName } from '../core/api/expenses.api';
@@ -11,6 +11,7 @@ import {
   planName,
   roleName,
   countOf,
+  paymentMethodNames,
 } from './format';
 
 export const auditAreaNames: Record<AuditArea, string> = {
@@ -85,6 +86,11 @@ export const actionNames: Record<string, string> = {
   'platform.manager_reactivated': 'تفعيل مدير',
   'platform.manager_removed': 'حذف مدير',
   'platform.limit_set': 'تغيير حد',
+  'platform.billing_period_added': 'إضافة فترة اشتراك',
+  'platform.billing_period_updated': 'تعديل فترة اشتراك',
+  'platform.billing_period_removed': 'حذف فترة اشتراك',
+  'platform.billing_payment_added': 'تسجيل دفعة من السنتر',
+  'platform.billing_payment_removed': 'حذف دفعة من السنتر',
 };
 
 export function auditActionName(action: string): string {
@@ -284,6 +290,19 @@ function describe(item: AuditItem): string {
     case 'platform.manager_reactivated':
     case 'platform.manager_removed':
       return text(d['fullName']);
+    case 'platform.billing_period_added':
+    case 'platform.billing_period_updated':
+    case 'platform.billing_period_removed':
+      return `${planName(text(d['plan']))}، ${money(d['pricePiasters'])}، من ${formatDate(text(d['startsOn']) || null)} إلى ${formatDate(text(d['endsOn']) || null)}`;
+    case 'platform.billing_payment_added':
+    case 'platform.billing_payment_removed':
+      return [
+        money(d['amountPiasters']),
+        formatDate(text(d['paidOn']) || null),
+        paymentMethodNames[d['method'] as PaymentMethod] ?? '',
+      ]
+        .filter(Boolean)
+        .join('، ');
     case 'platform.limit_set':
       return `${text(d['name']) || ref}: من ${limitText(d['old'])} إلى ${limitText(d['new'])}`;
     default:

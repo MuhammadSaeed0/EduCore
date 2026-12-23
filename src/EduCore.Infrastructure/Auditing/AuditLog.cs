@@ -80,6 +80,14 @@ public static class AuditActions
     public const string ManagerRemoved = "platform.manager_removed";
     public const string LimitSet = "platform.limit_set";
 
+    /// <summary>What the platform bills a centre: shown on the platform site only, never to the centre.</summary>
+    public const string BillingPrefix = "platform.billing_";
+    public const string BillingPeriodAdded = "platform.billing_period_added";
+    public const string BillingPeriodUpdated = "platform.billing_period_updated";
+    public const string BillingPeriodRemoved = "platform.billing_period_removed";
+    public const string BillingPaymentAdded = "platform.billing_payment_added";
+    public const string BillingPaymentRemoved = "platform.billing_payment_removed";
+
     /// <summary>The areas the trail can be filtered by.</summary>
     public static IReadOnlySet<string> Areas { get; } =
         new HashSet<string>(["payments", "charges", "books", "expenses", "payroll", "exams", "students", "settings", "platform"], StringComparer.Ordinal);
@@ -150,6 +158,38 @@ public sealed class AuditLog(EduCoreDbContext db, ITenantContext tenant, ICurren
         return entity;
     }
 
+    /// <summary>
+    /// <see cref="AddAsync{T}"/> for platform administration: the entry is about
+    /// <paramref name="centreId"/>, not the request's centre.
+    /// </summary>
+    public async Task<T> AddForAsync<T>(
+        int centreId,
+        Func<T> build,
+        string action,
+        string entityType,
+        Func<T, object?> entityRef,
+        Func<T, object?> details,
+        CancellationToken cancellationToken = default) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        ArgumentNullException.ThrowIfNull(entityRef);
+        ArgumentNullException.ThrowIfNull(details);
+        T entity = null!;
+        var strategy = db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            entity = build();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            db.Add(entity);
+            await db.SaveChangesAsync(cancellationToken);
+            RecordFor(centreId, action, entityType, entityRef(entity), details(entity));
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
+        return entity;
+    }
+
     /// <summary>Adds an entry about a given centre (platform administration).</summary>
     public void RecordFor(int centreId, string action, string entityType, object? entityRef, object? details = null) =>
         Add(action, entityType, entityRef, details, centreId, null);
@@ -160,13 +200,25 @@ public sealed class AuditLog(EduCoreDbContext db, ITenantContext tenant, ICurren
 
     /// <summary>The trail of the request's centre, newest first.</summary>
     public Task<PagedResult<AuditItem>> ListAsync(string? area, int page, CancellationToken cancellationToken = default) =>
-        ListForAsync(tenant.CentreId, area, page, cancellationToken);
+        ListForAsync(tenant.CentreId, area, page, includeBilling: false, cancellationToken);
 
     /// <summary>The trail of any centre (platform administration), newest first.</summary>
-    public async Task<PagedResult<AuditItem>> ListForAsync(int centreId, string? area, int page, CancellationToken cancellationToken = default)
+    public Task<PagedResult<AuditItem>> ListForAsync(int centreId, string? area, int page, CancellationToken cancellationToken = default) =>
+        ListForAsync(centreId, area, page, includeBilling: true, cancellationToken);
+
+    /// <summary>
+    /// The trail newest first. What the platform bills the centre is left out of the centre's own
+    /// view (<paramref name="includeBilling"/> false).
+    /// </summary>
+    private async Task<PagedResult<AuditItem>> ListForAsync(int? centreId, string? area, int page, bool includeBilling, CancellationToken cancellationToken)
     {
         page = Math.Clamp(page, 1, 10_000);
         var query = db.AuditEntries.AsNoTracking().Where(e => e.CentreId == centreId);
+        if (!includeBilling)
+        {
+            query = query.Where(e => !e.Action.StartsWith(AuditActions.BillingPrefix));
+        }
+
         if (area is not null && AuditActions.Areas.Contains(area))
         {
             var prefix = area + ".";

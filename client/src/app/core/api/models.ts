@@ -805,3 +805,76 @@ export interface StudentMonthlyReport {
   exams: ReportExam[] | null;
   money: ReportMoney | null;
 }
+
+/** Where a centre stands with the platform: 0 none, 1 active, 2 ending soon, 3 expired, 4 upcoming. */
+export type SubscriptionState = 0 | 1 | 2 | 3 | 4;
+
+/** One centre on the platform's billing page. */
+export interface CentreBillingRow {
+  centreId: number;
+  slug: string;
+  name: string;
+  status: CentreStatus;
+  planCode: string;
+  state: SubscriptionState;
+  periodPlanCode: string | null;
+  periodPricePiasters: number | null;
+  /** "yyyy-MM-dd": the last day covered, through periods that follow on without a gap. */
+  coveredUntil: string | null;
+  /** From today to coveredUntil; negative once expired. */
+  daysLeft: number | null;
+  /** Every period started so far less every payment; below zero, paid ahead. */
+  owedPiasters: number;
+  lastPaymentOn: string | null;
+  lastPaymentPiasters: number | null;
+}
+
+export interface BillingOverview {
+  today: string;
+  receivedThisMonthPiasters: number;
+  renewalsDue: number;
+  renewalsDuePiasters: number;
+  centres: CentreBillingRow[];
+}
+
+export interface SubscriptionPeriod {
+  id: number;
+  planId: number;
+  planCode: string;
+  pricePiasters: number;
+  startsOn: string;
+  endsOn: string;
+  notes: string | null;
+}
+
+export interface CentrePlatformPayment {
+  id: number;
+  amountPiasters: number;
+  paidOn: string;
+  method: PaymentMethod;
+  reference: string | null;
+  notes: string | null;
+  recordedByName: string;
+}
+
+export interface CentreBilling {
+  summary: CentreBillingRow;
+  periods: SubscriptionPeriod[];
+  payments: CentrePlatformPayment[];
+}
+
+export interface SubscriptionPeriodInput {
+  planId: number | null;
+  pricePiasters: number | null;
+  startsOn: string;
+  endsOn: string;
+  notes: string | null;
+}
+
+export interface CentrePlatformPaymentInput {
+  amountPiasters: number | null;
+  paidOn: string;
+  method: PaymentMethod;
+  reference: string | null;
+  notes: string | null;
+}

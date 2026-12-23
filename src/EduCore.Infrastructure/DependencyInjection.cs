@@ -73,6 +73,7 @@ public static class DependencyInjection
         services.AddScoped<AbsenceReportService>();
         services.AddScoped<FeatureService>();
         services.AddScoped<PlatformCentreService>();
+        services.AddScoped<PlatformBillingService>();
         services.AddScoped<AuditLog>();
         services.AddScoped<BrandingService>();
         services.AddKeyedScoped(BrandingKeys.Platform, (sp, _) => BrandingService.ForPlatform(
