@@ -329,11 +329,23 @@ input[type='radio']:focus-visible {
   margin-bottom: 0.35rem;
 }
 
+/* The button lines up with the inputs, not with the bottom of the fields: it starts one label
+   line and the field's gap down and is as tall as an input, so an error under a field moves
+   nothing. Wrapped under the fields on a narrow screen it keeps that space above it. */
 .inline-form {
   display: flex;
   flex-wrap: wrap;
   gap: 0.75rem;
-  align-items: end;
+  align-items: start;
+}
+
+.inline-form > :is(.actions, button) {
+  margin-top: calc(1lh + 0.35rem);
+}
+
+.inline-form > .actions button,
+.inline-form > button {
+  min-height: 2.5rem;
 }
 
 .inline-form .field {
@@ -3886,6 +3898,12 @@ button.theme-option[aria-pressed='true'] {
 
 .guardian-report.print-fit section {
   break-inside: avoid;
+}
+
+/* Platform billing: the three cards share the row so each label stays on one line; one under
+   another on phones. */
+.billing-summary {
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
 }
 
 /* Platform billing: a badge beside the centre's name, what is owed in red while owed. */
