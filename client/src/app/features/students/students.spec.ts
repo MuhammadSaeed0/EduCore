@@ -16,6 +16,7 @@ import {
   StudentListItem,
 } from '../../core/api/models';
 import { ConfirmService } from '../../shared/confirm';
+import { formatDate } from '../../shared/format';
 import { choose, signInAs, type } from '../../testing/test-helpers';
 import { StudentDetailPage } from './student-detail.page';
 import { StudentFormPage } from './student-form.page';
@@ -410,7 +411,7 @@ describe('student pages', () => {
         o.textContent!.trim(),
       );
       expect(options).toEqual(['اختر الصف', 'الصف الأول الثانوي', 'الصف القديم (مؤرشف)']);
-      expect(el.querySelector<HTMLInputElement>('#student-joined')!.value).toBe('2026-09-01');
+      expect(el.querySelector<HTMLInputElement>('#student-joined')!.value).toBe('01/09/2026');
 
       submit(el);
       const update = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/students/7');
@@ -682,7 +683,7 @@ describe('student pages', () => {
       const today = TestBed.inject(Clock).today();
       const { harness, el } = await openDetail('Employee');
       const date = () => el.querySelector<HTMLInputElement>('#enroll-date')!;
-      expect(date().value).toBe(today);
+      expect(date().value).toBe(formatDate(today));
 
       choose(el.querySelector<HTMLSelectElement>('#enroll-group')!, 'فيزياء أولى · منى حسن');
       type(date(), '2026-12-01');
@@ -691,7 +692,7 @@ describe('student pages', () => {
       http.expectOne('/api/groups/6/enrollments').flush({});
       http.expectOne('/api/students/7').flush(student);
       await harness.fixture.whenStable();
-      expect(date().value).toBe(today);
+      expect(date().value).toBe(formatDate(today));
 
       // Left untouched, today is what is sent.
       choose(el.querySelector<HTMLSelectElement>('#enroll-group')!, 'فيزياء أولى · منى حسن');
@@ -725,7 +726,7 @@ describe('student pages', () => {
       await harness.fixture.whenStable();
       http.expectNone((r) => r.url.endsWith('/end'));
 
-      type(row.querySelector<HTMLInputElement>('input[type=date]')!, '2026-12-10');
+      type(row.querySelector<HTMLInputElement>('.date-input input[type=text]')!, '10/12/2026');
       row.querySelector<HTMLButtonElement>('button.danger')!.click();
       const end = http.expectOne('/api/groups/5/enrollments/1/end');
       expect(end.request.body).toEqual({ leftOn: '2026-12-10' });

@@ -181,7 +181,7 @@ describe('PayrollPage', () => {
     expect(el.querySelector('#pay-title')!.textContent).toContain('أحمد علي');
     expect(el.querySelector('#pay-title')!.textContent).toContain('ديسمبر 2026');
     expect(el.querySelector<HTMLInputElement>('#pay-amount')!.value).toBe('1500.5');
-    expect(el.querySelector<HTMLInputElement>('#pay-date')!.value).toBe('2026-12-13');
+    expect(el.querySelector<HTMLInputElement>('#pay-date')!.value).toBe('13/12/2026');
 
     type(el.querySelector<HTMLInputElement>('#pay-notes')!, '  باقي الشهر ');
     await harness.fixture.whenStable();

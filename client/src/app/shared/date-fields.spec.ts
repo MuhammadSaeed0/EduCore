@@ -2,7 +2,8 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { pickMonth, shownMonth, type } from '../testing/test-helpers';
-import { DateInput } from './date-input';
+import { vi } from 'vitest';
+import { DateInput, parseTypedDate } from './date-input';
 import { MonthPicker } from './month-picker';
 
 @Component({
@@ -69,83 +70,144 @@ describe('MonthPicker', () => {
   });
 });
 
-describe('DateInput', () => {
-  it('writes the date as dd/mm/yyyy beside the field and keeps ISO', async () => {
-    const { fixture, host, el } = await render();
-    const input = el.querySelector<HTMLInputElement>('#day')!;
-    const text = input.nextElementSibling!;
-    expect(input.type).toBe('date');
-    expect(input.value).toBe('2026-12-20');
-    expect(text.textContent!.trim()).toBe('20/12/2026');
-    expect(input.getAttribute('aria-describedby')).toBe(text.id);
+describe('parseTypedDate', () => {
+  it('reads day first with any separator, Arabic digits, and a pasted ISO date', () => {
+    expect(parseTypedDate('20/12/2026')).toBe('2026-12-20');
+    expect(parseTypedDate('5-1-2026')).toBe('2026-01-05');
+    expect(parseTypedDate(' 05.01.2026 ')).toBe('2026-01-05');
+    expect(parseTypedDate('5 1 2026')).toBe('2026-01-05');
+    expect(parseTypedDate('٢٠/١٢/٢٠٢٦')).toBe('2026-12-20');
+    expect(parseTypedDate('2026-12-20')).toBe('2026-12-20');
+    expect(parseTypedDate('2026/1/5')).toBe('2026-01-05');
+    expect(parseTypedDate('')).toBe('');
+  });
 
-    type(input, '2026-12-01');
+  it('refuses what is not a real date with a four-digit year', () => {
+    for (const text of [
+      '31/02/2026',
+      '29/02/2025',
+      '00/12/2026',
+      '20/13/2026',
+      '20/12/26',
+      '20/12',
+      'abc',
+      '20/12/0202',
+    ]) {
+      expect(parseTypedDate(text)).toBeNull();
+    }
+    expect(parseTypedDate('29/02/2028')).toBe('2028-02-29');
+  });
+});
+
+describe('DateInput', () => {
+  const field = (el: HTMLElement, id: string) => el.querySelector<HTMLInputElement>(`#${id}`)!;
+
+  it('shows dd/mm/yyyy in one text field and keeps ISO', async () => {
+    const { fixture, host, el } = await render();
+    const input = field(el, 'day');
+    expect(input.type).toBe('text');
+    expect(input.dir).toBe('ltr');
+    expect(input.inputMode).toBe('numeric');
+    expect(input.placeholder).toBe('dd/mm/yyyy');
+    expect(input.value).toBe('20/12/2026');
+    expect(el.querySelector('.date-text')).toBeNull();
+    expect(el.querySelector(`#${input.getAttribute('aria-describedby')}`)!.textContent).toBe(
+      'يوم/شهر/سنة',
+    );
+
+    // A whole date is taken at once, the year typed last.
+    type(input, '1/12/2026');
     await fixture.whenStable();
     expect(host.day()).toBe('2026-12-01');
-    expect(text.textContent!.trim()).toBe('01/12/2026');
+    input.dispatchEvent(new Event('blur'));
+    expect(input.value).toBe('01/12/2026');
   });
 
-  it('turns back a date after max', async () => {
+  it('turns back a date after max, or one that is not a date, once typing is over', async () => {
     const { fixture, host, el } = await render();
-    const input = el.querySelector<HTMLInputElement>('#day')!;
-    type(input, '2026-12-25');
+    const input = field(el, 'day');
+    type(input, '25/12/2026');
     await fixture.whenStable();
     expect(host.day()).toBe('2026-12-20');
-    expect(input.value).toBe('2026-12-20');
-  });
-
-  it('waits while a year is still being typed, digit by digit', async () => {
-    const { fixture, host, el } = await render();
-    const input = el.querySelector<HTMLInputElement>('#day')!;
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: '2' }));
-    for (const value of ['0002-12-05', '0020-12-05', '0202-12-05']) {
-      type(input, value);
-      await fixture.whenStable();
-      expect(host.day()).toBe('2026-12-20');
-      expect(input.value).toBe(value);
-    }
-    type(input, '2026-12-05');
     input.dispatchEvent(new Event('blur'));
-    await fixture.whenStable();
-    expect(host.day()).toBe('2026-12-05');
-  });
+    expect(input.value).toBe('20/12/2026');
 
-  it('takes a typed date once typing stops, not at each step', async () => {
-    const { fixture, host, el } = await render();
-    const input = el.querySelector<HTMLInputElement>('#day')!;
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: '1' }));
-    for (const value of ['2026-01-20', '2026-12-20', '2026-12-01', '2026-12-15']) {
-      type(input, value);
-      await fixture.whenStable();
-      expect(host.day()).toBe('2026-12-20');
-    }
-    input.dispatchEvent(new Event('blur'));
-    await fixture.whenStable();
-    expect(host.day()).toBe('2026-12-15');
-
-    // Enter takes it too, and an unfinished year is turned back once typing is over.
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: '2' }));
-    type(input, '0020-12-15');
+    type(input, '31/02/2026');
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await fixture.whenStable();
-    expect(host.day()).toBe('2026-12-15');
-    expect(input.value).toBe('2026-12-15');
+    expect(host.day()).toBe('2026-12-20');
+    expect(input.value).toBe('20/12/2026');
+  });
+
+  it('waits for a pause before taking a date still being typed', async () => {
+    const { fixture, host, el } = await render();
+    vi.useFakeTimers();
+    try {
+      const input = field(el, 'day');
+      for (const text of ['1', '1/', '1/1', '1/12', '1/12/2', '1/12/20', '1/12/202']) {
+        type(input, text);
+        expect(host.day()).toBe('2026-12-20');
+      }
+      // Pausing on a part-typed date changes nothing and leaves the text as typed.
+      vi.advanceTimersByTime(1000);
+      expect(host.day()).toBe('2026-12-20');
+      expect(input.value).toBe('1/12/202');
+
+      // A year-first date typed slowly (2026-12-5) is taken at the pause.
+      type(input, '2026-12-5');
+      expect(host.day()).toBe('2026-12-20');
+      vi.advanceTimersByTime(1000);
+      fixture.detectChanges();
+      expect(host.day()).toBe('2026-12-05');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('opens the browser calendar from the button and Alt+ArrowDown, and takes the day picked', async () => {
+    const { fixture, host, el } = await render();
+    const input = field(el, 'day');
+    const native = el.querySelector<HTMLInputElement>('app-date-input input[type=date]')!;
+    expect(native.tabIndex).toBe(-1);
+    expect(native.getAttribute('aria-hidden')).toBe('true');
+    expect(native.max).toBe('2026-12-20');
+    const showPicker = vi.fn();
+    native.showPicker = showPicker;
+
+    const button = el.querySelector<HTMLButtonElement>('app-date-input button.date-calendar')!;
+    expect(button.getAttribute('aria-label')).toBe('اختيار من التقويم');
+    button.click();
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true }));
+    expect(showPicker).toHaveBeenCalledTimes(2);
+
+    native.value = '2026-12-03';
+    native.dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    expect(host.day()).toBe('2026-12-03');
+    expect(input.value).toBe('03/12/2026');
+    expect(document.activeElement).toBe(input);
   });
 
   it('works as a form control, empty included', async () => {
     const { fixture, host, el } = await render();
-    const input = el.querySelector<HTMLInputElement>('#joined')!;
-    expect(input.value).toBe('2026-03-05');
-    expect(el.textContent).toContain('05/03/2026');
+    const input = field(el, 'joined');
+    expect(input.value).toBe('05/03/2026');
 
     type(input, '');
+    input.dispatchEvent(new Event('blur'));
     await fixture.whenStable();
     expect(host.joined.value).toBe('');
-    expect(input.getAttribute('aria-describedby')).toBeNull();
+    expect(host.joined.touched).toBe(true);
 
     host.joined.setValue('2026-04-01');
     await fixture.whenStable();
-    expect(input.value).toBe('2026-04-01');
-    expect(el.textContent).toContain('01/04/2026');
+    expect(input.value).toBe('01/04/2026');
+
+    host.joined.disable();
+    await fixture.whenStable();
+    expect(input.disabled).toBe(true);
+    expect(
+      el.querySelector<HTMLButtonElement>('app-date-input:last-of-type button')!.disabled,
+    ).toBe(true);
   });
 });

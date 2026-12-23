@@ -37,6 +37,7 @@ const icons = {
   logout: ['M14 4h5v16h-5', 'M10 8l-4 4 4 4', 'M6 12h10'],
   scan: ['M4 9V4h5', 'M15 4h5v5', 'M20 15v5h-5', 'M9 20H4v-5', 'M7 12h10'],
   check: ['m5 12.5 4.5 4.5L19 7'],
+  calendar: ['M4 6h16v14H4z', 'M4 10h16', 'M8 3.5v4', 'M16 3.5v4'],
   more: ['M4 7h16', 'M4 12h16', 'M4 17h16'],
 } satisfies Record<string, string[]>;
 

@@ -122,8 +122,10 @@ describe('ExpensesPage', () => {
     choose(el.querySelector<HTMLSelectElement>('#expense-category')!, 'كهرباء ومياه وإنترنت');
     type(el.querySelector<HTMLInputElement>('#expense-amount')!, '٣٢٠٫٥');
     const date = el.querySelector<HTMLInputElement>('#expense-date')!;
-    expect(date.value).toBe('2026-12-13');
-    expect(date.max).toBe('2026-12-13');
+    expect(date.value).toBe('13/12/2026');
+    expect(
+      date.closest('app-date-input')!.querySelector<HTMLInputElement>('input[type=date]')!.max,
+    ).toBe('2026-12-13');
     type(el.querySelector<HTMLInputElement>('#expense-description')!, '  فاتورة الكهرباء ');
     await harness.fixture.whenStable();
     button(el, 'تسجيل المصروف').click();

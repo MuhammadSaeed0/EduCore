@@ -130,7 +130,7 @@ describe('exams', () => {
 
     it('sets up an exam and opens its marks sheet', async () => {
       const { harness, el } = await open();
-      expect(el.querySelector<HTMLInputElement>('#exam-date')!.value).toBe('2026-12-13');
+      expect(el.querySelector<HTMLInputElement>('#exam-date')!.value).toBe('13/12/2026');
       choose(el.querySelector<HTMLSelectElement>('#exam-group')!, 'رياضيات أولى');
       type(el.querySelector<HTMLInputElement>('#exam-title')!, '  الباب الأول ');
       type(el.querySelector<HTMLInputElement>('#exam-max')!, '٢٥٫٥');

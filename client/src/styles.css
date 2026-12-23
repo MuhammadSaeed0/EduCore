@@ -979,26 +979,61 @@ fieldset.schedules > button {
   min-width: 0;
 }
 
-/* Native date field with its dd/mm/yyyy reading beside it. */
+/* A dd/mm/yyyy text field with a calendar button inside its far end; the native date field
+   behind the button only opens the browser's picker and is never seen. */
 .date-input {
+  position: relative;
   display: flex;
-  flex-wrap: nowrap;
   align-items: center;
-  gap: 0.5rem;
   min-width: 0;
 }
 
-.date-input input {
+.date-input input[type='text'] {
   flex: 1 1 auto;
   min-width: 9.5rem;
+  padding-left: 2.75rem;
+  font-variant-numeric: tabular-nums;
 }
 
-.date-text {
-  flex: none;
+.date-input .date-calendar {
+  position: absolute;
+  inset-inline-end: 0.25rem;
+  display: inline-grid;
+  place-items: center;
+  width: 2.25rem;
+  min-width: 0;
+  height: 2.25rem;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
   color: var(--text-muted);
-  font-size: 0.9rem;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+}
+
+.date-input .date-calendar:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.date-input .date-calendar .icon,
+.date-input .date-calendar svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.date-input .date-native {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: 2.25rem;
+  min-width: 0;
+  height: 1px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .toolbar .search {
@@ -1735,18 +1770,11 @@ legend {
     display: none;
   }
 
-  /* Narrow phones: the dd/mm/yyyy reading goes under the field, inside the same row. */
   .date-field {
     flex: 1 1 auto;
   }
 
-  .date-field .date-input {
-    flex-wrap: wrap;
-    justify-content: center;
-    row-gap: 0.15rem;
-  }
-
-  .date-field .date-input input {
+  .date-field .date-input input[type='text'] {
     min-width: 0;
     width: 100%;
   }
