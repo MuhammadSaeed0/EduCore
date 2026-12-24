@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthService } from './auth.service';
+import { PermissionKey } from './permissions';
 
 /** Sends visitors who are not signed in to the sign-in page. A convenience only: the API enforces access. */
 export const authGuard: CanActivateFn = () => {
@@ -38,3 +39,14 @@ export const managerGuard: CanActivateFn = () => {
     .session()
     .pipe(map((user) => (user?.roles.includes('Manager') ? true : router.createUrlTree(['/']))));
 };
+
+/** Managers, and employees given this permission. Others are sent to the home page; the API refuses them anyway. */
+export function permissionGuard(permission: PermissionKey): CanActivateFn {
+  return () => {
+    const router = inject(Router);
+    const auth = inject(AuthService);
+    return auth
+      .session()
+      .pipe(map(() => (auth.can(permission) ? true : router.createUrlTree(['/']))));
+  };
+}

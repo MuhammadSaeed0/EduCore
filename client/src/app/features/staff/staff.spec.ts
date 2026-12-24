@@ -17,6 +17,7 @@ import { ConfirmService } from '../../shared/confirm';
 import { useCentre } from '../../testing/centre';
 import { choose, signInAs, type } from '../../testing/test-helpers';
 import { StaffPage } from './staff.page';
+import { frontDesk, permissionList } from '../../core/permissions';
 
 const staff: StaffUser[] = [
   // Id 1 is the signed-in manager (see signInAs).
@@ -27,6 +28,7 @@ const staff: StaffUser[] = [
     phone: null,
     role: 'Manager',
     isActive: true,
+    permissions: permissionList.map((p) => p.key),
   },
   {
     id: 2,
@@ -35,6 +37,7 @@ const staff: StaffUser[] = [
     phone: '01000000002',
     role: 'Employee',
     isActive: true,
+    permissions: [...frontDesk],
   },
   {
     id: 3,
@@ -43,6 +46,7 @@ const staff: StaffUser[] = [
     phone: '01000000003',
     role: 'Employee',
     isActive: false,
+    permissions: [],
   },
 ];
 
@@ -83,8 +87,11 @@ describe('staff page', () => {
   it('lists the accounts, with no actions on your own', async () => {
     const { el } = await open();
     expect(cells(el, 1)).toEqual(['Test Manager أنت', 'manager@alnoor.test', 'مدير', 'نشط']);
-    expect(cells(el, 2)).toEqual(['منى السيد', '01000000002', 'موظف', 'نشط']);
+    expect(cells(el, 2)).toEqual(['منى السيد', '01000000002', 'موظف 4 صلاحيات', 'نشط']);
+    expect(cells(el, 3)[2]).toBe('موظف بدون صلاحيات إضافية');
     expect(cells(el, 3)[3]).toBe('موقوف');
+    // Managers have everything: no permissions to choose.
+    expect(button(el, 2, 'permissions')).not.toBeNull();
     expect(row(el, 3).classList).toContain('inactive');
     expect(row(el, 1).querySelector('button')).toBeNull();
     expect(button(el, 2, 'role')!.textContent!.trim()).toBe('اجعله مديرًا');
@@ -273,6 +280,60 @@ describe('staff page', () => {
     expect(text(el, '[role=status]')).toBe('تم حذف حساب منى السيد.');
   });
 
+  it('chooses what an employee may do', async () => {
+    const { harness, el } = await open();
+    const box = (key: string) =>
+      el.querySelector<HTMLInputElement>(`form.permissions input[data-permission="${key}"]`)!;
+    const checked = () =>
+      Array.from(el.querySelectorAll<HTMLInputElement>('form.permissions input:checked')).map(
+        (i) => i.dataset['permission'],
+      );
+
+    button(el, 2, 'permissions')!.click();
+    await harness.fixture.whenStable();
+    expect(text(el, 'form.permissions h3')).toBe('صلاحيات منى السيد');
+    expect(el.querySelectorAll('form.permissions input[type=checkbox]').length).toBe(10);
+    expect(checked()).toEqual(['payments', 'attendance', 'exams', 'students']);
+    expect(document.activeElement).toBe(box('payments'));
+    expect(box('expenses').closest('label')!.textContent).toContain(
+      'يشوف المصروفات ويسجلها ويلغيها',
+    );
+
+    // Take exams away, give receipts and the audit log; sent in the list's order.
+    box('exams').click();
+    box('audit_log').click();
+    box('void_receipts').click();
+    await harness.fixture.whenStable();
+    el.querySelector<HTMLFormElement>('form.permissions')!.dispatchEvent(new Event('submit'));
+    const put = http.expectOne('/api/users/2/permissions');
+    expect([put.request.method, put.request.body]).toEqual([
+      'PUT',
+      { permissions: ['payments', 'void_receipts', 'attendance', 'students', 'audit_log'] },
+    ]);
+    put.flush({ ...staff[1], permissions: put.request.body.permissions });
+    http.expectOne('/api/users').flush(staff);
+    await harness.fixture.whenStable();
+    expect(el.querySelector('form.permissions')).toBeNull();
+    expect(text(el, '[role=status]')).toBe('تم حفظ صلاحيات منى السيد.');
+
+    // "Front desk only" puts back the four a new employee gets.
+    button(el, 3, 'permissions')!.click();
+    await harness.fixture.whenStable();
+    expect(checked()).toEqual([]);
+    el.querySelector<HTMLButtonElement>('form.permissions .actions button.secondary')!.click();
+    await harness.fixture.whenStable();
+    expect(checked()).toEqual(['payments', 'attendance', 'exams', 'students']);
+
+    // A refusal (the account became a manager meanwhile) is said, and the form stays.
+    el.querySelector<HTMLFormElement>('form.permissions')!.dispatchEvent(new Event('submit'));
+    http
+      .expectOne('/api/users/3/permissions')
+      .flush({ errors: { id: ['is_manager'] } }, { status: 409, statusText: 'Conflict' });
+    await harness.fixture.whenStable();
+    expect(text(el, '[role=alert]')).toBe('المدير له كل الصلاحيات، فلا تتغير صلاحياته.');
+    expect(el.querySelector('form.permissions')).not.toBeNull();
+  });
+
   it('gives an account a new temporary password', async () => {
     const { harness, el } = await open();
     button(el, 2, 'password')!.click();
@@ -337,6 +398,25 @@ describe('staff audit entries', () => {
       ),
     ).toBe('منى: تعديل البريد الإلكتروني، الموبايل');
     expect(auditActionName('settings.staff_removed')).toBe('حذف حساب');
+    expect(auditActionName('settings.staff_permissions_set')).toBe('تغيير صلاحيات موظف');
+    expect(
+      describeAudit(
+        entry('settings.staff_permissions_set', {
+          fullName: 'منى',
+          added: ['void_receipts', 'audit_log'],
+          removed: ['exams'],
+        }),
+      ),
+    ).toBe('منى: أضيف إلغاء إيصال، سجل العمليات · سُحب الامتحانات والدرجات');
+    expect(
+      describeAudit(
+        entry('settings.staff_permissions_set', {
+          fullName: 'منى',
+          added: [],
+          removed: ['groups'],
+        }),
+      ),
+    ).toBe('منى: سُحب المجموعات');
     for (const action of [
       'settings.staff_removed',
       'settings.staff_deactivated',

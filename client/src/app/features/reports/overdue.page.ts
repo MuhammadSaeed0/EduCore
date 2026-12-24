@@ -1,6 +1,7 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { AuthService } from '../../core/auth.service';
+import { Permission } from '../../core/permissions';
 import { ExportButtonComponent } from '../../shared/export-button';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { BillingApi } from '../../core/api/billing.api';
@@ -30,7 +31,7 @@ function readAge(value: string | null): number {
   template: `
     <div class="page-header">
       <h1>المتأخرات</h1>
-      @if (auth.isManager()) {
+      @if (auth.can(permission.financeReports)) {
         <app-export-button
           url="/api/reports/overdue/export"
           fileName="overdue.csv"
@@ -134,12 +135,14 @@ function readAge(value: string | null): number {
               <td class="phone-grid">{{ money(o.olderPiasters) }}</td>
               <td class="phone-key">{{ money(o.remainingPiasters) }}</td>
               <td class="row-actions">
-                <a
-                  class="button"
-                  routerLink="/payments/new"
-                  [queryParams]="{ studentId: o.studentId }"
-                  >تحصيل</a
-                >
+                @if (auth.can(permission.payments)) {
+                  <a
+                    class="button"
+                    routerLink="/payments/new"
+                    [queryParams]="{ studentId: o.studentId }"
+                    >تحصيل</a
+                  >
+                }
                 @if (reachable(o)) {
                   <app-whatsapp-reminder [studentId]="o.studentId" [studentName]="o.studentName" />
                 }
@@ -197,6 +200,7 @@ export class OverduePage implements OnInit {
   );
   protected readonly page = signal<PagedResult<OverdueItem> | null>(null);
   protected readonly auth = inject(AuthService);
+  protected readonly permission = Permission;
   protected readonly error = signal<string | null>(null);
   protected readonly count = countOf;
   protected readonly pageCount = computed(() => {

@@ -65,10 +65,12 @@ public sealed class StudentsController(StudentService students, StudentReportSer
         FromResult(await students.GetAsync(id, cancellationToken));
 
     [HttpPost]
+    [RequirePermission(StaffRights.Students)]
     public async Task<ActionResult<StudentView>> Create(StudentInput request, CancellationToken cancellationToken) =>
         FromResult(await students.SaveAsync(null, request, cancellationToken), created: true);
 
     [HttpPut("{id:int}")]
+    [RequirePermission(StaffRights.Students)]
     public async Task<ActionResult<StudentView>> Update(int id, StudentInput request, CancellationToken cancellationToken) =>
         FromResult(await students.SaveAsync(id, request, cancellationToken));
 

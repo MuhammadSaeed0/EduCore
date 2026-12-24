@@ -33,6 +33,11 @@ export class UsersApi {
     return this.http.put<StaffUser>(`/api/users/${id}/active`, { active });
   }
 
+  /** The employee's whole set; what is left out is taken away. Refused with `is_manager` for a manager. */
+  setPermissions(id: number, permissions: readonly string[]): Observable<StaffUser> {
+    return this.http.put<StaffUser>(`/api/users/${id}/permissions`, { permissions });
+  }
+
   setPassword(id: number, password: string): Observable<StaffUser> {
     return this.http.put<StaffUser>(`/api/users/${id}/password`, { password });
   }

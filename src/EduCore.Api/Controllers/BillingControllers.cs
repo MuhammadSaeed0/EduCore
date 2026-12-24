@@ -14,7 +14,7 @@ using static EduCore.Infrastructure.Exports.CsvSheet;
 
 namespace EduCore.Api.Controllers;
 
-/// <summary>Monthly charges. Staff read; managers generate months and set discounts.</summary>
+/// <summary>Monthly charges. Staff read; managers generate months; discounts need their permission.</summary>
 [ApiController]
 [Route("api/charges")]
 [Authorize(Roles = Roles.Staff)]
@@ -34,9 +34,9 @@ public sealed class ChargesController(ChargeService charges) : EduCoreController
         ReadOptionalMonth(month, out var monthStart) ??
         (ActionResult<ChargePage>)await charges.ListAsync(new ChargeQuery(monthStart, groupId, studentId, status, page, pageSize, search), cancellationToken);
 
-    /// <summary>Every charge the list's filters match, as a CSV file for Excel. Money lists are for managers.</summary>
+    /// <summary>Every charge the list's filters match, as a CSV file for Excel. Money lists need the finance reports permission.</summary>
     [HttpPost("export")]
-    [Authorize(Roles = Roles.Manager)]
+    [RequirePermission(StaffRights.FinanceReports)]
     [EnableRateLimiting(AuthSetup.ListExportRateLimitPolicy)]
     public async Task<ActionResult> Export(
         [FromQuery] string? month,
@@ -81,12 +81,12 @@ public sealed class ChargesController(ChargeService charges) : EduCoreController
             : Invalid("month", ErrorCodes.OutOfRange);
 
     [HttpPut("{id:int}/discount")]
-    [Authorize(Roles = Roles.Manager)]
+    [RequirePermission(StaffRights.Discounts)]
     public async Task<ActionResult<ChargeView>> Discount(int id, DiscountInput request, CancellationToken cancellationToken) =>
         FromResult(await charges.SetDiscountAsync(id, request, cancellationToken));
 }
 
-/// <summary>Payments. Staff record and read them; only managers void.</summary>
+/// <summary>Payments. Staff read them; recording and voiding each need their permission.</summary>
 [ApiController]
 [Route("api")]
 [Authorize(Roles = Roles.Staff)]
@@ -114,9 +114,9 @@ public sealed class PaymentsController(PaymentService payments) : EduCoreControl
         return await payments.ListAsync(new PaymentQuery(studentId, start, end, includeVoided, page, pageSize, search, recordedBy, (PaymentMethod?)method), cancellationToken);
     }
 
-    /// <summary>Every payment the list's filters match, as a CSV file for Excel. Money lists are for managers.</summary>
+    /// <summary>Every payment the list's filters match, as a CSV file for Excel. Money lists need the finance reports permission.</summary>
     [HttpPost("payments/export")]
-    [Authorize(Roles = Roles.Manager)]
+    [RequirePermission(StaffRights.FinanceReports)]
     [EnableRateLimiting(AuthSetup.ListExportRateLimitPolicy)]
     public async Task<ActionResult> Export(
         [FromQuery] int? studentId,
@@ -168,11 +168,12 @@ public sealed class PaymentsController(PaymentService payments) : EduCoreControl
         FromResult(await payments.GetAsync(id, cancellationToken));
 
     [HttpPost("payments")]
+    [RequirePermission(StaffRights.RecordPayments)]
     public async Task<ActionResult<PaymentView>> Create(PaymentInput request, CancellationToken cancellationToken) =>
         FromResult(await payments.CreateAsync(request, CurrentActor(), cancellationToken), created: true);
 
     [HttpPost("payments/{id:int}/void")]
-    [Authorize(Roles = Roles.Manager)]
+    [RequirePermission(StaffRights.VoidReceipts)]
     public async Task<ActionResult<PaymentView>> Void(int id, VoidInput request, CancellationToken cancellationToken) =>
         FromResult(await payments.VoidAsync(id, request, CurrentActor(), cancellationToken));
 
@@ -186,14 +187,14 @@ public sealed class PaymentsController(PaymentService payments) : EduCoreControl
         FromResult(await payments.FamilyStatementAsync(id, cancellationToken));
 }
 
-/// <summary>Billing reports. Staff see who owes money; only managers see the month's totals.</summary>
+/// <summary>Billing reports. Staff see who owes money; the month's totals need the finance reports permission.</summary>
 [ApiController]
 [Route("api/reports")]
 [Authorize(Roles = Roles.Staff)]
 [RequireFeature(FeatureKeys.Billing)]
-public sealed class ReportsController(BillingReportService reports, FeatureService features) : EduCoreControllerBase
+public sealed class ReportsController(BillingReportService reports, FeatureService features, StaffAccess access) : EduCoreControllerBase
 {
-    /// <summary>One day's cash (default today). Managers also see expenses and payouts, each when its feature is on.</summary>
+    /// <summary>One day's cash (default today). With the finance reports permission also expenses and payouts, each when its feature is on.</summary>
     [HttpGet("daily")]
     public async Task<ActionResult<DailyCashReport>> Daily([FromQuery] string? date, CancellationToken cancellationToken)
     {
@@ -208,9 +209,9 @@ public sealed class ReportsController(BillingReportService reports, FeatureServi
             day = value;
         }
 
-        var manager = User.IsInRole(Roles.Manager);
-        var withExpenses = manager && await features.IsEnabledAsync(FeatureKeys.Expenses, cancellationToken);
-        var withPayouts = manager && await features.IsEnabledAsync(FeatureKeys.TeacherPayroll, cancellationToken);
+        var finance = await access.HasAsync(StaffRights.FinanceReports, cancellationToken);
+        var withExpenses = finance && await features.IsEnabledAsync(FeatureKeys.Expenses, cancellationToken);
+        var withPayouts = finance && await features.IsEnabledAsync(FeatureKeys.TeacherPayroll, cancellationToken);
         return FromResult(await reports.DailyAsync(day, withExpenses, withPayouts, cancellationToken));
     }
 
@@ -222,9 +223,9 @@ public sealed class ReportsController(BillingReportService reports, FeatureServi
         CancellationToken cancellationToken = default) =>
         reports.OverdueAsync(page, pageSize, minAge, cancellationToken);
 
-    /// <summary>Everyone the overdue list shows for the age filter, as a CSV file for Excel. Money lists are for managers.</summary>
+    /// <summary>Everyone the overdue list shows for the age filter, as a CSV file for Excel. Money lists need the finance reports permission.</summary>
     [HttpPost("overdue/export")]
-    [Authorize(Roles = Roles.Manager)]
+    [RequirePermission(StaffRights.FinanceReports)]
     [EnableRateLimiting(AuthSetup.ListExportRateLimitPolicy)]
     public async Task<ActionResult> ExportOverdue([FromServices] ListExport export, [FromQuery] int minAge = 0, CancellationToken cancellationToken = default)
     {
@@ -253,7 +254,7 @@ public sealed class ReportsController(BillingReportService reports, FeatureServi
 
     [HttpGet("monthly")]
     [RequireFeature(FeatureKeys.MonthlyReport)]
-    [Authorize(Roles = Roles.Manager)]
+    [RequirePermission(StaffRights.FinanceReports)]
     public async Task<ActionResult<MonthlyReport>> Monthly([FromQuery] string? month, CancellationToken cancellationToken) =>
         TryParseMonth(month, out var value)
             ? FromResult(await reports.MonthlyAsync(value, cancellationToken))

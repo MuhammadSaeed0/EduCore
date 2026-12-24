@@ -52,6 +52,7 @@ const messages: Record<string, string> = {
   has_records:
     'هذا الحساب سجّل عمليات محفوظة في السنتر، مثل المدفوعات أو الإعدادات، فلا يمكن حذفه. يمكنك إيقافه بدلًا من ذلك.',
   limit_reached: 'وصلت للحد المسموح لهذا العنصر في خطة السنتر.',
+  is_manager: 'المدير له كل الصلاحيات، فلا تتغير صلاحياته.',
   not_manager: 'لم يعد حسابك حساب مدير نشط في السنتر، فلا يمكنك تعديل الحسابات.',
   nothing_owed: 'لا يوجد على الطالب مبلغ مستحق حتى هذا الشهر.',
   no_absences: 'لا يوجد على الطالب غياب بدون عذر في هذا الشهر.',
@@ -92,7 +93,11 @@ export function readApiFailure(error: unknown): ApiFailure {
     case 0:
       return { fields: {}, general: 'تعذر الاتصال بالخادم. حاول مرة أخرى.' };
     case 403:
-      return (error.error as { code?: string } | null)?.code === 'feature_disabled'
+      if (body?.code === 'permission_denied' && body.message) {
+        // The server names the missing permission and who can give it.
+        return { fields: {}, general: body.message };
+      }
+      return body?.code === 'feature_disabled'
         ? { fields: {}, general: 'هذه الميزة غير مفعلة لهذا السنتر.' }
         : { fields: {}, general: 'ليس لديك صلاحية لتنفيذ هذا الإجراء.' };
     case 404:

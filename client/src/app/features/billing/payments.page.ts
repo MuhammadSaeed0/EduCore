@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { BillingApi } from '../../core/api/billing.api';
 import { AuthService } from '../../core/auth.service';
+import { Permission } from '../../core/permissions';
 import { PaymentMethod, PaymentPage, PaymentQuery, PaymentRecorder } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
 import { readApiFailure } from '../../shared/errors';
@@ -33,14 +34,16 @@ const pageSize = 50;
     <div class="page-header">
       <h1>المدفوعات</h1>
       <div class="actions">
-        @if (auth.isManager()) {
+        @if (auth.can(permission.financeReports)) {
           <app-export-button
             url="/api/payments/export"
             fileName="payments.csv"
             [params]="exportParams()"
           />
         }
-        <a class="button" routerLink="/payments/new">تسجيل دفعة</a>
+        @if (auth.can(permission.payments)) {
+          <a class="button" routerLink="/payments/new">تسجيل دفعة</a>
+        }
       </div>
     </div>
 
@@ -183,6 +186,7 @@ export class PaymentsPage implements OnInit {
     method: null,
   });
   protected readonly auth = inject(AuthService);
+  protected readonly permission = Permission;
   /** The filters the list shows now, for the export (managers; every page, not this one). */
   protected readonly exportParams = computed(() => {
     const q = this.query();

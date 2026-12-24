@@ -1,3 +1,4 @@
+using EduCore.Api.Auth;
 using EduCore.Api.Features;
 using EduCore.Infrastructure.Exams;
 using EduCore.Infrastructure.Features;
@@ -28,10 +29,12 @@ public sealed class ExamsController(ExamService exams) : EduCoreControllerBase
         FromResult(await exams.GetAsync(id, cancellationToken));
 
     [HttpPost("exams")]
+    [RequirePermission(StaffRights.Exams)]
     public async Task<ActionResult<ExamSheet>> Create(ExamInput request, CancellationToken cancellationToken) =>
         FromResult(await exams.CreateAsync(request, cancellationToken), created: true);
 
     [HttpPut("exams/{id:int}")]
+    [RequirePermission(StaffRights.Exams)]
     public async Task<ActionResult<ExamSheet>> Update(int id, ExamInput request, CancellationToken cancellationToken) =>
         FromResult(await exams.UpdateAsync(id, request, cancellationToken));
 
@@ -44,6 +47,7 @@ public sealed class ExamsController(ExamService exams) : EduCoreControllerBase
     }
 
     [HttpPut("exams/{id:int}/results")]
+    [RequirePermission(StaffRights.Exams)]
     public async Task<ActionResult<ExamSheet>> SaveResults(int id, ExamResultsInput request, CancellationToken cancellationToken) =>
         FromResult(await exams.SaveResultsAsync(id, request, cancellationToken));
 

@@ -4,6 +4,7 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { Permission } from '../../core/permissions';
 import { CentreService } from '../../core/centre.service';
 import { Feature } from '../../core/features';
 import { AttendanceApi } from '../../core/api/attendance.api';
@@ -58,7 +59,9 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
           }
         </h1>
         <div class="actions">
-          <a class="button" [routerLink]="['/students', s.id, 'edit']">تعديل</a>
+          @if (auth.can(permission.students)) {
+            <a class="button" [routerLink]="['/students', s.id, 'edit']">تعديل</a>
+          }
           <a class="button secondary" [routerLink]="['/students', s.id, 'report']"
             >التقرير الشهري</a
           >
@@ -97,7 +100,7 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
       <section class="card" aria-labelledby="groups-title">
         <h2 id="groups-title">المجموعات</h2>
 
-        @if (s.isActive) {
+        @if (s.isActive && auth.can(permission.students)) {
           <form class="inline-form" (submit)="$event.preventDefault(); enroll(s)">
             <div class="field">
               <label for="enroll-group">تسجيل في مجموعة</label>
@@ -147,7 +150,7 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
                 <td dir="ltr">{{ date(e.enrolledOn) }}</td>
                 <td dir="ltr">{{ e.leftOn ? date(e.leftOn) : '—' }}</td>
                 <td class="row-actions">
-                  @if (e.leftOn === null) {
+                  @if (e.leftOn === null && auth.can(permission.students)) {
                     <app-end-enrollment
                       [enrolledOn]="e.enrolledOn"
                       [busy]="busy()"
@@ -179,9 +182,11 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
               ) {
                 <app-whatsapp-reminder [studentId]="s.id" [studentName]="s.fullName" />
               }
-              <a class="button" routerLink="/payments/new" [queryParams]="{ studentId: s.id }"
-                >تسجيل دفعة</a
-              >
+              @if (auth.can(permission.payments)) {
+                <a class="button" routerLink="/payments/new" [queryParams]="{ studentId: s.id }"
+                  >تسجيل دفعة</a
+                >
+              }
             </div>
           </div>
           @if (balance(); as b) {
@@ -380,6 +385,7 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
 })
 export class StudentDetailPage implements OnInit {
   protected readonly auth = inject(AuthService);
+  protected readonly permission = Permission;
   private readonly api = inject(StudentsApi);
   private readonly groupsApi = inject(GroupsApi);
   private readonly attendanceApi = inject(AttendanceApi);

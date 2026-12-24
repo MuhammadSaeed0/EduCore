@@ -3,6 +3,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
+import { Permission } from '../../core/permissions';
 import { CatalogApi } from '../../core/api/catalog.api';
 import { GroupsApi } from '../../core/api/groups.api';
 import { Grade, Group, GroupFilter, Subject, Teacher } from '../../core/api/models';
@@ -18,7 +19,7 @@ import { scheduleText } from './schedule-text';
   template: `
     <div class="page-header">
       <h1>المجموعات</h1>
-      @if (auth.isManager()) {
+      @if (auth.can(permission.groups)) {
         <a class="button" routerLink="/groups/new">مجموعة جديدة</a>
       }
     </div>
@@ -109,6 +110,7 @@ import { scheduleText } from './schedule-text';
 })
 export class GroupsPage implements OnInit {
   protected readonly auth = inject(AuthService);
+  protected readonly permission = Permission;
   private readonly api = inject(GroupsApi);
   private readonly catalog = inject(CatalogApi);
   private readonly teachersApi = inject(TeachersApi);

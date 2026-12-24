@@ -27,5 +27,8 @@ public class ApplicationUser : IdentityUser<int>
 
     public DateTime CreatedAtUtc { get; set; }
 
+    /// <summary>What an employee may do (managers have everything whatever this holds).</summary>
+    public StaffRights Permissions { get; set; } = StaffPermissions.FrontDesk;
+
     public bool IsPlatformAdmin => CentreId is null;
 }

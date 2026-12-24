@@ -4,6 +4,8 @@ import { firstValueFrom } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AttendanceApi } from '../../core/api/attendance.api';
 import { GroupsApi } from '../../core/api/groups.api';
+import { AuthService } from '../../core/auth.service';
+import { Permission } from '../../core/permissions';
 import { AttendanceStatus, Group, SessionSheet } from '../../core/api/models';
 import { Clock, isIsoDate, weekdayOf } from '../../shared/clock';
 import { ConfirmService } from '../../shared/confirm';
@@ -99,16 +101,18 @@ export const notesMaxLength = 500;
             حاضر {{ counts()[1] }} · غائب {{ counts()[2] }} · بعذر {{ counts()[3] }} · بدون تسجيل
             {{ unmarked() }}
           </p>
-          <div class="actions">
-            <button
-              type="button"
-              class="secondary"
-              (click)="markRestPresent()"
-              [disabled]="unmarked() === 0"
-            >
-              الكل حاضر
-            </button>
-          </div>
+          @if (canEdit()) {
+            <div class="actions">
+              <button
+                type="button"
+                class="secondary"
+                (click)="markRestPresent()"
+                [disabled]="unmarked() === 0"
+              >
+                الكل حاضر
+              </button>
+            </div>
+          }
 
           <table class="data attendance">
             <thead>
@@ -136,6 +140,7 @@ export const notesMaxLength = 500;
                             [name]="'status-' + row.studentId"
                             [value]="status"
                             [checked]="marks()[row.studentId] === status"
+                            [disabled]="!canEdit()"
                             (change)="mark(row.studentId, status)"
                           />
                           {{ names[status] }}
@@ -154,6 +159,7 @@ export const notesMaxLength = 500;
             rows="2"
             [maxLength]="notesMaxLength"
             [value]="notes()"
+            [readOnly]="!canEdit()"
             (input)="notes.set($any($event.target).value)"
           ></textarea>
 
@@ -163,11 +169,15 @@ export const notesMaxLength = 500;
           @if (savedMessage(); as message) {
             <p class="status success" role="status">{{ message }}</p>
           }
-          <div class="actions">
-            <button type="button" (click)="save()" [disabled]="saving()">
-              {{ saving() ? 'جار الحفظ…' : 'حفظ الحضور' }}
-            </button>
-          </div>
+          @if (canEdit()) {
+            <div class="actions">
+              <button type="button" (click)="save()" [disabled]="saving()">
+                {{ saving() ? 'جار الحفظ…' : 'حفظ الحضور' }}
+              </button>
+            </div>
+          } @else {
+            <p class="muted read-only-note">عرض فقط: تسجيل الحضور يحتاج صلاحية الحضور.</p>
+          }
         }
       </section>
     }
@@ -180,6 +190,9 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  /** Taking attendance needs the attendance permission; everyone can read a session. */
+  private readonly auth = inject(AuthService);
+  protected readonly canEdit = computed(() => this.auth.can(Permission.attendance));
 
   protected readonly groupId = Number(this.route.snapshot.paramMap.get('id'));
   protected readonly today = inject(Clock).today();

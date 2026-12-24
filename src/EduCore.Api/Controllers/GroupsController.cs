@@ -1,3 +1,4 @@
+using EduCore.Api.Auth;
 using EduCore.Infrastructure.Academics;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Students;
@@ -30,22 +31,22 @@ public sealed class GroupsController(GroupService groups, EnrollmentService enro
         FromResult(await groups.GetAsync(id, cancellationToken));
 
     [HttpPost]
-    [Authorize(Roles = Roles.Manager)]
+    [RequirePermission(StaffRights.Groups)]
     public async Task<ActionResult<GroupView>> Create(GroupInput request, CancellationToken cancellationToken) =>
         FromResult(await groups.SaveAsync(null, request, cancellationToken), created: true);
 
     [HttpPut("{id:int}")]
-    [Authorize(Roles = Roles.Manager)]
+    [RequirePermission(StaffRights.Groups)]
     public async Task<ActionResult<GroupView>> Update(int id, GroupInput request, CancellationToken cancellationToken) =>
         FromResult(await groups.SaveAsync(id, request, cancellationToken));
 
     [HttpPost("{id:int}/archive")]
-    [Authorize(Roles = Roles.Manager)]
+    [RequirePermission(StaffRights.Groups)]
     public async Task<ActionResult<GroupView>> Archive(int id, CancellationToken cancellationToken) =>
         FromResult(await groups.SetActiveAsync(id, false, cancellationToken));
 
     [HttpPost("{id:int}/restore")]
-    [Authorize(Roles = Roles.Manager)]
+    [RequirePermission(StaffRights.Groups)]
     public async Task<ActionResult<GroupView>> Restore(int id, CancellationToken cancellationToken) =>
         FromResult(await groups.SetActiveAsync(id, true, cancellationToken));
 
@@ -55,10 +56,12 @@ public sealed class GroupsController(GroupService groups, EnrollmentService enro
         FromResult(await enrollments.ListForGroupAsync(id, includeEnded, cancellationToken));
 
     [HttpPost("{id:int}/enrollments")]
+    [RequirePermission(StaffRights.Students)]
     public async Task<ActionResult<EnrollmentView>> Enroll(int id, EnrollRequest request, CancellationToken cancellationToken) =>
         FromResult(await enrollments.EnrollAsync(id, request?.StudentId ?? 0, request?.EnrolledOn, cancellationToken), created: true);
 
     [HttpPost("{id:int}/enrollments/{enrollmentId:int}/end")]
+    [RequirePermission(StaffRights.Students)]
     public async Task<ActionResult<EnrollmentView>> EndEnrollment(
         int id, int enrollmentId, EndEnrollmentRequest? request, CancellationToken cancellationToken) =>
         FromResult(await enrollments.EndAsync(id, enrollmentId, request?.LeftOn, cancellationToken));

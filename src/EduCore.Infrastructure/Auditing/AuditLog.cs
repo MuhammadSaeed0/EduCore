@@ -67,6 +67,7 @@ public static class AuditActions
     public const string StaffDeactivated = "settings.staff_deactivated";
     public const string StaffReactivated = "settings.staff_reactivated";
     public const string StaffPasswordSet = "settings.staff_password_set";
+    public const string StaffPermissionsSet = "settings.staff_permissions_set";
     public const string DataExported = "settings.data_exported";
     public const string ListExported = "settings.list_exported";
     public const string CentreCreated = "platform.centre_created";

@@ -83,6 +83,10 @@ public sealed class StaffTests(ApiFixture fixture)
         }
     }
 
+    /// <summary>A view as one comparable value (its permissions are a list, compared by content).</summary>
+    private static string Plain(StaffView view) =>
+        $"{view.Id}|{view.FullName}|{view.Email}|{view.Phone}|{view.Role}|{view.IsActive}|{string.Join(',', view.Permissions)}";
+
     private static Task<HttpResponseMessage> AddAsync(
         BrowserSession manager, string? fullName = "Desk Employee", string? email = null, string? phone = "01000000005", string? role = Roles.Employee, string? password = Temporary) =>
         manager.PostAsync("/api/users", new { fullName, email, phone, role, password });
@@ -231,7 +235,8 @@ public sealed class StaffTests(ApiFixture fixture)
         Assert.Contains(ErrorCodes.Duplicate, await ErrorsAsync(await Edit(new { fullName = "Desk", email = $"MANAGER@{centre.Host}" }), "email"));
 
         var edited = await ReadAsync<StaffView>(await Edit(new { fullName = "  New Name ", email = $"desk@{centre.Host}", phone = "01000000008" }));
-        Assert.Equal(new StaffView(added.Id, "New Name", $"desk@{centre.Host}", "01000000008", Roles.Employee, true), edited);
+        Assert.Equal(new StaffView(added.Id, "New Name", $"desk@{centre.Host}", "01000000008", Roles.Employee, true, edited.Permissions), edited);
+        Assert.Equal(StaffPermissions.Keys(StaffPermissions.FrontDesk), edited.Permissions);
         Assert.Equal(HttpStatusCode.Unauthorized, await SignInStatusAsync(centre.Host, "01000000005", Temporary));
         Assert.Equal(HttpStatusCode.OK, await SignInStatusAsync(centre.Host, "01000000008", Temporary));
         Assert.Equal(HttpStatusCode.OK, await SignInStatusAsync(centre.Host, $"desk@{centre.Host}", Temporary));
@@ -252,7 +257,7 @@ public sealed class StaffTests(ApiFixture fixture)
         using var manager = centre.Manager;
         var added = await ReadAsync<StaffView>(await AddAsync(manager), HttpStatusCode.Created);
 
-        Assert.Equal(added, await ReadAsync<StaffView>(await manager.SendAsync(HttpMethod.Delete, $"/api/users/{added.Id}", null)));
+        Assert.Equal(Plain(added), Plain(await ReadAsync<StaffView>(await manager.SendAsync(HttpMethod.Delete, $"/api/users/{added.Id}", null))));
         Assert.Equal(centre.ManagerId, Assert.Single(await ReadAsync<List<StaffView>>(await manager.GetAsync("/api/users"))).Id);
         Assert.Equal(HttpStatusCode.Unauthorized, await SignInStatusAsync(centre.Host, "01000000005", Temporary));
         using (var again = await manager.SendAsync(HttpMethod.Delete, $"/api/users/{added.Id}", null))
@@ -282,7 +287,7 @@ public sealed class StaffTests(ApiFixture fixture)
         Assert.Equal([ErrorCodes.HasRecords], await ErrorsAsync(
             await manager.SendAsync(HttpMethod.Delete, $"/api/users/{added.Id}", null), "id", HttpStatusCode.Conflict));
 
-        Assert.Contains(added, await ReadAsync<List<StaffView>>(await manager.GetAsync("/api/users")));
+        Assert.Contains(Plain(added), (await ReadAsync<List<StaffView>>(await manager.GetAsync("/api/users"))).Select(Plain));
         Assert.Equal(HttpStatusCode.OK, await SignInStatusAsync(centre.Host, "01000000005", Temporary));
         var trail = await ReadAsync<PagedResult<AuditItem>>(await manager.GetAsync("/api/audit?area=settings"));
         Assert.DoesNotContain(trail.Items, i => i.Action == AuditActions.StaffRemoved);

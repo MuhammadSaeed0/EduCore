@@ -6,6 +6,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
+import { Permission } from '../../core/permissions';
 import { BillingApi } from '../../core/api/billing.api';
 import { GroupsApi } from '../../core/api/groups.api';
 import { Charge, ChargePage, ChargeStatusFilter, Group } from '../../core/api/models';
@@ -36,16 +37,20 @@ function readStatus(value: string | null): ChargeStatusFilter {
   template: `
     <div class="page-header">
       <h1>الاشتراكات</h1>
-      @if (auth.isManager()) {
+      @if (auth.can(permission.financeReports) || auth.isManager()) {
         <div class="actions">
-          <app-export-button
-            url="/api/charges/export"
-            fileName="charges.csv"
-            [params]="exportParams()"
-          />
-          <button type="button" (click)="generate()" [disabled]="busy() || !month()">
-            إنشاء اشتراكات {{ month() ? monthName(month()) : 'الشهر' }}
-          </button>
+          @if (auth.can(permission.financeReports)) {
+            <app-export-button
+              url="/api/charges/export"
+              fileName="charges.csv"
+              [params]="exportParams()"
+            />
+          }
+          @if (auth.isManager()) {
+            <button type="button" (click)="generate()" [disabled]="busy() || !month()">
+              إنشاء اشتراكات {{ month() ? monthName(month()) : 'الشهر' }}
+            </button>
+          }
         </div>
       }
     </div>
@@ -151,7 +156,7 @@ function readStatus(value: string | null): ChargeStatusFilter {
             <td class="phone-meta">{{ money(c.paidPiasters) }}</td>
             <td class="phone-key">{{ money(c.remainingPiasters) }}</td>
             <td class="row-actions">
-              @if (c.remainingPiasters > 0) {
+              @if (c.remainingPiasters > 0 && auth.can(permission.payments)) {
                 <a
                   class="button"
                   routerLink="/payments/new"
@@ -159,7 +164,7 @@ function readStatus(value: string | null): ChargeStatusFilter {
                   >تحصيل</a
                 >
               }
-              @if (auth.isManager()) {
+              @if (auth.can(permission.discounts)) {
                 <button type="button" class="secondary" (click)="editDiscount(c)">خصم</button>
               }
             </td>
@@ -234,6 +239,7 @@ function readStatus(value: string | null): ChargeStatusFilter {
 })
 export class ChargesPage implements OnInit {
   protected readonly auth = inject(AuthService);
+  protected readonly permission = Permission;
   private readonly api = inject(BillingApi);
   private readonly groupsApi = inject(GroupsApi);
   private readonly confirm = inject(ConfirmService);

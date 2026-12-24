@@ -9,6 +9,7 @@ import { CentreService } from '../core/centre.service';
 import { ShellComponent } from './shell';
 import { useCentre, usePlatform } from '../testing/centre';
 import { ThemeService } from '../core/theme.service';
+import { AuthService } from '../core/auth.service';
 
 describe('ShellComponent', () => {
   beforeEach(() => {
@@ -159,6 +160,45 @@ describe('ShellComponent', () => {
       'التقارير',
       'الامتحانات',
     ]);
+  });
+
+  it('shows an employee the pages their permissions open, and follows a change', async () => {
+    await signInAs('Employee', ['expenses', 'audit_log']);
+    const harness = await RouterTestingHarness.create('/');
+    harness.detectChanges();
+    const labels = () =>
+      Array.from(harness.routeNativeElement!.querySelectorAll('nav a')).map((a) =>
+        a.textContent!.trim(),
+      );
+    // Expenses and the audit log are given; attendance by card is not; payroll, accounts and
+    // settings stay with managers.
+    expect(labels()).toEqual([
+      'الرئيسية',
+      'الطلاب',
+      'المجموعات',
+      'الجدول الأسبوعي',
+      'المدرسون',
+      'الاشتراكات',
+      'المدفوعات',
+      'التقارير',
+      'الامتحانات',
+      'المصروفات',
+      'سجل العمليات',
+    ]);
+
+    // A manager takes the audit log away; the server refuses, the session is read again.
+    const auth = TestBed.inject(AuthService);
+    auth.refresh();
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/auth/session')
+      .flush({
+        authenticated: true,
+        user: { ...auth.user()!, permissions: ['expenses', 'attendance'] },
+      });
+    harness.detectChanges();
+    expect(labels()).toContain('الحضور بالكارت');
+    expect(labels()).toContain('المصروفات');
+    expect(labels()).not.toContain('سجل العمليات');
   });
 
   it('hides billing pages when billing is off, keeping reports for the absence report', async () => {

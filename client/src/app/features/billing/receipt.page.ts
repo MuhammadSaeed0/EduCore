@@ -3,6 +3,7 @@ import { DOCUMENT } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { Permission } from '../../core/permissions';
 import { BillingApi } from '../../core/api/billing.api';
 import { Payment } from '../../core/api/models';
 import { CentreService } from '../../core/centre.service';
@@ -50,12 +51,14 @@ function readPaper(): Paper {
           </select>
         </label>
         <button type="button" (click)="print()">طباعة</button>
-        <a
-          class="button secondary"
-          routerLink="/payments/new"
-          [queryParams]="{ studentId: p.studentId }"
-          >دفعة أخرى</a
-        >
+        @if (auth.can(permission.payments)) {
+          <a
+            class="button secondary"
+            routerLink="/payments/new"
+            [queryParams]="{ studentId: p.studentId }"
+            >دفعة أخرى</a
+          >
+        }
       </div>
 
       <article
@@ -130,7 +133,7 @@ function readPaper(): Paper {
         }
       </article>
 
-      @if (auth.isManager() && !p.isVoided) {
+      @if (auth.can(permission.voidReceipts) && !p.isVoided) {
         <section class="card no-print" aria-labelledby="void-title">
           <h2 id="void-title">إلغاء الإيصال</h2>
           <p class="muted">
@@ -158,6 +161,7 @@ function readPaper(): Paper {
 })
 export class ReceiptPage implements OnInit, OnDestroy {
   protected readonly auth = inject(AuthService);
+  protected readonly permission = Permission;
   protected readonly centre = inject(CentreService);
   private readonly api = inject(BillingApi);
   private readonly confirm = inject(ConfirmService);

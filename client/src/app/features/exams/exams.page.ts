@@ -1,5 +1,5 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import {
   ExamSummary,
@@ -9,6 +9,8 @@ import {
   parseScore,
 } from '../../core/api/exams.api';
 import { GroupsApi } from '../../core/api/groups.api';
+import { AuthService } from '../../core/auth.service';
+import { Permission } from '../../core/permissions';
 import { Group } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
 import { FieldErrors, readApiFailure } from '../../shared/errors';
@@ -25,62 +27,64 @@ import { DateInput } from '../../shared/date-input';
       <h1>الامتحانات</h1>
     </div>
 
-    <section class="card" aria-labelledby="new-exam-title">
-      <h2 id="new-exam-title">امتحان جديد</h2>
-      <form class="form-grid" (submit)="$event.preventDefault(); create()">
-        <div class="field">
-          <label for="exam-group">المجموعة</label>
-          <select
-            id="exam-group"
-            [value]="formGroup()"
-            (change)="formGroup.set($any($event.target).value)"
-          >
-            <option value="">اختر المجموعة</option>
-            @for (g of groups(); track g.id) {
-              <option [value]="g.id">{{ g.name }}</option>
-            }
-          </select>
-          <app-field-errors [errors]="errors()" field="groupId" />
-        </div>
-        <div class="field">
-          <label for="exam-title">اسم الامتحان</label>
-          <input
-            id="exam-title"
-            [maxLength]="titleMaxLength"
-            [value]="title()"
-            (input)="title.set($any($event.target).value)"
-            placeholder="مثال: امتحان الباب الأول"
-          />
-          <app-field-errors [errors]="errors()" field="title" />
-        </div>
-        <div class="field">
-          <label for="exam-date">التاريخ</label>
-          <app-date-input
-            inputId="exam-date"
-            [value]="heldOn()"
-            (valueChange)="heldOn.set($event)"
-          />
-          <app-field-errors [errors]="errors()" field="heldOn" />
-        </div>
-        <div class="field">
-          <label for="exam-max">الدرجة النهائية</label>
-          <input
-            id="exam-max"
-            class="amount"
-            inputmode="decimal"
-            [value]="maxScore()"
-            (input)="maxScore.set($any($event.target).value)"
-          />
-          <app-field-errors [errors]="errors()" field="maxScore" />
-        </div>
-        @if (formError(); as message) {
-          <p class="status error" role="alert">{{ message }}</p>
-        }
-        <div class="actions">
-          <button type="submit" [disabled]="busy()">إضافة الامتحان</button>
-        </div>
-      </form>
-    </section>
+    @if (canAdd()) {
+      <section class="card" aria-labelledby="new-exam-title">
+        <h2 id="new-exam-title">امتحان جديد</h2>
+        <form class="form-grid" (submit)="$event.preventDefault(); create()">
+          <div class="field">
+            <label for="exam-group">المجموعة</label>
+            <select
+              id="exam-group"
+              [value]="formGroup()"
+              (change)="formGroup.set($any($event.target).value)"
+            >
+              <option value="">اختر المجموعة</option>
+              @for (g of groups(); track g.id) {
+                <option [value]="g.id">{{ g.name }}</option>
+              }
+            </select>
+            <app-field-errors [errors]="errors()" field="groupId" />
+          </div>
+          <div class="field">
+            <label for="exam-title">اسم الامتحان</label>
+            <input
+              id="exam-title"
+              [maxLength]="titleMaxLength"
+              [value]="title()"
+              (input)="title.set($any($event.target).value)"
+              placeholder="مثال: امتحان الباب الأول"
+            />
+            <app-field-errors [errors]="errors()" field="title" />
+          </div>
+          <div class="field">
+            <label for="exam-date">التاريخ</label>
+            <app-date-input
+              inputId="exam-date"
+              [value]="heldOn()"
+              (valueChange)="heldOn.set($event)"
+            />
+            <app-field-errors [errors]="errors()" field="heldOn" />
+          </div>
+          <div class="field">
+            <label for="exam-max">الدرجة النهائية</label>
+            <input
+              id="exam-max"
+              class="amount"
+              inputmode="decimal"
+              [value]="maxScore()"
+              (input)="maxScore.set($any($event.target).value)"
+            />
+            <app-field-errors [errors]="errors()" field="maxScore" />
+          </div>
+          @if (formError(); as message) {
+            <p class="status error" role="alert">{{ message }}</p>
+          }
+          <div class="actions">
+            <button type="submit" [disabled]="busy()">إضافة الامتحان</button>
+          </div>
+        </form>
+      </section>
+    }
 
     <section class="card" aria-labelledby="exams-title">
       <h2 id="exams-title">الامتحانات المسجلة</h2>
@@ -140,7 +144,10 @@ export class ExamsPage implements OnInit {
   private readonly api = inject(ExamsApi);
   private readonly groupsApi = inject(GroupsApi);
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
 
+  /** Adding an exam needs the exams permission; everyone can read the list. */
+  protected readonly canAdd = computed(() => this.auth.can(Permission.exams));
   protected readonly titleMaxLength = examTitleMaxLength;
   protected readonly formatDate = formatDate;
   protected readonly formatScore = formatScore;

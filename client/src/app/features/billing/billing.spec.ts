@@ -6,6 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { Charge, Payment, StudentBalance } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
 import { ConfirmService } from '../../shared/confirm';
+import { PermissionKey } from '../../core/permissions';
 import { choose, signInAs, type, exportButton, exportList } from '../../testing/test-helpers';
 import { ChargesPage } from './charges.page';
 import { PaymentFormPage } from './payment-form.page';
@@ -262,8 +263,12 @@ describe('billing pages', () => {
   });
 
   describe('receipt', () => {
-    async function openReceipt(role: 'Manager' | 'Employee', value: Payment = payment) {
-      await signInAs(role);
+    async function openReceipt(
+      role: 'Manager' | 'Employee',
+      value: Payment = payment,
+      permissions?: PermissionKey[],
+    ) {
+      await signInAs(role, permissions);
       const harness = await RouterTestingHarness.create('/payments/40');
       http.expectOne('/api/payments/40').flush(value);
       await harness.fixture.whenStable();
@@ -284,6 +289,12 @@ describe('billing pages', () => {
       expect(el.querySelector('#void-reason')).toBeNull();
       expect(el.querySelector('.payment-method')!.textContent!.trim()).toBe('نقدي');
       expect(el.querySelector('.payment-reference')).toBeNull();
+    });
+
+    it('lets an employee given the permission void a receipt, and hides another payment without payments', async () => {
+      const { el } = await openReceipt('Employee', payment, ['void_receipts']);
+      expect(el.querySelector('#void-reason')).not.toBeNull();
+      expect(el.textContent).not.toContain('دفعة أخرى');
     });
 
     it('shows how it was paid and the transfer reference', async () => {
@@ -378,8 +389,8 @@ describe('billing pages', () => {
   });
 
   describe('charges', () => {
-    async function openCharges(role: 'Manager' | 'Employee') {
-      await signInAs(role);
+    async function openCharges(role: 'Manager' | 'Employee', permissions?: PermissionKey[]) {
+      await signInAs(role, permissions);
       const harness = await RouterTestingHarness.create('/charges');
       http.expectOne('/api/groups?includeArchived=true').flush([
         { id: 5, name: 'رياضيات أولى' },
@@ -419,6 +430,16 @@ describe('billing pages', () => {
     it('offers no export to employees', async () => {
       const { el } = await openCharges('Employee');
       expect(exportButton(el)).toBeUndefined();
+      expect(el.querySelector('td.row-actions button.secondary')).toBeNull();
+    });
+
+    it('shows an employee the export, discounts and collecting their permissions allow', async () => {
+      const { el } = await openCharges('Employee', ['finance_reports', 'discounts']);
+      expect(exportButton(el)).toBeDefined();
+      expect(el.querySelector('td.row-actions button.secondary')!.textContent!.trim()).toBe('خصم');
+      // No payments permission: no «تحصيل», and generating months stays with managers.
+      expect(el.querySelector('td.row-actions a.button')).toBeNull();
+      expect(el.textContent).not.toContain('إنشاء اشتراكات');
     });
 
     it('shows the totals of every matching charge, not only this page', async () => {

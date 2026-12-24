@@ -87,6 +87,8 @@ export interface StaffUser {
   phone: string | null;
   role: string;
   isActive: boolean;
+  /** What the account may do (permission keys); every key for a manager. */
+  permissions: string[];
 }
 
 export interface StaffDetailsInput {

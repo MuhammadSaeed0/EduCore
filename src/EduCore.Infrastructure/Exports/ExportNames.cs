@@ -130,6 +130,7 @@ public static class ExportNames
         ["settings.staff_deactivated"] = "إيقاف حساب",
         ["settings.staff_reactivated"] = "تفعيل حساب",
         ["settings.staff_password_set"] = "كلمة مرور مؤقتة لحساب",
+        ["settings.staff_permissions_set"] = "تغيير صلاحيات موظف",
         ["settings.data_exported"] = "تنزيل نسخة من بيانات السنتر",
         ["settings.list_exported"] = "تصدير قائمة إلى Excel",
         ["platform.centre_created"] = "إنشاء السنتر",

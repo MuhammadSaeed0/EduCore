@@ -27,6 +27,14 @@ describe('readApiFailure', () => {
     expect(result.fields).toEqual({});
   });
 
+  it('shows the server’s own sentence when a permission is missing', () => {
+    const message =
+      'حسابك ليس له صلاحية «إلغاء إيصال». يستطيع مدير السنتر إضافتها لك من صفحة الحسابات.';
+    expect(
+      failure(403, { code: 'permission_denied', permission: 'void_receipts', message }).general,
+    ).toBe(message);
+  });
+
   it('gives a general message for other failures', () => {
     expect(failure(403).general).toContain('صلاحية');
     expect(failure(404).general).toContain('غير موجود');

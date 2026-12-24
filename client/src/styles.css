@@ -4172,3 +4172,50 @@ button.theme-option[aria-pressed='true'] {
   max-width: 28rem;
   margin: 0;
 }
+
+/* Accounts: the permissions an employee is given, one box each with what it opens. */
+fieldset.permission-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.5rem 0.75rem;
+  margin: 0.75rem 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+fieldset.permission-list .permission {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-weight: 400;
+  cursor: pointer;
+}
+
+fieldset.permission-list .permission.chosen {
+  border-color: var(--primary);
+  background: var(--row-selected-bg);
+}
+
+fieldset.permission-list .permission input {
+  margin-block-start: 0.2rem;
+  flex: none;
+}
+
+fieldset.permission-list .permission > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.permission-name {
+  font-weight: 600;
+}
+
+/* Screens an employee may read but not change (attendance, marks). */
+.read-only-note {
+  margin-block-start: 0.75rem;
+}

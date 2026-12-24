@@ -14,7 +14,10 @@ namespace EduCore.Api.Controllers;
 
 public sealed record LoginRequest(string? Login, string? Password);
 
-public sealed record CurrentUserResponse(int Id, string FullName, string? Email, string? Phone, IReadOnlyList<string> Roles, bool IsPlatformAdmin);
+/// <param name="Permissions">What the person may do (keys of <see cref="StaffPermissions"/>): every key for a
+/// manager, none on the platform. For the menu and buttons only; the server checks each request.</param>
+public sealed record CurrentUserResponse(
+    int Id, string FullName, string? Email, string? Phone, IReadOnlyList<string> Roles, bool IsPlatformAdmin, IReadOnlyList<string> Permissions);
 
 public sealed record SessionResponse(bool Authenticated, CurrentUserResponse? User);
 
@@ -174,13 +177,14 @@ public sealed class AuthController(
         return user is null ? Unauthorized() : await ToResponseAsync(user);
     }
 
-    private async Task<CurrentUserResponse> ToResponseAsync(ApplicationUser user) => new(
-        user.Id,
-        user.FullName,
-        user.Email,
-        user.PhoneNumber,
-        [.. await userManager.GetRolesAsync(user)],
-        user.IsPlatformAdmin);
+    private async Task<CurrentUserResponse> ToResponseAsync(ApplicationUser user)
+    {
+        var roles = await userManager.GetRolesAsync(user);
+        var permissions = user.IsPlatformAdmin ? StaffRights.None
+            : roles.Contains(Roles.Manager) ? StaffPermissions.Everything
+            : user.Permissions;
+        return new(user.Id, user.FullName, user.Email, user.PhoneNumber, [.. roles], user.IsPlatformAdmin, StaffPermissions.Keys(permissions));
+    }
 
     private ObjectResult InvalidCredentials() => Problem(
         statusCode: StatusCodes.Status401Unauthorized,

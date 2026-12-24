@@ -9,6 +9,7 @@ import { Grade, Group, PagedResult, StudentListItem, StudentQuery } from '../../
 import { StudentsApi } from '../../core/api/students.api';
 import { readApiFailure } from '../../shared/errors';
 import { AuthService } from '../../core/auth.service';
+import { Permission } from '../../core/permissions';
 import { CentreService } from '../../core/centre.service';
 import { Clock } from '../../shared/clock';
 import { ListStart } from '../../shared/list-start';
@@ -42,7 +43,9 @@ type Loaded =
         @if (manager()) {
           <a class="button secondary" routerLink="/students/import">استيراد من ملف</a>
         }
-        <a class="button" routerLink="/students/new">طالب جديد</a>
+        @if (auth.can(permission.students)) {
+          <a class="button" routerLink="/students/new">طالب جديد</a>
+        }
       </div>
     </div>
 
@@ -201,7 +204,9 @@ export class StudentsPage implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly centres = inject(CentreService);
   /** Only managers import students from a file. */
-  protected readonly manager = inject(AuthService).isManager;
+  protected readonly auth = inject(AuthService);
+  protected readonly permission = Permission;
+  protected readonly manager = this.auth.isManager;
 
   private readonly requests = new Subject<{ query: StudentQuery; turned: boolean }>();
   private readonly listStart = viewChild.required(ListStart);

@@ -8,7 +8,8 @@ import { AuthService } from '../../core/auth.service';
 import { ConfirmService } from '../../shared/confirm';
 import { FieldErrors, failureText, readApiFailure } from '../../shared/errors';
 import { FieldErrorsComponent } from '../../shared/field-errors';
-import { roleName } from '../../shared/format';
+import { countOf, roleName } from '../../shared/format';
+import { frontDesk, permissionList } from '../../core/permissions';
 
 /**
  * The centre's staff accounts: add a manager or an employee with a temporary password, edit the
@@ -52,13 +53,28 @@ import { roleName } from '../../shared/format';
                   {{ u.phone }}
                 }
               </td>
-              <td class="role">{{ role(u.role) }}</td>
+              <td class="role">
+                {{ role(u.role) }}
+                @if (u.role === 'Employee') {
+                  <span class="cell-note">{{ permissionCount(u) }}</span>
+                }
+              </td>
               <td class="state">{{ u.isActive ? 'نشط' : 'موقوف' }}</td>
               <td class="row-actions">
                 @if (!isMe(u)) {
                   <button type="button" class="edit" (click)="startEdit(u)" [disabled]="busy()">
                     تعديل
                   </button>
+                  @if (u.role === 'Employee') {
+                    <button
+                      type="button"
+                      class="permissions"
+                      (click)="startPermissions(u)"
+                      [disabled]="busy()"
+                    >
+                      الصلاحيات
+                    </button>
+                  }
                   <button type="button" class="role" (click)="toggleRole(u)" [disabled]="busy()">
                     {{ u.role === 'Manager' ? 'اجعله موظفًا' : 'اجعله مديرًا' }}
                   </button>
@@ -123,6 +139,46 @@ import { roleName } from '../../shared/format';
           <div class="actions">
             <button type="submit" [disabled]="busy()">حفظ التعديل</button>
             <button type="button" class="secondary" (click)="editing.set(null)">إلغاء</button>
+          </div>
+        </form>
+      }
+
+      @if (granting(); as u) {
+        <form
+          class="permissions"
+          (submit)="$event.preventDefault(); savePermissions(u)"
+          novalidate
+          aria-labelledby="permissions-title"
+        >
+          <h3 id="permissions-title">صلاحيات {{ u.fullName }}</h3>
+          <p class="muted">
+            الموظف يشوف القوائم دائمًا. اختر ما يقدر يعمله زيادة، والمدير له كل الصلاحيات. التغيير
+            يسري من أول طلب بعد الحفظ، من غير ما يخرج ويدخل.
+          </p>
+          <fieldset class="permission-list">
+            <legend class="visually-hidden">الصلاحيات</legend>
+            @for (p of permissionList; track p.key) {
+              <label class="permission" [class.chosen]="chosen().has(p.key)">
+                <input
+                  type="checkbox"
+                  [id]="'permission-' + p.key"
+                  [attr.data-permission]="p.key"
+                  [checked]="chosen().has(p.key)"
+                  (change)="choose(p.key, $any($event.target).checked)"
+                />
+                <span>
+                  <span class="permission-name">{{ p.name }}</span>
+                  <small class="muted">{{ p.hint }}</small>
+                </span>
+              </label>
+            }
+          </fieldset>
+          <div class="actions">
+            <button type="submit" [disabled]="busy()">حفظ الصلاحيات</button>
+            <button type="button" class="secondary" (click)="chooseFrontDesk()">
+              صلاحيات الاستقبال فقط
+            </button>
+            <button type="button" class="secondary" (click)="granting.set(null)">إلغاء</button>
           </div>
         </form>
       }
@@ -219,6 +275,9 @@ export class StaffPage implements OnInit {
   protected readonly editing = signal<StaffUser | null>(null);
   protected readonly editErrors = signal<FieldErrors>({});
   protected readonly resetting = signal<StaffUser | null>(null);
+  protected readonly granting = signal<StaffUser | null>(null);
+  protected readonly chosen = signal<ReadonlySet<string>>(new Set());
+  protected readonly permissionList = permissionList;
   protected readonly newPassword = signal('');
   protected readonly resetErrors = signal<FieldErrors>({});
 
@@ -344,6 +403,44 @@ export class StaffPage implements OnInit {
     );
   }
 
+  protected permissionCount(user: StaffUser): string {
+    return user.permissions.length === 0
+      ? 'بدون صلاحيات إضافية'
+      : countOf(user.permissions.length, 'permissions');
+  }
+
+  protected startPermissions(user: StaffUser): void {
+    this.openForm();
+    this.chosen.set(new Set(user.permissions));
+    this.granting.set(user);
+    this.focus('permission-' + permissionList[0].key);
+  }
+
+  protected choose(key: string, on: boolean): void {
+    const next = new Set(this.chosen());
+    if (on) {
+      next.add(key);
+    } else {
+      next.delete(key);
+    }
+    this.chosen.set(next);
+  }
+
+  protected chooseFrontDesk(): void {
+    this.chosen.set(new Set(frontDesk));
+  }
+
+  protected savePermissions(user: StaffUser): void {
+    // Sent in the list's order, so the audit entry and the next load read the same way.
+    const keys = permissionList.map((p) => p.key).filter((k) => this.chosen().has(k));
+    this.run(
+      this.api.setPermissions(user.id, keys),
+      `تم حفظ صلاحيات ${user.fullName}.`,
+      undefined,
+      () => this.granting.set(null),
+    );
+  }
+
   protected startPassword(user: StaffUser): void {
     this.openForm();
     this.newPassword.set('');
@@ -380,6 +477,7 @@ export class StaffPage implements OnInit {
   private closeForms(): void {
     this.editing.set(null);
     this.resetting.set(null);
+    this.granting.set(null);
   }
 
   /** One form at a time, without the previous change's message above it. */

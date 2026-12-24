@@ -8,7 +8,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EduCore.Infrastructure.Identity;
 
-public sealed record StaffView(int Id, string FullName, string? Email, string? Phone, string Role, bool IsActive);
+/// <param name="Permissions">Keys of what the account may do (<see cref="StaffPermissions"/>); every key for a manager.</param>
+public sealed record StaffView(int Id, string FullName, string? Email, string? Phone, string Role, bool IsActive, IReadOnlyList<string> Permissions)
+{
+    internal static StaffView Of(ApplicationUser user, string role) => new(
+        user.Id, user.FullName, user.Email, user.PhoneNumber, role, user.IsActive,
+        StaffPermissions.Keys(role == Roles.Manager ? StaffPermissions.Everything : user.Permissions));
+}
 
 public sealed record NewStaffInput(string? FullName, string? Email, string? Phone, string? Role, string? Password);
 
@@ -19,6 +25,9 @@ public sealed record StaffRoleInput(string? Role);
 public sealed record StaffActiveInput(bool? Active);
 
 public sealed record StaffPasswordInput(string? Password);
+
+/// <summary>The whole set of an employee's permissions, as keys; what is left out is taken away.</summary>
+public sealed record StaffPermissionsInput(IReadOnlyList<string>? Permissions);
 
 /// <summary>
 /// The staff accounts of the request's centre, managed by its managers: add a manager or an
@@ -51,12 +60,15 @@ public sealed class StaffService(
                 u.Email,
                 u.PhoneNumber,
                 u.IsActive,
+                u.Permissions,
                 Role = db.UserRoles.Where(ur => ur.UserId == u.Id)
                     .Join(db.Roles, ur => ur.RoleId, r => r.Id, (_, r) => r.Name!)
                     .FirstOrDefault(),
             })
             .ToListAsync(cancellationToken);
-        return [.. rows.Select(u => new StaffView(u.Id, u.FullName, u.Email, u.PhoneNumber, u.Role ?? "", u.IsActive))];
+        return [.. rows.Select(u => new StaffView(
+            u.Id, u.FullName, u.Email, u.PhoneNumber, u.Role ?? "", u.IsActive,
+            StaffPermissions.Keys(u.Role == Roles.Manager ? StaffPermissions.Everything : u.Permissions)))];
     }
 
     public async Task<Result<StaffView>> AddAsync(NewStaffInput input, int actorId, CancellationToken cancellationToken = default)
@@ -108,7 +120,7 @@ public sealed class StaffService(
 
         var user = result.User!;
         await audit.RecordNowAsync(AuditActions.StaffAdded, "user", user.Id, new { user.FullName, Role = role }, cancellationToken);
-        return Result<StaffView>.Ok(new StaffView(user.Id, user.FullName, user.Email, user.PhoneNumber, role, user.IsActive));
+        return Result<StaffView>.Ok(StaffView.Of(user, role));
     }
 
     public Task<Result<StaffView>> UpdateAsync(int id, StaffDetailsInput input, int actorId, CancellationToken cancellationToken = default)
@@ -145,7 +157,7 @@ public sealed class StaffService(
         {
             return await ChangeAsync(id, actorId, async (user, current) =>
             {
-                var view = new StaffView(user.Id, user.FullName, user.Email, user.PhoneNumber, current, user.IsActive);
+                var view = StaffView.Of(user, current);
                 Check(await users.DeleteAsync(user));
                 await audit.RecordNowAsync(AuditActions.StaffRemoved, "user", id, new { user.FullName }, cancellationToken);
                 return Result<StaffView>.Ok(view);
@@ -223,6 +235,54 @@ public sealed class StaffService(
 
             await accounts.ReplacePasswordAsync(user, input.Password);
             await audit.RecordNowAsync(AuditActions.StaffPasswordSet, "user", user.Id, new { user.FullName }, cancellationToken);
+            return null;
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Replaces what an employee may do. Managers have everything, so their accounts take no set.
+    /// No sign-out is needed: every request reads the permissions again (<see cref="StaffAccess"/>).
+    /// </summary>
+    public async Task<Result<StaffView>> SetPermissionsAsync(int id, StaffPermissionsInput input, int actorId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        if (input.Permissions is not { } keys)
+        {
+            return Result<StaffView>.Invalid("permissions", ErrorCodes.Required);
+        }
+
+        var wanted = StaffRights.None;
+        foreach (var key in keys)
+        {
+            if (StaffPermissions.FromKey(key) is not { } permission)
+            {
+                return Result<StaffView>.Invalid("permissions", ErrorCodes.OutOfRange);
+            }
+
+            wanted |= permission;
+        }
+
+        return await ChangeAsync(id, actorId, async (user, current) =>
+        {
+            if (current != Roles.Employee)
+            {
+                return Result<StaffView>.Conflict("id", ErrorCodes.IsManager);
+            }
+
+            var before = user.Permissions & StaffPermissions.Everything;
+            if (before == wanted)
+            {
+                return null;
+            }
+
+            user.Permissions = wanted;
+            Check(await users.UpdateAsync(user));
+            await audit.RecordNowAsync(AuditActions.StaffPermissionsSet, "user", user.Id, new
+            {
+                user.FullName,
+                Added = StaffPermissions.Keys(wanted & ~before),
+                Removed = StaffPermissions.Keys(before & ~wanted),
+            }, cancellationToken);
             return null;
         }, cancellationToken);
     }

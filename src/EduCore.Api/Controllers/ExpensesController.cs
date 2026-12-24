@@ -14,14 +14,18 @@ using static EduCore.Infrastructure.Exports.CsvSheet;
 
 namespace EduCore.Api.Controllers;
 
-/// <summary>Expenses and the month's profit: managers only, money out is not staff work.</summary>
+/// <summary>
+/// Expenses and the month's profit: money out is not front-desk work, so each needs its permission
+/// (expenses, or the finance reports for the profit). Managers have both.
+/// </summary>
 [ApiController]
 [Route("api")]
-[Authorize(Roles = Roles.Manager)]
+[Authorize(Roles = Roles.Staff)]
 [RequireFeature(FeatureKeys.Expenses)]
 public sealed class ExpensesController(ExpenseService expenses) : EduCoreControllerBase
 {
     [HttpGet("expenses")]
+    [RequirePermission(StaffRights.Expenses)]
     public async Task<ActionResult<ExpensePage>> List(
         [FromQuery] string? from,
         [FromQuery] string? to,
@@ -41,6 +45,7 @@ public sealed class ExpensesController(ExpenseService expenses) : EduCoreControl
 
     /// <summary>Every expense the list's filters match, as a CSV file for Excel.</summary>
     [HttpPost("expenses/export")]
+    [RequirePermission(StaffRights.Expenses)]
     [EnableRateLimiting(AuthSetup.ListExportRateLimitPolicy)]
     public async Task<ActionResult> Export(
         [FromQuery] string? from,
@@ -73,18 +78,22 @@ public sealed class ExpensesController(ExpenseService expenses) : EduCoreControl
     }
 
     [HttpGet("expenses/{id:int}")]
+    [RequirePermission(StaffRights.Expenses)]
     public async Task<ActionResult<ExpenseView>> Get(int id, CancellationToken cancellationToken) =>
         FromResult(await expenses.GetAsync(id, cancellationToken));
 
     [HttpPost("expenses")]
+    [RequirePermission(StaffRights.Expenses)]
     public async Task<ActionResult<ExpenseView>> Create(ExpenseInput request, CancellationToken cancellationToken) =>
         FromResult(await expenses.CreateAsync(request, CurrentActor(), cancellationToken), created: true);
 
     [HttpPost("expenses/{id:int}/void")]
+    [RequirePermission(StaffRights.Expenses)]
     public async Task<ActionResult<ExpenseView>> Void(int id, VoidInput request, CancellationToken cancellationToken) =>
         FromResult(await expenses.VoidAsync(id, request, CurrentActor(), cancellationToken));
 
     [HttpGet("reports/profit")]
+    [RequirePermission(StaffRights.FinanceReports)]
     public async Task<ActionResult<ProfitReport>> Profit([FromQuery] string? month, CancellationToken cancellationToken) =>
         TryParseMonth(month, out var value)
             ? FromResult(await expenses.ProfitAsync(value, cancellationToken))

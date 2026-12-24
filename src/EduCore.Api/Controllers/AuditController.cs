@@ -14,13 +14,14 @@ using static EduCore.Infrastructure.Exports.CsvSheet;
 namespace EduCore.Api.Controllers;
 
 /// <summary>
-/// The centre's audit trail. Managers only; always the request's own centre. Switching the
+/// The centre's audit trail. Managers, and employees given the audit log permission; always the request's own centre. Switching the
 /// audit_log feature off hides the trail from the centre; entries are still recorded and the
 /// platform admin still sees them.
 /// </summary>
 [ApiController]
-[Authorize(Roles = Roles.Manager)]
+[Authorize(Roles = Roles.Staff)]
 [RequireFeature(FeatureKeys.AuditLog)]
+[RequirePermission(StaffRights.AuditLog)]
 [Route("api/audit")]
 public sealed class AuditController(AuditLog audit) : EduCoreControllerBase
 {

@@ -4,10 +4,15 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { expect, vi } from 'vitest';
 import { AuthService, CurrentUser } from '../core/auth.service';
+import { PermissionKey, frontDesk, permissionList } from '../core/permissions';
 
-/** Signs a fake user in through the session endpoint, as the app does at start-up. */
+/**
+ * Signs a fake user in through the session endpoint, as the app does at start-up. An employee has
+ * the front-desk permissions unless others are given; a manager has them all.
+ */
 export async function signInAs(
   role: 'Manager' | 'Employee' | 'PlatformOperator' | 'PlatformSuperAdmin',
+  permissions?: readonly PermissionKey[],
 ): Promise<CurrentUser> {
   const platform = role === 'PlatformOperator' || role === 'PlatformSuperAdmin';
   const user: CurrentUser = {
@@ -21,6 +26,14 @@ export async function signInAs(
         ? ['PlatformAdmin', 'PlatformSuperAdmin']
         : ['PlatformAdmin'],
     isPlatformAdmin: platform,
+    permissions: [
+      ...(permissions ??
+        (role === 'Manager'
+          ? permissionList.map((p) => p.key)
+          : role === 'Employee'
+            ? frontDesk
+            : [])),
+    ],
   };
   const session = firstValueFrom(TestBed.inject(AuthService).session());
   TestBed.inject(HttpTestingController)

@@ -11,6 +11,7 @@ const manager: CurrentUser = {
   phone: '01000000001',
   roles: ['Manager'],
   isPlatformAdmin: false,
+  permissions: [],
 };
 
 describe('AuthService', () => {

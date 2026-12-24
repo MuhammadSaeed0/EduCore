@@ -1,3 +1,4 @@
+using EduCore.Api.Auth;
 using EduCore.Api.Features;
 using EduCore.Infrastructure.Attendance;
 using EduCore.Infrastructure.Features;
@@ -50,6 +51,7 @@ public sealed class AttendanceController(AttendanceService attendance, StudentCa
             : Invalid("date", ErrorCodes.OutOfRange);
 
     [HttpPut("groups/{id:int}/sessions/{date}")]
+    [RequirePermission(StaffRights.Attendance)]
     public async Task<ActionResult<SessionView>> Save(int id, string date, SessionInput request, CancellationToken cancellationToken) =>
         TryParseDate(date, out var day)
             ? FromResult(await attendance.SaveSessionAsync(id, day, request, cancellationToken))
@@ -57,6 +59,7 @@ public sealed class AttendanceController(AttendanceService attendance, StudentCa
 
     /// <summary>A card scanned at the door: the student is marked present in the group's session today.</summary>
     [HttpPost("groups/{id:int}/scan")]
+    [RequirePermission(StaffRights.Attendance)]
     public async Task<ActionResult<ScanResult>> Scan(int id, ScanRequest request, CancellationToken cancellationToken) =>
         FromResult(await attendance.ScanAsync(id, request.Code, cancellationToken));
 

@@ -13,6 +13,7 @@ import { IconComponent } from '../../shared/icon';
 import { ThemePickerComponent } from '../../shared/theme-picker';
 import { ThemeService } from '../../core/theme.service';
 import { AuthService } from '../../core/auth.service';
+import { Permission } from '../../core/permissions';
 import { BillingApi } from '../../core/api/billing.api';
 import { formatLongDate, formatMoney, formatMonth, formatTime } from '../../shared/format';
 
@@ -35,8 +36,10 @@ import { formatLongDate, formatMoney, formatMonth, formatTime } from '../../shar
     <div class="page-header">
       <h1>{{ title }}</h1>
       <div class="actions">
-        <a class="button secondary" routerLink="/students/new">طالب جديد</a>
-        @if (billingOn()) {
+        @if (auth.can(permission.students)) {
+          <a class="button secondary" routerLink="/students/new">طالب جديد</a>
+        }
+        @if (billingOn() && auth.can(permission.payments)) {
           <a class="button" routerLink="/payments/new">تسجيل دفعة</a>
         }
       </div>
@@ -129,14 +132,18 @@ export class HomePage implements OnInit {
   private readonly studentsApi = inject(StudentsApi);
   private readonly centres = inject(CentreService);
   private readonly billing = inject(BillingApi);
+  protected readonly auth = inject(AuthService);
+  protected readonly permission = Permission;
   /** Only managers choose how the app looks. */
-  protected readonly manager = inject(AuthService).isManager;
+  protected readonly manager = this.auth.isManager;
   /** The platform allows this centre more than one design (theme_switcher on). */
   protected readonly themes = inject(ThemeService);
   protected readonly attendanceOn = computed(() => this.centres.hasFeature(Feature.attendance));
   protected readonly billingOn = computed(() => this.centres.hasFeature(Feature.billing));
-  /** The money figures are for managers, and only when the centre has billing. */
-  protected readonly showMoney = computed(() => this.manager() && this.billingOn());
+  /** The money totals need the finance reports permission, and only when the centre has billing. */
+  protected readonly showMoney = computed(
+    () => this.auth.can(Permission.financeReports) && this.billingOn(),
+  );
   protected readonly receivedToday = signal<number | null>(null);
   protected readonly monthRemaining = signal<number | null>(null);
   protected readonly overdueEarlier = signal<number | null>(null);

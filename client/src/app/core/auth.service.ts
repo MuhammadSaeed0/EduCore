@@ -1,6 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, catchError, map, of, shareReplay, tap } from 'rxjs';
+import { PermissionKey } from './permissions';
 
 export interface CurrentUser {
   id: number;
@@ -9,6 +10,8 @@ export interface CurrentUser {
   phone: string | null;
   roles: string[];
   isPlatformAdmin: boolean;
+  /** What the person may do; every key for a manager. For the screen only: the API checks each request. */
+  permissions: string[];
 }
 
 interface SessionResponse {
@@ -36,6 +39,30 @@ export class AuthService {
   readonly isPlatformSuperAdmin = computed(
     () => this.current()?.roles.includes('PlatformSuperAdmin') ?? false,
   );
+
+  /**
+   * Whether the signed-in person may do this. Managers may do everything. Reading the signal makes
+   * templates and computed values follow a change (see {@link refresh}).
+   */
+  can(permission: PermissionKey): boolean {
+    const user = this.current();
+    return !!user && (user.roles.includes('Manager') || user.permissions.includes(permission));
+  }
+
+  /**
+   * Reads the session again, e.g. after the server refused a request for a permission the screen
+   * thought the person had: a manager changed it, and the menu and buttons should follow.
+   */
+  refresh(): void {
+    this.http
+      .get<SessionResponse>('/api/auth/session')
+      .pipe(catchError(() => of(null)))
+      .subscribe((response) => {
+        if (response) {
+          this.setUser(response.authenticated ? response.user : null);
+        }
+      });
+  }
 
   /** Loads the session once; also makes the server issue the XSRF-TOKEN cookie. */
   session(): Observable<CurrentUser | null> {

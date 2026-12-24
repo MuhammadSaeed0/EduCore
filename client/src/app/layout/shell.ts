@@ -3,6 +3,7 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 import { AuthService } from '../core/auth.service';
 import { CentreService } from '../core/centre.service';
 import { Feature } from '../core/features';
+import { Permission, PermissionKey } from '../core/permissions';
 import { ConfirmDialogComponent } from '../shared/confirm';
 import { roleName } from '../shared/format';
 import { platformTitle } from '../core/site';
@@ -19,6 +20,8 @@ interface NavItem {
   exact: boolean;
   /** Shown only when this feature is on (or any of these). */
   feature?: string | string[];
+  /** Shown only to managers and to employees given this permission. */
+  permission?: PermissionKey;
   /** Platform super admins only; other platform admins see it disabled with the reason. */
   superAdminOnly?: boolean;
 }
@@ -56,6 +59,7 @@ const navItems: NavItem[] = [
     managerOnly: false,
     exact: false,
     feature: Feature.attendance,
+    permission: Permission.attendance,
   },
   {
     path: '/timetable',
@@ -110,17 +114,19 @@ const navItems: NavItem[] = [
     path: '/expenses',
     icon: 'expenses',
     label: 'المصروفات',
-    managerOnly: true,
+    managerOnly: false,
     exact: false,
     feature: Feature.expenses,
+    permission: Permission.expenses,
   },
   { path: '/staff', icon: 'staff', label: 'الحسابات', managerOnly: true, exact: false },
   {
     path: '/audit',
     icon: 'audit',
     label: 'سجل العمليات',
-    managerOnly: true,
+    managerOnly: false,
     feature: Feature.auditLog,
+    permission: Permission.auditLog,
     exact: false,
   },
   { path: '/settings', icon: 'settings', label: 'الإعدادات', managerOnly: true, exact: false },
@@ -267,6 +273,7 @@ export class ShellComponent {
     return navItems.filter(
       (item) =>
         (manager || !item.managerOnly) &&
+        (!item.permission || this.auth.can(item.permission)) &&
         (!item.feature || [item.feature].flat().some((f) => this.centres.hasFeature(f))),
     );
   }

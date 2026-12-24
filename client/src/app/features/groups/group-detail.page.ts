@@ -2,6 +2,7 @@ import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { Permission } from '../../core/permissions';
 import { CentreService } from '../../core/centre.service';
 import { Feature } from '../../core/features';
 import { AttendanceApi } from '../../core/api/attendance.api';
@@ -34,7 +35,7 @@ import { scheduleText } from './schedule-text';
             <span class="badge">مؤرشفة</span>
           }
         </h1>
-        @if (auth.isManager()) {
+        @if (auth.can(permission.groups)) {
           <div class="actions">
             <a class="button" [routerLink]="['/groups', g.id, 'edit']">تعديل</a>
             <button type="button" class="secondary" (click)="toggleActive(g)">
@@ -63,7 +64,7 @@ import { scheduleText } from './schedule-text';
 
       <section class="card" aria-labelledby="students-title">
         <h2 id="students-title">الطلاب</h2>
-        @if (g.isActive) {
+        @if (g.isActive && auth.can(permission.students)) {
           <app-student-picker
             label="إضافة طالب إلى المجموعة"
             inputId="group-student-picker"
@@ -98,7 +99,7 @@ import { scheduleText } from './schedule-text';
                 <td dir="ltr">{{ date(e.enrolledOn) }}</td>
                 <td dir="ltr">{{ e.leftOn ? date(e.leftOn) : '—' }}</td>
                 <td class="row-actions">
-                  @if (e.leftOn === null) {
+                  @if (e.leftOn === null && auth.can(permission.students)) {
                     <app-end-enrollment
                       [enrolledOn]="e.enrolledOn"
                       [busy]="busy()"
@@ -122,15 +123,17 @@ import { scheduleText } from './schedule-text';
             <h2 id="sessions-title">الحصص</h2>
             @if (g.isActive) {
               <div class="actions">
-                <a class="button" [routerLink]="['/groups', g.id, 'attendance', today]">
-                  تسجيل حضور اليوم
-                </a>
-                <a
-                  class="button secondary"
-                  routerLink="/attendance/scan"
-                  [queryParams]="{ group: g.id }"
-                  >الحضور بالكارت</a
-                >
+                @if (auth.can(permission.attendance)) {
+                  <a class="button" [routerLink]="['/groups', g.id, 'attendance', today]">
+                    تسجيل حضور اليوم
+                  </a>
+                  <a
+                    class="button secondary"
+                    routerLink="/attendance/scan"
+                    [queryParams]="{ group: g.id }"
+                    >الحضور بالكارت</a
+                  >
+                }
                 <a class="button secondary" [routerLink]="['/groups', g.id, 'cards']"
                   >طباعة كروت الطلاب</a
                 >
@@ -174,6 +177,7 @@ import { scheduleText } from './schedule-text';
 })
 export class GroupDetailPage implements OnInit {
   protected readonly auth = inject(AuthService);
+  protected readonly permission = Permission;
   private readonly api = inject(GroupsApi);
   private readonly attendance = inject(AttendanceApi);
   private readonly confirm = inject(ConfirmService);

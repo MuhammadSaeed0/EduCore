@@ -13,6 +13,7 @@ import {
   countOf,
   paymentMethodNames,
 } from './format';
+import { permissionName } from '../core/permissions';
 
 export const auditAreaNames: Record<AuditArea, string> = {
   payments: 'المدفوعات',
@@ -74,6 +75,7 @@ export const actionNames: Record<string, string> = {
   'settings.staff_deactivated': 'إيقاف حساب',
   'settings.staff_reactivated': 'تفعيل حساب',
   'settings.staff_password_set': 'كلمة مرور مؤقتة لحساب',
+  'settings.staff_permissions_set': 'تغيير صلاحيات موظف',
   'settings.data_exported': 'تنزيل نسخة من بيانات السنتر',
   'settings.list_exported': 'تصدير قائمة إلى Excel',
   'platform.centre_created': 'إنشاء السنتر',
@@ -287,6 +289,8 @@ function describe(item: AuditItem): string {
       return `${text(d['fullName'])}، ${roleName(text(d['role']))}`;
     case 'settings.staff_role_set':
       return `${text(d['fullName'])}: من ${roleName(text(d['from']))} إلى ${roleName(text(d['to']))}`;
+    case 'settings.staff_permissions_set':
+      return staffPermissionsChange(text(d['fullName']), d['added'], d['removed']);
     case 'settings.staff_removed':
     case 'settings.staff_deactivated':
     case 'settings.staff_reactivated':
@@ -344,4 +348,15 @@ function limitText(value: unknown): string {
   return value === 'unlimited' || value === undefined || value === null
     ? 'بلا حد'
     : new Intl.NumberFormat('ar-EG-u-nu-latn').format(Number(value));
+}
+
+/** "اسم: أضيف تسجيل الدفع، إلغاء إيصال · سُحب الامتحانات والدرجات". */
+function staffPermissionsChange(name: string, added: unknown, removed: unknown): string {
+  const names = (keys: unknown) =>
+    (Array.isArray(keys) ? keys : []).map((k) => permissionName(String(k))).join('، ');
+  const parts = [
+    names(added) && `أضيف ${names(added)}`,
+    names(removed) && `سُحب ${names(removed)}`,
+  ].filter(Boolean);
+  return parts.length > 0 ? `${name}: ${parts.join(' · ')}` : name;
 }

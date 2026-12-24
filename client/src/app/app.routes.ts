@@ -1,5 +1,12 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard, managerGuard, platformSuperAdminGuard } from './core/auth.guard';
+import {
+  authGuard,
+  guestGuard,
+  managerGuard,
+  permissionGuard,
+  platformSuperAdminGuard,
+} from './core/auth.guard';
+import { Permission } from './core/permissions';
 import { Feature, featureGuard } from './core/features';
 import { siteMatch } from './core/site';
 import { unsavedChangesGuard } from './shared/unsaved-changes';
@@ -82,6 +89,7 @@ export const routes: Routes = [
       },
       {
         path: 'students/new',
+        canActivate: [permissionGuard(Permission.students)],
         loadComponent: () =>
           import('./features/students/student-form.page').then((m) => m.StudentFormPage),
       },
@@ -116,6 +124,7 @@ export const routes: Routes = [
       },
       {
         path: 'students/:id/edit',
+        canActivate: [permissionGuard(Permission.students)],
         loadComponent: () =>
           import('./features/students/student-form.page').then((m) => m.StudentFormPage),
       },
@@ -130,7 +139,7 @@ export const routes: Routes = [
       },
       {
         path: 'groups/new',
-        canActivate: [managerGuard],
+        canActivate: [permissionGuard(Permission.groups)],
         loadComponent: () =>
           import('./features/groups/group-form.page').then((m) => m.GroupFormPage),
       },
@@ -141,7 +150,7 @@ export const routes: Routes = [
       },
       {
         path: 'groups/:id/edit',
-        canActivate: [managerGuard],
+        canActivate: [permissionGuard(Permission.groups)],
         loadComponent: () =>
           import('./features/groups/group-form.page').then((m) => m.GroupFormPage),
       },
@@ -154,7 +163,7 @@ export const routes: Routes = [
       },
       {
         path: 'attendance/scan',
-        canActivate: [featureGuard(Feature.attendance)],
+        canActivate: [featureGuard(Feature.attendance), permissionGuard(Permission.attendance)],
         loadComponent: () => import('./features/attendance/scan.page').then((m) => m.ScanPage),
       },
       {
@@ -176,7 +185,7 @@ export const routes: Routes = [
       },
       {
         path: 'payments/new',
-        canActivate: [featureGuard(Feature.billing)],
+        canActivate: [featureGuard(Feature.billing), permissionGuard(Permission.payments)],
         loadComponent: () =>
           import('./features/billing/payment-form.page').then((m) => m.PaymentFormPage),
       },
@@ -204,13 +213,16 @@ export const routes: Routes = [
       },
       {
         path: 'reports/monthly',
-        canActivate: [managerGuard, featureGuard(Feature.billing, Feature.monthlyReport)],
+        canActivate: [
+          permissionGuard(Permission.financeReports),
+          featureGuard(Feature.billing, Feature.monthlyReport),
+        ],
         loadComponent: () =>
           import('./features/reports/monthly-report.page').then((m) => m.MonthlyReportPage),
       },
       {
         path: 'reports/profit',
-        canActivate: [managerGuard, featureGuard(Feature.expenses)],
+        canActivate: [permissionGuard(Permission.financeReports), featureGuard(Feature.expenses)],
         loadComponent: () =>
           import('./features/reports/profit-report.page').then((m) => m.ProfitReportPage),
       },
@@ -238,13 +250,13 @@ export const routes: Routes = [
       },
       {
         path: 'expenses',
-        canActivate: [managerGuard, featureGuard(Feature.expenses)],
+        canActivate: [permissionGuard(Permission.expenses), featureGuard(Feature.expenses)],
         loadComponent: () =>
           import('./features/expenses/expenses.page').then((m) => m.ExpensesPage),
       },
       {
         path: 'audit',
-        canActivate: [managerGuard, featureGuard(Feature.auditLog)],
+        canActivate: [permissionGuard(Permission.auditLog), featureGuard(Feature.auditLog)],
         loadComponent: () => import('./features/audit/audit.page').then((m) => m.AuditPage),
       },
       {

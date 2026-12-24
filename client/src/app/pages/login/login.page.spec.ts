@@ -116,6 +116,7 @@ describe('LoginPage', () => {
       phone: null,
       roles: [],
       isPlatformAdmin: false,
+      permissions: [],
     });
     await fixture.whenStable();
 

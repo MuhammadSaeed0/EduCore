@@ -10,6 +10,7 @@ import {
   parseScore,
 } from '../../core/api/exams.api';
 import { AuthService } from '../../core/auth.service';
+import { Permission } from '../../core/permissions';
 import { Clock } from '../../shared/clock';
 import { ConfirmService } from '../../shared/confirm';
 import { FieldErrors, failureText, readApiFailure } from '../../shared/errors';
@@ -39,7 +40,9 @@ interface Mark {
       <div class="page-header">
         <h1>{{ e.title }}</h1>
         <div class="actions">
-          <button type="button" class="secondary" (click)="startEdit(e)">تعديل</button>
+          @if (canEdit()) {
+            <button type="button" class="secondary" (click)="startEdit(e)">تعديل</button>
+          }
           @if (auth.isManager()) {
             <button type="button" class="danger" (click)="remove(e)" [disabled]="busy()">
               حذف
@@ -135,7 +138,7 @@ interface Mark {
                       class="score"
                       inputmode="decimal"
                       [attr.aria-label]="'درجة ' + row.studentName"
-                      [disabled]="marks()[row.studentId]?.absent"
+                      [disabled]="!canEdit() || marks()[row.studentId]?.absent"
                       [value]="marks()[row.studentId]?.score ?? ''"
                       (input)="setScore(row.studentId, $any($event.target).value)"
                     />
@@ -145,6 +148,7 @@ interface Mark {
                       type="checkbox"
                       class="absent"
                       [attr.aria-label]="'غياب ' + row.studentName"
+                      [disabled]="!canEdit()"
                       [checked]="marks()[row.studentId]?.absent"
                       (change)="setAbsent(row.studentId, $any($event.target).checked)"
                     />
@@ -160,11 +164,17 @@ interface Mark {
           @if (savedMessage(); as message) {
             <p class="status success" role="status">{{ message }}</p>
           }
-          <div class="actions">
-            <button type="button" (click)="save(e)" [disabled]="busy()">
-              {{ busy() ? 'جار الحفظ…' : 'حفظ الدرجات' }}
-            </button>
-          </div>
+          @if (canEdit()) {
+            <div class="actions">
+              <button type="button" (click)="save(e)" [disabled]="busy()">
+                {{ busy() ? 'جار الحفظ…' : 'حفظ الدرجات' }}
+              </button>
+            </div>
+          } @else {
+            <p class="muted read-only-note">
+              عرض فقط: تسجيل الدرجات يحتاج صلاحية الامتحانات والدرجات.
+            </p>
+          }
         }
       </section>
     }
@@ -175,6 +185,8 @@ export class ExamSheetPage implements OnInit, HasUnsavedChanges {
   private readonly confirm = inject(ConfirmService);
   private readonly router = inject(Router);
   protected readonly auth = inject(AuthService);
+  /** Editing the exam and its marks needs the exams permission; everyone can read them. */
+  protected readonly canEdit = computed(() => this.auth.can(Permission.exams));
 
   private readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
   protected readonly today = inject(Clock).today();

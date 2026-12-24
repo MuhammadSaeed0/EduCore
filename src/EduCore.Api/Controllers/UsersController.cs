@@ -33,6 +33,10 @@ public sealed class UsersController(StaffService staff) : EduCoreControllerBase
     public async Task<ActionResult<StaffView>> SetActive(int id, StaffActiveInput request, CancellationToken cancellationToken) =>
         FromResult(await staff.SetActiveAsync(id, request, CurrentActor().UserId, cancellationToken));
 
+    [HttpPut("{id:int}/permissions")]
+    public async Task<ActionResult<StaffView>> SetPermissions(int id, StaffPermissionsInput request, CancellationToken cancellationToken) =>
+        FromResult(await staff.SetPermissionsAsync(id, request, CurrentActor().UserId, cancellationToken));
+
     [HttpPut("{id:int}/password")]
     public async Task<ActionResult<StaffView>> SetPassword(int id, StaffPasswordInput request, CancellationToken cancellationToken) =>
         FromResult(await staff.SetPasswordAsync(id, request, CurrentActor().UserId, cancellationToken));
