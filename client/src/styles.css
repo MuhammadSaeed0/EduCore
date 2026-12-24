@@ -3035,6 +3035,112 @@ table.data td {
   font-weight: 600;
 }
 
+/* Importing students from a file: the steps, then every row with a tick box and its state. */
+.import-start {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.import-start h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.import-howto {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+
+.import-howto li {
+  line-height: 1.7;
+}
+
+.import-howto li > :is(button, .file-picker) {
+  margin-top: 0.4rem;
+}
+
+.import-howto li > button {
+  display: block;
+}
+
+.import-howto .file-picker .muted {
+  overflow-wrap: anywhere;
+}
+
+.list-card > .status {
+  margin-bottom: 0.75rem;
+}
+
+.list-card > .status.warning p {
+  margin: 0 0 0.5rem;
+}
+
+table.import-table th.import-pick,
+table.import-table td.import-pick {
+  width: 2.5rem;
+  text-align: center;
+}
+
+table.import-table input[type='checkbox'] {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+table.import-table tr.import-bad td {
+  background: color-mix(in srgb, var(--danger) 5%, transparent);
+}
+
+.import-problems {
+  margin: 0;
+  padding-inline-start: 1rem;
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+
+.import-state .pill {
+  margin-inline-end: 0.35rem;
+}
+
+.import-footer .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+@media screen and (max-width: 60rem) {
+  /* The tick box opens the card, beside the name; the state takes a line of its own. */
+  table.import-table.cards-on-phone.compact tbody tr:not(.empty) > td.import-pick {
+    display: block;
+    order: 0;
+    width: auto;
+    padding: 0;
+  }
+
+  table.import-table.cards-on-phone.compact tbody tr:not(.empty) > td.import-state {
+    flex-basis: 100%;
+    order: 3;
+  }
+
+  table.import-table.cards-on-phone.compact tbody td.import-state::before {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  table.import-table tr.import-bad td {
+    background: none;
+  }
+
+  table.import-table.cards-on-phone tbody tr.import-bad {
+    border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
+  }
+}
+
 .list-footer {
   display: flex;
   flex-wrap: wrap;

@@ -252,6 +252,7 @@ public sealed class FeatureTests(ApiFixture fixture)
         typeof(HealthController),
         typeof(LimitsController),
         typeof(SetupController),
+        typeof(StudentImportController),
         typeof(StudentsController),
         typeof(SubjectsController),
         typeof(TeachersController),

@@ -91,6 +91,22 @@ public sealed class LimitService(EduCoreDbContext db, ITenantContext tenant, Aud
         return list;
     }
 
+    /// <summary>How many more records of <paramref name="key"/> fit; null while unlimited.</summary>
+    public async Task<int?> RoomAsync(string key, CancellationToken cancellationToken = default)
+    {
+        var definition = LimitKeys.Find(key) ?? throw new ArgumentException($"Unknown limit '{key}'.", nameof(key));
+        var row = await db.CentreLimits.AsNoTracking()
+            .Where(l => l.Key == key)
+            .Select(l => new { l.Value, l.IsUnlimited })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (row is null || row.IsUnlimited)
+        {
+            return null;
+        }
+
+        return Math.Max(0, row.Value - await definition.Usage(db, tenant.CentreId, cancellationToken));
+    }
+
     /// <summary>
     /// Null when <paramref name="adding"/> more records fit; otherwise the refusal in Arabic. A
     /// request that adds several counts as a whole: it fits entirely or not at all.

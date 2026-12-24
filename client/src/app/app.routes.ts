@@ -86,6 +86,12 @@ export const routes: Routes = [
           import('./features/students/student-form.page').then((m) => m.StudentFormPage),
       },
       {
+        path: 'students/import',
+        canActivate: [managerGuard],
+        loadComponent: () =>
+          import('./features/students/student-import.page').then((m) => m.StudentImportPage),
+      },
+      {
         path: 'students/:id',
         loadComponent: () =>
           import('./features/students/student-detail.page').then((m) => m.StudentDetailPage),

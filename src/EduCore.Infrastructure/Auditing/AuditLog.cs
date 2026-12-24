@@ -43,6 +43,7 @@ public static class AuditActions
     public const string StudentUpdated = "students.student_updated";
     public const string StudentArchived = "students.student_archived";
     public const string StudentRestored = "students.student_restored";
+    public const string StudentsImported = "students.students_imported";
     public const string TeacherCreated = "students.teacher_created";
     public const string GroupCreated = "students.group_created";
     public const string GroupArchived = "students.group_archived";

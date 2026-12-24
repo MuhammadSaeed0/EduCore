@@ -8,6 +8,7 @@ import { GroupsApi } from '../../core/api/groups.api';
 import { Grade, Group, PagedResult, StudentListItem, StudentQuery } from '../../core/api/models';
 import { StudentsApi } from '../../core/api/students.api';
 import { readApiFailure } from '../../shared/errors';
+import { AuthService } from '../../core/auth.service';
 import { CentreService } from '../../core/centre.service';
 import { Clock } from '../../shared/clock';
 import { ListStart } from '../../shared/list-start';
@@ -38,6 +39,9 @@ type Loaded =
           fileName="students.csv"
           [params]="exportParams()"
         />
+        @if (manager()) {
+          <a class="button secondary" routerLink="/students/import">استيراد من ملف</a>
+        }
         <a class="button" routerLink="/students/new">طالب جديد</a>
       </div>
     </div>
@@ -196,6 +200,8 @@ export class StudentsPage implements OnInit {
   private readonly groupsApi = inject(GroupsApi);
   private readonly destroyRef = inject(DestroyRef);
   private readonly centres = inject(CentreService);
+  /** Only managers import students from a file. */
+  protected readonly manager = inject(AuthService).isManager;
 
   private readonly requests = new Subject<{ query: StudentQuery; turned: boolean }>();
   private readonly listStart = viewChild.required(ListStart);

@@ -299,7 +299,7 @@ public sealed class StudentService(EduCoreDbContext db, CentreClock clock, Audit
     /// A name folded for comparing: no spaces, tashkeel or tatweel, lower case, and one spelling of
     /// alef, taa marbuta and yaa.
     /// </summary>
-    private static string NameKey(string? name)
+    internal static string NameKey(string? name)
     {
         var folded = new System.Text.StringBuilder();
         foreach (var c in name ?? "")

@@ -49,6 +49,7 @@ export const actionNames: Record<string, string> = {
   'students.student_updated': 'تعديل بيانات طالب',
   'students.student_archived': 'أرشفة طالب',
   'students.student_restored': 'استعادة طالب',
+  'students.students_imported': 'استيراد طلاب من ملف',
   'students.teacher_created': 'إضافة مدرس',
   'students.group_created': 'إضافة مجموعة',
   'students.group_archived': 'أرشفة مجموعة',
@@ -251,6 +252,10 @@ function describe(item: AuditItem): string {
       return text(d['name']);
     case 'students.student_created':
       return `${text(d['name'])}، ${text(d['grade'])}، التحق يوم ${formatDate(text(d['joinedOn']))}`;
+    case 'students.students_imported':
+      return [count(d['count'], 'students'), text(d['file']) && `من ملف ${text(d['file'])}`]
+        .filter(Boolean)
+        .join(' ');
     case 'students.student_updated':
       return `${text(d['name'])}: ${changedFields(d['changed'], studentFields)}`;
     case 'students.teacher_created':

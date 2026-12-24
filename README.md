@@ -590,6 +590,26 @@ once the grades, subjects, a teacher and a scheduled group exist; earlier it ans
 `errors.steps = ["not_ready"]`. Each step links to where it is done; settings tabs open from the
 address (`/settings?tab=catalog|branding|reminders`).
 
+### Importing students
+
+Managers add many students at once from **الطلاب ← استيراد من ملف** (`/students/import`):
+
+1. `GET /api/students/import/template` gives the template: UTF-8 with a BOM, columns
+   `الاسم, الصف, موبايل الطالب, اسم ولي الأمر, موبايل ولي الأمر, ملاحظات` (only the first two
+   are required; the export's own headers are accepted too).
+2. `POST /api/students/import/preview` (multipart `file`, at most 1 MB and 2,000 rows) reads the
+   file on the server: UTF-8 with or without a BOM, UTF-16, or Windows-1256; comma, semicolon or
+   tab; Arabic digits in phones; an Excel-dropped leading zero is restored. Every row is checked
+   as one new student is (name, phones, an active grade matched by name within the centre), and
+   flagged as a possible repeat of a student of the centre or of an earlier row (same own phone,
+   or the same name spelled loosely). It returns the rows, the unknown grade names, the room left
+   under the students limit and a `token` naming the exact file.
+3. `POST /api/students/import` (multipart `file`, `token`, `rows` as comma-separated row numbers)
+   saves the chosen rows in one transaction: refused whole when the file differs from the
+   preview (`file: changed`), a chosen row has errors (`rows: has_errors`) or the limit would be
+   passed (409 with the limit message). Each student is audited as `students.student_created`,
+   plus one `students.students_imported` entry with the count and file name.
+
 ### Restoring a backup
 
 Restore runs from a shell on a trusted machine, never over HTTP. Use the app version that took the

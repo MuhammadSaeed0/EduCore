@@ -162,4 +162,16 @@ public static class ErrorCodes
 
     /// <summary>Neither the guardian nor the student has a mobile number WhatsApp can reach.</summary>
     public const string NoMobile = "no_mobile";
+
+    /// <summary>An uploaded file holds no rows.</summary>
+    public const string Empty = "empty";
+
+    /// <summary>An uploaded sheet lacks a column it needs (the field names which).</summary>
+    public const string MissingColumn = "missing_column";
+
+    /// <summary>The file sent to confirm is not the one that was previewed.</summary>
+    public const string Changed = "changed";
+
+    /// <summary>One of the chosen rows has errors and cannot be saved.</summary>
+    public const string HasErrors = "has_errors";
 }

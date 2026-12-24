@@ -105,6 +105,7 @@ public static class ExportNames
         ["students.student_updated"] = "تعديل بيانات طالب",
         ["students.student_archived"] = "أرشفة طالب",
         ["students.student_restored"] = "استعادة طالب",
+        ["students.students_imported"] = "استيراد طلاب من ملف",
         ["students.teacher_created"] = "إضافة مدرس",
         ["students.group_created"] = "إضافة مجموعة",
         ["students.group_archived"] = "أرشفة مجموعة",
