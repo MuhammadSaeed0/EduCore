@@ -12,6 +12,8 @@ export interface CurrentUser {
   isPlatformAdmin: boolean;
   /** What the person may do; every key for a manager. For the screen only: the API checks each request. */
   permissions: string[];
+  /** For a centre manager: the owner, a master manager or an ordinary one. */
+  managerLevel?: 'owner' | 'master' | 'manager' | null;
 }
 
 interface SessionResponse {
@@ -35,6 +37,14 @@ export class AuthService {
 
   readonly user = this.current.asReadonly();
   readonly isManager = computed(() => this.current()?.roles.includes('Manager') ?? false);
+  /** The centre's owner: makes managers masters, and nobody changes their account. */
+  readonly isOwner = computed(() => this.isManager() && this.current()?.managerLevel === 'owner');
+  /** The owner or a master manager: adds and changes managers too. */
+  readonly isMaster = computed(
+    () =>
+      this.isManager() &&
+      (this.current()?.managerLevel === 'owner' || this.current()?.managerLevel === 'master'),
+  );
   /**
    * A teacher's own account: sees only their groups, through `/api/teacher`, with the teacher menu.
    * The API checks every request is about one of this teacher's groups.

@@ -40,6 +40,29 @@ internal sealed class ApplicationUserConfiguration : IEntityTypeConfiguration<Ap
         builder.HasIndex(u => new { u.CentreId, u.TeacherId }, "IX_Users_CentreId_TeacherId")
             .IsUnique()
             .HasFilter("[TeacherId] IS NOT NULL");
+
+        // One owner per centre.
+        builder.Property(u => u.ManagerLevel).HasDefaultValue(ManagerLevel.Manager);
+        builder.HasIndex(u => u.CentreId, "IX_Users_CentreId_Owner")
+            .IsUnique()
+            .HasFilter("[ManagerLevel] = 2");
+
+        // An employee's job title belongs to the employee's own centre.
+        builder.HasOne<StaffTitle>().WithMany()
+            .HasForeignKey(u => new { u.CentreId, u.TitleId })
+            .HasPrincipalKey(t => new { t.CentreId, t.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class StaffTitleConfiguration : IEntityTypeConfiguration<StaffTitle>
+{
+    public void Configure(EntityTypeBuilder<StaffTitle> builder)
+    {
+        builder.ConfigureTenantTable("StaffTitles");
+        builder.Property(t => t.Name).HasMaxLength(StaffTitle.NameMaxLength).IsRequired();
+        builder.Property(t => t.CreatedAtUtc).HasColumnType("datetime2(0)");
+        builder.HasIndex(t => new { t.CentreId, t.Name }).IsUnique();
     }
 }
 

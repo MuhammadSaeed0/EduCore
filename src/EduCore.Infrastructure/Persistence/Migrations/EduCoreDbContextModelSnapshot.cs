@@ -1780,6 +1780,11 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("LockoutEnd")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<int>("ManagerLevel")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
@@ -1811,6 +1816,9 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.Property<int?>("TeacherId")
                         .HasColumnType("int");
 
+                    b.Property<int?>("TitleId")
+                        .HasColumnType("int");
+
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("bit");
 
@@ -1828,9 +1836,15 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("UserNameIndex")
                         .HasFilter("[NormalizedUserName] IS NOT NULL");
 
+                    b.HasIndex("CentreId", "TitleId");
+
                     b.HasIndex(new[] { "CentreId", "NormalizedEmail" }, "IX_Users_CentreId_NormalizedEmail")
                         .IsUnique()
                         .HasFilter("[NormalizedEmail] IS NOT NULL");
+
+                    b.HasIndex(new[] { "CentreId" }, "IX_Users_CentreId_Owner")
+                        .IsUnique()
+                        .HasFilter("[ManagerLevel] = 2");
 
                     b.HasIndex(new[] { "CentreId", "PhoneNumber" }, "IX_Users_CentreId_PhoneNumber")
                         .IsUnique()
@@ -1844,6 +1858,39 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_Users_EmailOrPhone", "[Email] IS NOT NULL OR [PhoneNumber] IS NOT NULL");
                         });
+                });
+
+            modelBuilder.Entity("EduCore.Infrastructure.Identity.StaffTitle", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<int>("Permissions")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_StaffTitles_CentreId_Id");
+
+                    b.HasIndex("CentreId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("StaffTitles", (string)null);
                 });
 
             modelBuilder.Entity("EduCore.Infrastructure.Persistence.DataProtectionKey", b =>
@@ -2547,7 +2594,22 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("CentreId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("EduCore.Infrastructure.Identity.StaffTitle", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId", "TitleId")
+                        .HasPrincipalKey("CentreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Centre");
+                });
+
+            modelBuilder.Entity("EduCore.Infrastructure.Identity.StaffTitle", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<int>", b =>

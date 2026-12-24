@@ -21,12 +21,24 @@ public sealed record ProfileChange(IReadOnlyList<string> Errors, IReadOnlyList<s
 /// </summary>
 public sealed class UserAccountService(UserManager<ApplicationUser> users, EduCoreDbContext db)
 {
-    public Task<AccountResult> CreateCentreUserAsync(int centreId, NewUser user, CancellationToken cancellationToken = default)
+    /// <summary>A centre's staff account. The centre's first manager becomes its owner.</summary>
+    public async Task<AccountResult> CreateCentreUserAsync(int centreId, NewUser user, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
-        return Roles.CentreRoles.Contains(user.Role)
-            ? CreateAsync(centreId, user, cancellationToken)
-            : Task.FromResult(AccountResult.Fail("invalid_role"));
+        if (!Roles.CentreRoles.Contains(user.Role))
+        {
+            return AccountResult.Fail("invalid_role");
+        }
+
+        var owner = user.Role == Roles.Manager && !await db.Users
+            .AnyAsync(u => u.CentreId == centreId && u.ManagerLevel == ManagerLevel.Owner, cancellationToken);
+        return await CreateAsync(centreId, user, cancellationToken, u =>
+        {
+            if (owner)
+            {
+                u.ManagerLevel = ManagerLevel.Owner;
+            }
+        });
     }
 
     /// <summary>A teacher's own account (role <see cref="Roles.Teacher"/>), linked to the centre's teacher.</summary>

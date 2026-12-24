@@ -11,7 +11,7 @@ import {
 import { Observable, firstValueFrom, isObservable } from 'rxjs';
 import { routes } from '../../app.routes';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { AuditItem, StaffUser } from '../../core/api/models';
+import { AuditItem, StaffTitle, StaffUser } from '../../core/api/models';
 import { auditActionName, describeAudit } from '../../shared/audit';
 import { ConfirmService } from '../../shared/confirm';
 import { useCentre } from '../../testing/centre';
@@ -29,6 +29,7 @@ const staff: StaffUser[] = [
     role: 'Manager',
     isActive: true,
     permissions: permissionList.map((p) => p.key),
+    level: 'owner',
   },
   {
     id: 2,
@@ -67,10 +68,15 @@ describe('staff page', () => {
 
   afterEach(() => http.verify());
 
-  async function open() {
-    await signInAs('Manager');
+  async function open(
+    level: 'owner' | 'master' | 'manager' = 'owner',
+    users: StaffUser[] = staff,
+    titles: StaffTitle[] = [],
+  ) {
+    await signInAs('Manager', undefined, level);
     const harness = await RouterTestingHarness.create('/staff');
-    http.expectOne('/api/users').flush(staff);
+    http.expectOne('/api/users').flush(users);
+    http.expectOne('/api/staff-titles').flush(titles);
     await harness.fixture.whenStable();
     return { harness, el: harness.routeNativeElement! };
   }
@@ -86,7 +92,12 @@ describe('staff page', () => {
 
   it('lists the accounts, with no actions on your own', async () => {
     const { el } = await open();
-    expect(cells(el, 1)).toEqual(['Test Manager أنت', 'manager@alnoor.test', 'مدير', 'نشط']);
+    expect(cells(el, 1)).toEqual([
+      'Test Manager أنت',
+      'manager@alnoor.test',
+      'المدير الماستر الأساسي',
+      'نشط',
+    ]);
     expect(cells(el, 2)).toEqual(['منى السيد', '01000000002', 'موظف 4 صلاحيات', 'نشط']);
     expect(cells(el, 3)[2]).toBe('موظف بدون صلاحيات إضافية');
     expect(cells(el, 3)[3]).toBe('موقوف');
@@ -363,6 +374,218 @@ describe('staff page', () => {
     await harness.fixture.whenStable();
     expect(el.querySelector('form.reset')).toBeNull();
     expect(text(el, '[role=status]')).toBe('تم حفظ كلمة المرور المؤقتة لـ منى السيد.');
+  });
+
+  const managers: StaffUser[] = [
+    ...staff,
+    {
+      id: 4,
+      fullName: 'هالة فؤاد',
+      email: null,
+      phone: '01000000004',
+      role: 'Manager',
+      isActive: true,
+      permissions: permissionList.map((p) => p.key),
+      level: 'master',
+    },
+    {
+      id: 5,
+      fullName: 'عمر نبيل',
+      email: null,
+      phone: '01000000005',
+      role: 'Manager',
+      isActive: true,
+      permissions: permissionList.map((p) => p.key),
+      level: 'manager',
+    },
+    {
+      id: 6,
+      fullName: 'نادر سمير',
+      email: null,
+      phone: '01000000006',
+      role: 'Employee',
+      isActive: true,
+      permissions: ['payments', 'finance_reports'],
+      titleId: 7,
+      titleName: 'محاسب',
+    },
+  ];
+  const accountant: StaffTitle = {
+    id: 7,
+    name: 'محاسب',
+    permissions: ['payments', 'finance_reports'],
+    members: 1,
+  };
+
+  it('names each level, and the owner makes and unmakes master managers', async () => {
+    const { harness, el } = await open('owner', managers, [accountant]);
+    expect(cells(el, 4)[2]).toBe('مدير ماستر');
+    expect(cells(el, 5)[2]).toBe('مدير');
+    expect(cells(el, 6)[2]).toBe('محاسب صلاحيتان');
+    expect(button(el, 4, 'master')!.textContent!.trim()).toBe('إلغاء الماستر');
+    expect(button(el, 5, 'master')!.textContent!.trim()).toBe('اجعله مديرًا ماستر');
+    expect(button(el, 2, 'master')).toBeNull();
+
+    button(el, 5, 'master')!.click();
+    const put = http.expectOne('/api/users/5/master');
+    expect([put.request.method, put.request.body]).toEqual(['PUT', { master: true }]);
+    put.flush({ ...managers[4], level: 'master' });
+    http.expectOne('/api/users').flush(managers);
+    await harness.fixture.whenStable();
+    expect(text(el, '[role=status]')).toBe('أصبح عمر نبيل مديرًا ماستر.');
+  });
+
+  it('lets a master manager run managers and employees, but not the owner or masters', async () => {
+    const { el } = await open('master', managers);
+    expect(row(el, 1).querySelector('button')).toBeNull();
+    expect(row(el, 4).querySelector('button')).toBeNull();
+    expect(button(el, 5, 'role')!.textContent!.trim()).toBe('اجعله موظفًا');
+    expect(button(el, 5, 'master')).toBeNull();
+    expect(button(el, 2, 'role')!.textContent!.trim()).toBe('اجعله مديرًا');
+    const roles = Array.from(el.querySelectorAll<HTMLOptionElement>('#staff-role option'));
+    expect(roles.map((o) => o.value)).toEqual(['Employee', 'Manager']);
+  });
+
+  it('lets an ordinary manager change employees only', async () => {
+    const { el } = await open('manager', managers);
+    for (const id of [1, 4, 5]) {
+      expect(row(el, id).querySelector('button')).toBeNull();
+    }
+    expect(button(el, 2, 'edit')).not.toBeNull();
+    expect(button(el, 2, 'permissions')).not.toBeNull();
+    // Making a manager is for master managers.
+    expect(button(el, 2, 'role')).toBeNull();
+    const roles = Array.from(el.querySelectorAll<HTMLOptionElement>('#staff-role option'));
+    expect(roles.map((o) => o.value)).toEqual(['Employee']);
+  });
+
+  it('adds an employee with a job title', async () => {
+    const { harness, el } = await open('manager', staff, [accountant]);
+    type(el.querySelector<HTMLInputElement>('#staff-name')!, 'نادر سمير');
+    type(el.querySelector<HTMLInputElement>('#staff-phone')!, '01000000006');
+    choose(el.querySelector<HTMLSelectElement>('#staff-job')!, 'محاسب');
+    type(el.querySelector<HTMLInputElement>('#staff-password')!, 'Temp-pass-1');
+    el.querySelector<HTMLButtonElement>(
+      'section[aria-labelledby=add-title] button[type=submit]',
+    )!.click();
+    const post = http.expectOne((r) => r.method === 'POST' && r.url === '/api/users');
+    expect(post.request.body).toEqual({
+      fullName: 'نادر سمير',
+      email: null,
+      phone: '01000000006',
+      role: 'Employee',
+      password: 'Temp-pass-1',
+      titleId: 7,
+    });
+    post.flush(managers[5]);
+    http.expectOne('/api/users').flush(managers);
+    http.expectOne('/api/staff-titles').flush([{ ...accountant, members: 2 }]);
+    await harness.fixture.whenStable();
+    expect(text(el, 'tr[data-title="7"] td:nth-child(3)')).toBe('2');
+  });
+
+  it('gives an employee a job title, or permissions of their own', async () => {
+    const { harness, el } = await open('owner', managers, [accountant]);
+    const boxes = () =>
+      Array.from(el.querySelectorAll<HTMLInputElement>('form.permissions input:checked')).map(
+        (i) => i.dataset['permission'],
+      );
+
+    button(el, 2, 'permissions')!.click();
+    await harness.fixture.whenStable();
+    const select = el.querySelector<HTMLSelectElement>('#grant-title')!;
+    expect(select.value).toBe('');
+    choose(select, 'محاسب');
+    await harness.fixture.whenStable();
+    expect(boxes()).toEqual(['payments', 'finance_reports']);
+    expect(el.querySelector<HTMLFieldSetElement>('form.permissions fieldset')!.disabled).toBe(true);
+    el.querySelector<HTMLFormElement>('form.permissions')!.dispatchEvent(new Event('submit'));
+    const put = http.expectOne('/api/users/2/title');
+    expect([put.request.method, put.request.body]).toEqual(['PUT', { titleId: 7 }]);
+    put.flush({ ...staff[1], titleId: 7, titleName: 'محاسب' });
+    http.expectOne('/api/users').flush(managers);
+    http.expectOne('/api/staff-titles').flush([{ ...accountant, members: 2 }]);
+    await harness.fixture.whenStable();
+    expect(text(el, '[role=status]')).toBe('تم حفظ وظيفة منى السيد.');
+
+    // A titled employee opens on their title; their own permissions leave it.
+    button(el, 6, 'permissions')!.click();
+    await harness.fixture.whenStable();
+    expect(el.querySelector<HTMLSelectElement>('#grant-title')!.value).toBe('7');
+    choose(el.querySelector<HTMLSelectElement>('#grant-title')!, 'صلاحيات خاصة');
+    await harness.fixture.whenStable();
+    el.querySelector<HTMLInputElement>('form.permissions input[data-permission="exams"]')!.click();
+    await harness.fixture.whenStable();
+    el.querySelector<HTMLFormElement>('form.permissions')!.dispatchEvent(new Event('submit'));
+    const own = http.expectOne('/api/users/6/permissions');
+    expect(own.request.body).toEqual({ permissions: ['payments', 'exams', 'finance_reports'] });
+    own.flush({ ...managers[5], titleId: null, titleName: null });
+    http.expectOne('/api/users').flush(managers);
+    http.expectOne('/api/staff-titles').flush([accountant]);
+    await harness.fixture.whenStable();
+  });
+
+  it('adds, edits and deletes job titles', async () => {
+    const { harness, el } = await open('manager', managers, [accountant]);
+    const save = () =>
+      el.querySelector<HTMLFormElement>('form.title')!.dispatchEvent(new Event('submit'));
+    expect(text(el, 'tr[data-title="7"] td:nth-child(2)')).toBe('صلاحيتان');
+
+    save();
+    await harness.fixture.whenStable();
+    http.expectNone('/api/staff-titles');
+    expect(text(el, '#title-name + app-field-errors')).toBe('هذا الحقل مطلوب.');
+
+    type(el.querySelector<HTMLInputElement>('#title-name')!, ' استقبال ');
+    el.querySelector<HTMLInputElement>('form.title input[data-permission="attendance"]')!.click();
+    el.querySelector<HTMLInputElement>('form.title input[data-permission="payments"]')!.click();
+    await harness.fixture.whenStable();
+    save();
+    const post = http.expectOne((r) => r.method === 'POST' && r.url === '/api/staff-titles');
+    expect(post.request.body).toEqual({ name: 'استقبال', permissions: ['payments', 'attendance'] });
+    post.flush({ errors: { name: ['duplicate'] } }, { status: 400, statusText: 'Bad Request' });
+    await harness.fixture.whenStable();
+    expect(text(el, '#title-name + app-field-errors')).toBe('هذه القيمة مستخدمة بالفعل.');
+
+    save();
+    http
+      .expectOne((r) => r.method === 'POST' && r.url === '/api/staff-titles')
+      .flush({ id: 8, name: 'استقبال', permissions: ['payments', 'attendance'], members: 0 });
+    http.expectOne('/api/staff-titles').flush([accountant]);
+    http.expectOne('/api/users').flush(managers);
+    await harness.fixture.whenStable();
+    expect(text(el, 'section.titles [role=status]')).toBe('تمت إضافة وظيفة استقبال.');
+    expect(el.querySelector<HTMLInputElement>('#title-name')!.value).toBe('');
+
+    // Editing starts from the title's own name and permissions.
+    el.querySelector<HTMLButtonElement>('tr[data-title="7"] button.edit')!.click();
+    await harness.fixture.whenStable();
+    expect(el.querySelector<HTMLInputElement>('#title-name')!.value).toBe('محاسب');
+    el.querySelector<HTMLInputElement>('form.title input[data-permission="expenses"]')!.click();
+    await harness.fixture.whenStable();
+    save();
+    const put = http.expectOne('/api/staff-titles/7');
+    expect([put.request.method, put.request.body]).toEqual([
+      'PUT',
+      { name: 'محاسب', permissions: ['payments', 'expenses', 'finance_reports'] },
+    ]);
+    put.flush({ ...accountant, permissions: put.request.body.permissions });
+    http.expectOne('/api/staff-titles').flush([accountant]);
+    http.expectOne('/api/users').flush(managers);
+    await harness.fixture.whenStable();
+
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+    el.querySelector<HTMLButtonElement>('tr[data-title="7"] button.danger')!.click();
+    await harness.fixture.whenStable();
+    expect(ask.mock.calls[0][0]).toContain('يحتفظ بصلاحياته');
+    http
+      .expectOne((r) => r.method === 'DELETE' && r.url === '/api/staff-titles/7')
+      .flush(accountant);
+    http.expectOne('/api/staff-titles').flush([]);
+    http.expectOne('/api/users').flush(managers);
+    await harness.fixture.whenStable();
+    expect(el.querySelector('table.staff-titles')).toBeNull();
+    expect(text(el, 'section.titles [role=status]')).toBe('تم حذف وظيفة محاسب.');
   });
 });
 

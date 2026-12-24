@@ -106,6 +106,8 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
 
     public DbSet<ExamResult> ExamResults => Set<ExamResult>();
 
+    public DbSet<StaffTitle> StaffTitles => Set<StaffTitle>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

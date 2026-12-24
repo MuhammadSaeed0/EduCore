@@ -13,6 +13,8 @@ import { PermissionKey, frontDesk, permissionList } from '../core/permissions';
 export async function signInAs(
   role: 'Manager' | 'Employee' | 'Teacher' | 'PlatformOperator' | 'PlatformSuperAdmin',
   permissions?: readonly PermissionKey[],
+  /** For a manager: how far their say reaches; the centre's owner unless given. */
+  managerLevel: 'owner' | 'master' | 'manager' = 'owner',
 ): Promise<CurrentUser> {
   const platform = role === 'PlatformOperator' || role === 'PlatformSuperAdmin';
   const user: CurrentUser = {
@@ -41,6 +43,7 @@ export async function signInAs(
             ? frontDesk
             : [])),
     ],
+    managerLevel: role === 'Manager' ? managerLevel : null,
   };
   const session = firstValueFrom(TestBed.inject(AuthService).session());
   TestBed.inject(HttpTestingController)

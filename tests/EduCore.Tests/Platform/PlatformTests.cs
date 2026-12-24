@@ -395,7 +395,8 @@ public sealed class PlatformTests(ApiFixture fixture)
         // An empty password keeps the current one.
         var edited = await ReadAsync<CentreDetail>(await ManagerAsync(admin, HttpMethod.Put, centre, id,
             new { fullName = " Sara ", email = "sara@x.test", phone = "01055556666", password = "" }));
-        Assert.Equal(new ManagerView(id, "Sara", "sara@x.test", "01055556666", true), Assert.Single(edited.Managers));
+        // The centre's first manager is its owner.
+        Assert.Equal(new ManagerView(id, "Sara", "sara@x.test", "01055556666", true, IsOwner: true), Assert.Single(edited.Managers));
         Assert.Equal(HttpStatusCode.OK, await SignInAsync(centre, "sara@x.test", TestUsers.Password));
         Assert.Equal(HttpStatusCode.OK, await SignInAsync(centre, "01055556666", TestUsers.Password));
         Assert.NotEqual(HttpStatusCode.OK, await SignInAsync(centre, $"manager@{centre.Slug}.test", TestUsers.Password));

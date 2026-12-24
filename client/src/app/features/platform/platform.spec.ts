@@ -525,7 +525,7 @@ describe('platform pages', () => {
       ).toEqual(['أحمد', 'a@alnoor.com', 'نشط']);
       expect(
         Array.from(manager.querySelectorAll('button')).map((b) => b.textContent!.trim()),
-      ).toEqual(['تعديل', 'إيقاف', 'حذف']);
+      ).toEqual(['تعديل', 'إيقاف', 'اجعله المدير الماستر الأساسي', 'حذف']);
     });
 
     it('adds a domain and clears the field; shows why one was refused', async () => {
@@ -720,6 +720,26 @@ describe('platform pages', () => {
       expect(back.request.body).toEqual({ active: true });
       back.flush(centre);
       expect(ask).toHaveBeenCalledTimes(1);
+    });
+
+    it('hands the centre to another manager as its owner', async () => {
+      const { harness, el } = await openDetail('managers');
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      button(managersSection(el), 'اجعله المدير الماستر الأساسي').click();
+      await harness.fixture.whenStable();
+      expect(ask.mock.calls[0][0]).toContain('يبقى مديرًا ماستر');
+      const put = http.expectOne('/api/platform/centres/5/managers/3/owner');
+      expect(put.request.method).toBe('PUT');
+      put.flush({ ...centre, managers: [{ ...centre.managers[0], isOwner: true }] });
+      await harness.fixture.whenStable();
+      const manager = el.querySelector('tr[data-manager="3"]')!;
+      expect(manager.querySelector('.badge.owner')!.textContent!.trim()).toBe(
+        'المدير الماستر الأساسي',
+      );
+      expect(manager.querySelector('button.make-owner')).toBeNull();
+      expect(managersSection(el).querySelector('[role="status"]')!.textContent).toContain(
+        'أصبح أحمد المدير الماستر الأساسي',
+      );
     });
 
     it('deletes a manager only after confirmation, and says why one must stay', async () => {

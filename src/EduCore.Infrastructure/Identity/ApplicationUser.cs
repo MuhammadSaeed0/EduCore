@@ -31,6 +31,18 @@ public class ApplicationUser : IdentityUser<int>
     public StaffRights Permissions { get; set; } = StaffPermissions.FrontDesk;
 
     /// <summary>
+    /// For a manager: an ordinary manager, a master manager, or the centre's owner (its first
+    /// manager). Only masters add or change managers; nobody changes the owner. Ordinary for everyone else.
+    /// </summary>
+    public ManagerLevel ManagerLevel { get; set; }
+
+    /// <summary>
+    /// For an employee: the job title whose permissions they have (<see cref="Permissions"/> holds a
+    /// copy, kept in step when the title changes). Null when the employee's permissions are their own.
+    /// </summary>
+    public int? TitleId { get; set; }
+
+    /// <summary>
     /// For a teacher's account (role <see cref="Roles.Teacher"/>): the centre's teacher it belongs to.
     /// Null for staff and platform administrators. One account per teacher.
     /// </summary>

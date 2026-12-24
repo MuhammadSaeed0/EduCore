@@ -68,6 +68,11 @@ public static class AuditActions
     public const string StaffReactivated = "settings.staff_reactivated";
     public const string StaffPasswordSet = "settings.staff_password_set";
     public const string StaffPermissionsSet = "settings.staff_permissions_set";
+    public const string StaffMasterSet = "settings.staff_master_set";
+    public const string StaffTitleSet = "settings.staff_title_set";
+    public const string StaffTitleAdded = "settings.staff_title_added";
+    public const string StaffTitleUpdated = "settings.staff_title_updated";
+    public const string StaffTitleRemoved = "settings.staff_title_removed";
     public const string TeacherAccountAdded = "settings.teacher_account_added";
     public const string TeacherAccountRemoved = "settings.teacher_account_removed";
     public const string TeacherAccountDeactivated = "settings.teacher_account_deactivated";
@@ -88,6 +93,7 @@ public static class AuditActions
     public const string ManagerDeactivated = "platform.manager_deactivated";
     public const string ManagerReactivated = "platform.manager_reactivated";
     public const string ManagerRemoved = "platform.manager_removed";
+    public const string ManagerOwnerSet = "platform.manager_owner_set";
     public const string LimitSet = "platform.limit_set";
     public const string BackupTaken = "platform.backup_taken";
 

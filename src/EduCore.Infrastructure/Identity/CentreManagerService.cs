@@ -92,6 +92,34 @@ public sealed class CentreManagerService(
         }, cancellationToken);
     }
 
+    /// <summary>
+    /// Makes a manager the centre's owner, e.g. when the owner left. The previous owner stays a
+    /// master manager.
+    /// </summary>
+    public Task<Result<bool>> SetOwnerAsync(int userId, CancellationToken cancellationToken = default) =>
+        ChangeAsync(userId, async user =>
+        {
+            if (user.ManagerLevel == ManagerLevel.Owner)
+            {
+                return Result<bool>.Ok(true);
+            }
+
+            var centreId = tenant.CentreId;
+            var previous = await users.Users.FirstOrDefaultAsync(
+                u => u.CentreId == centreId && u.ManagerLevel == ManagerLevel.Owner, cancellationToken);
+            if (previous is not null)
+            {
+                previous.ManagerLevel = ManagerLevel.Master;
+                Check(await users.UpdateAsync(previous));
+            }
+
+            user.ManagerLevel = ManagerLevel.Owner;
+            Check(await users.UpdateAsync(user));
+            await audit.RecordNowAsync(
+                AuditActions.ManagerOwnerSet, "user", user.Id, new { user.FullName, Previous = previous?.FullName }, cancellationToken);
+            return Result<bool>.Ok(true);
+        }, cancellationToken);
+
     public async Task<Result<bool>> DeleteAsync(int userId, CancellationToken cancellationToken = default)
     {
         try

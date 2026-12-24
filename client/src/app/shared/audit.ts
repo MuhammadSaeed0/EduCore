@@ -76,6 +76,11 @@ export const actionNames: Record<string, string> = {
   'settings.staff_reactivated': 'تفعيل حساب',
   'settings.staff_password_set': 'كلمة مرور مؤقتة لحساب',
   'settings.staff_permissions_set': 'تغيير صلاحيات موظف',
+  'settings.staff_master_set': 'تغيير المدير الماستر',
+  'settings.staff_title_set': 'تغيير وظيفة موظف',
+  'settings.staff_title_added': 'إضافة وظيفة',
+  'settings.staff_title_updated': 'تعديل وظيفة',
+  'settings.staff_title_removed': 'حذف وظيفة',
   'settings.teacher_account_added': 'إضافة حساب مدرس',
   'settings.teacher_account_removed': 'حذف حساب مدرس',
   'settings.teacher_account_deactivated': 'إيقاف حساب مدرس',
@@ -96,6 +101,7 @@ export const actionNames: Record<string, string> = {
   'platform.manager_deactivated': 'إيقاف مدير',
   'platform.manager_reactivated': 'تفعيل مدير',
   'platform.manager_removed': 'حذف مدير',
+  'platform.manager_owner_set': 'تعيين المدير الماستر الأساسي',
   'platform.limit_set': 'تغيير حد',
   'platform.backup_taken': 'نسخة احتياطية من المنصة',
   'platform.billing_period_added': 'إضافة فترة اشتراك',
@@ -297,6 +303,17 @@ function describe(item: AuditItem): string {
       return `${text(d['fullName'])}: من ${roleName(text(d['from']))} إلى ${roleName(text(d['to']))}`;
     case 'settings.staff_permissions_set':
       return staffPermissionsChange(text(d['fullName']), d['added'], d['removed']);
+    case 'settings.staff_master_set':
+      return `${text(d['fullName'])}: ${d['master'] ? 'أصبح مدير ماستر' : 'أصبح مديرًا عاديًا'}`;
+    case 'settings.staff_title_set':
+      return `${text(d['fullName'])}: ${text(d['title']) || 'صلاحيات خاصة'}`;
+    case 'settings.staff_title_added':
+    case 'settings.staff_title_removed':
+      return text(d['name']);
+    case 'settings.staff_title_updated':
+      return staffPermissionsChange(text(d['name']), d['added'], d['removed']);
+    case 'platform.manager_owner_set':
+      return text(d['fullName']);
     case 'settings.staff_removed':
     case 'settings.staff_deactivated':
     case 'settings.staff_reactivated':

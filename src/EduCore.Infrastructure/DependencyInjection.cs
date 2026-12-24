@@ -72,6 +72,7 @@ public static class DependencyInjection
         services.AddScoped<ChargeService>();
         services.AddScoped<PaymentService>();
         services.AddScoped<StaffService>();
+        services.AddScoped<StaffTitleService>();
         services.AddScoped<StaffAccess>();
         services.AddScoped<TeacherAccountService>();
         services.AddScoped<Teaching.TeacherScope>();

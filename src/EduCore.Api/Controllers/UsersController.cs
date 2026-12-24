@@ -37,7 +37,37 @@ public sealed class UsersController(StaffService staff) : EduCoreControllerBase
     public async Task<ActionResult<StaffView>> SetPermissions(int id, StaffPermissionsInput request, CancellationToken cancellationToken) =>
         FromResult(await staff.SetPermissionsAsync(id, request, CurrentActor().UserId, cancellationToken));
 
+    [HttpPut("{id:int}/master")]
+    public async Task<ActionResult<StaffView>> SetMaster(int id, StaffMasterInput request, CancellationToken cancellationToken) =>
+        FromResult(await staff.SetMasterAsync(id, request, CurrentActor().UserId, cancellationToken));
+
+    [HttpPut("{id:int}/title")]
+    public async Task<ActionResult<StaffView>> SetTitle(int id, StaffTitleInput request, CancellationToken cancellationToken) =>
+        FromResult(await staff.SetTitleAsync(id, request, CurrentActor().UserId, cancellationToken));
+
     [HttpPut("{id:int}/password")]
     public async Task<ActionResult<StaffView>> SetPassword(int id, StaffPasswordInput request, CancellationToken cancellationToken) =>
         FromResult(await staff.SetPasswordAsync(id, request, CurrentActor().UserId, cancellationToken));
+}
+
+/// <summary>The centre's job titles for employees and what each may do. Managers only.</summary>
+[ApiController]
+[Route("api/staff-titles")]
+[Authorize(Roles = Roles.Manager)]
+public sealed class StaffTitlesController(StaffTitleService titles) : EduCoreControllerBase
+{
+    [HttpGet]
+    public Task<IReadOnlyList<StaffTitleView>> List(CancellationToken cancellationToken) => titles.ListAsync(cancellationToken);
+
+    [HttpPost]
+    public async Task<ActionResult<StaffTitleView>> Add(StaffTitleEdit request, CancellationToken cancellationToken) =>
+        FromResult(await titles.AddAsync(request, cancellationToken), created: true);
+
+    [HttpPut("{id:int}")]
+    public async Task<ActionResult<StaffTitleView>> Update(int id, StaffTitleEdit request, CancellationToken cancellationToken) =>
+        FromResult(await titles.UpdateAsync(id, request, cancellationToken));
+
+    [HttpDelete("{id:int}")]
+    public async Task<ActionResult<StaffTitleView>> Delete(int id, CancellationToken cancellationToken) =>
+        FromResult(await titles.DeleteAsync(id, cancellationToken));
 }

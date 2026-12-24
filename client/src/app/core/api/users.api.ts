@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { NewStaffInput, StaffDetailsInput, StaffUser } from './models';
+import { NewStaffInput, StaffDetailsInput, StaffTitle, StaffUser } from './models';
 
 /** The centre's staff accounts (managers only). */
 @Injectable({ providedIn: 'root' })
@@ -40,5 +40,43 @@ export class UsersApi {
 
   setPassword(id: number, password: string): Observable<StaffUser> {
     return this.http.put<StaffUser>(`/api/users/${id}/password`, { password });
+  }
+
+  /** The owner only: makes a manager a master manager, or an ordinary one again. */
+  setMaster(id: number, master: boolean): Observable<StaffUser> {
+    return this.http.put<StaffUser>(`/api/users/${id}/master`, { master });
+  }
+
+  /** Gives an employee a job title (its permissions), or null for permissions of their own. */
+  setTitle(id: number, titleId: number | null): Observable<StaffUser> {
+    return this.http.put<StaffUser>(`/api/users/${id}/title`, { titleId });
+  }
+}
+
+/** The input for a job title: its name and its whole set of permissions. */
+export interface StaffTitleInput {
+  name: string;
+  permissions: readonly string[];
+}
+
+/** The centre's job titles for employees (managers only). */
+@Injectable({ providedIn: 'root' })
+export class StaffTitlesApi {
+  private readonly http = inject(HttpClient);
+
+  list(): Observable<StaffTitle[]> {
+    return this.http.get<StaffTitle[]>('/api/staff-titles');
+  }
+
+  add(input: StaffTitleInput): Observable<StaffTitle> {
+    return this.http.post<StaffTitle>('/api/staff-titles', input);
+  }
+
+  update(id: number, input: StaffTitleInput): Observable<StaffTitle> {
+    return this.http.put<StaffTitle>(`/api/staff-titles/${id}`, input);
+  }
+
+  delete(id: number): Observable<StaffTitle> {
+    return this.http.delete<StaffTitle>(`/api/staff-titles/${id}`);
   }
 }

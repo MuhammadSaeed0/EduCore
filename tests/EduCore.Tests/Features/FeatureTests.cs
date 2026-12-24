@@ -260,6 +260,8 @@ public sealed class FeatureTests(ApiFixture fixture)
         // actions name their features one by one.
         typeof(TeacherPortalController),
         typeof(UsersController),
+        // Job titles belong with the staff accounts.
+        typeof(StaffTitlesController),
         // A copy of the centre's own data is part of every plan: it is the centre's data.
         typeof(CentreExportController),
     ];

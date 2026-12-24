@@ -248,7 +248,12 @@ function readTab(value: string | null): CentreTab {
                 <tbody>
                   @for (m of c.managers; track m.id) {
                     <tr [attr.data-manager]="m.id">
-                      <td>{{ m.fullName }}</td>
+                      <td>
+                        {{ m.fullName }}
+                        @if (m.isOwner) {
+                          <span class="badge owner">المدير الماستر الأساسي</span>
+                        }
+                      </td>
                       <td dir="ltr">{{ m.email ?? m.phone }}</td>
                       <td>{{ m.isActive ? 'نشط' : 'موقوف' }}</td>
                       <td class="row-actions">
@@ -268,6 +273,16 @@ function readTab(value: string | null): CentreTab {
                         >
                           {{ m.isActive ? 'إيقاف' : 'تفعيل' }}
                         </button>
+                        @if (!m.isOwner && m.isActive) {
+                          <button
+                            type="button"
+                            class="secondary make-owner"
+                            [disabled]="busy()"
+                            (click)="makeOwner(c, m)"
+                          >
+                            اجعله المدير الماستر الأساسي
+                          </button>
+                        }
                         <button
                           type="button"
                           class="danger"
@@ -639,6 +654,19 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
     );
     if (ok) {
       this.changeManager(this.api.deleteManager(c.id, m.id), `تم حذف حساب ${m.fullName}.`);
+    }
+  }
+
+  async makeOwner(c: PlatformCentre, m: PlatformManager): Promise<void> {
+    const ok = await this.confirm.ask(
+      `جعل ${m.fullName} المدير الماستر الأساسي للسنتر؟ المدير الأساسي الحالي يبقى مديرًا ماستر.`,
+      'تأكيد',
+    );
+    if (ok) {
+      this.changeManager(
+        this.api.setManagerOwner(c.id, m.id),
+        `أصبح ${m.fullName} المدير الماستر الأساسي.`,
+      );
     }
   }
 

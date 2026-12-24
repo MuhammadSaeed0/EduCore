@@ -96,6 +96,18 @@ public static class ErrorCodes
     /// <summary>The signed-in person is no longer an active manager of the centre (changed meanwhile).</summary>
     public const string NotManager = "not_manager";
     public const string IsManager = "is_manager";
+
+    /// <summary>Only a master manager (or the owner) adds or changes managers.</summary>
+    public const string NotMaster = "not_master";
+
+    /// <summary>Only the centre's owner makes or unmakes master managers.</summary>
+    public const string NotOwner = "not_owner";
+
+    /// <summary>Nobody changes the centre's owner.</summary>
+    public const string IsOwner = "is_owner";
+
+    /// <summary>The account is an employee's, and the change is for managers only.</summary>
+    public const string IsEmployee = "is_employee";
     public const string PermissionDenied = "permission_denied";
     public const string TooLong = "too_long";
     public const string OutOfRange = "out_of_range";

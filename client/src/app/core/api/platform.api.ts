@@ -89,6 +89,14 @@ export class PlatformApi {
     return this.http.delete<PlatformCentre>(`${this.base}/centres/${id}/managers/${managerId}`);
   }
 
+  /** Hands the centre's ownership to this manager; the previous owner stays a master manager. */
+  setManagerOwner(id: number, managerId: number): Observable<PlatformCentre> {
+    return this.http.put<PlatformCentre>(
+      `${this.base}/centres/${id}/managers/${managerId}/owner`,
+      {},
+    );
+  }
+
   /** What the platform bills every centre, with this month's totals. */
   billing(): Observable<BillingOverview> {
     return this.http.get<BillingOverview>(`${this.base}/billing`);

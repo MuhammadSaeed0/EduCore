@@ -16,8 +16,10 @@ public sealed record LoginRequest(string? Login, string? Password);
 
 /// <param name="Permissions">What the person may do (keys of <see cref="StaffPermissions"/>): every key for a
 /// manager, none on the platform. For the menu and buttons only; the server checks each request.</param>
+/// <param name="ManagerLevel">For a centre manager: owner, master or manager; null for everyone else.</param>
 public sealed record CurrentUserResponse(
-    int Id, string FullName, string? Email, string? Phone, IReadOnlyList<string> Roles, bool IsPlatformAdmin, IReadOnlyList<string> Permissions);
+    int Id, string FullName, string? Email, string? Phone, IReadOnlyList<string> Roles, bool IsPlatformAdmin, IReadOnlyList<string> Permissions,
+    string? ManagerLevel = null);
 
 public sealed record SessionResponse(bool Authenticated, CurrentUserResponse? User);
 
@@ -183,7 +185,8 @@ public sealed class AuthController(
         var permissions = user.IsPlatformAdmin || user.IsTeacherAccount ? StaffRights.None
             : roles.Contains(Roles.Manager) ? StaffPermissions.Everything
             : user.Permissions;
-        return new(user.Id, user.FullName, user.Email, user.PhoneNumber, [.. roles], user.IsPlatformAdmin, StaffPermissions.Keys(permissions));
+        var level = !user.IsPlatformAdmin && roles.Contains(Roles.Manager) ? ManagerLevels.Key(user.ManagerLevel) : null;
+        return new(user.Id, user.FullName, user.Email, user.PhoneNumber, [.. roles], user.IsPlatformAdmin, StaffPermissions.Keys(permissions), level);
     }
 
     private ObjectResult InvalidCredentials() => Problem(

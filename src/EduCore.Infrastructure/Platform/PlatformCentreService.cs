@@ -31,7 +31,8 @@ public sealed record CentreSummary(
 
 public sealed record DomainView(int Id, string HostName, bool IsPrimary);
 
-public sealed record ManagerView(int Id, string FullName, string? Email, string? Phone, bool IsActive);
+/// <param name="IsOwner">The centre's owner: its first manager, a master manager nobody in the centre may change.</param>
+public sealed record ManagerView(int Id, string FullName, string? Email, string? Phone, bool IsActive, bool IsOwner = false);
 
 public sealed record CentreDetail(
     int Id,
@@ -118,7 +119,7 @@ public sealed partial class PlatformCentreService(
                 join role in db.Roles on userRole.RoleId equals role.Id
                 where user.CentreId == id && role.Name == Roles.Manager
                 orderby user.FullName
-                select new ManagerView(user.Id, user.FullName, user.Email, user.PhoneNumber, user.IsActive))
+                select new ManagerView(user.Id, user.FullName, user.Email, user.PhoneNumber, user.IsActive, user.ManagerLevel == ManagerLevel.Owner))
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
@@ -376,7 +377,7 @@ public sealed partial class PlatformCentreService(
         var user = result.User!;
         audit.RecordFor(id, AuditActions.ManagerAdded, "user", user.Id, new { user.FullName });
         await db.SaveChangesAsync(cancellationToken);
-        return Result<ManagerView>.Ok(new ManagerView(user.Id, user.FullName, user.Email, user.PhoneNumber, user.IsActive));
+        return Result<ManagerView>.Ok(new ManagerView(user.Id, user.FullName, user.Email, user.PhoneNumber, user.IsActive, user.ManagerLevel == ManagerLevel.Owner));
     }
 
     private async Task<Result<CentreDetail>> ChangeAsync(

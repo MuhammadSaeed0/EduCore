@@ -89,6 +89,23 @@ export interface StaffUser {
   isActive: boolean;
   /** What the account may do (permission keys); every key for a manager. */
   permissions: string[];
+  /** For a manager: the centre's owner, a master manager or an ordinary one. Null for an employee. */
+  level?: ManagerLevel | null;
+  /** For an employee: the job title whose permissions they have, if any. */
+  titleId?: number | null;
+  titleName?: string | null;
+}
+
+/** How far a manager's say reaches: the owner and master managers also run the managers. */
+export type ManagerLevel = 'owner' | 'master' | 'manager';
+
+/** A job title for employees (an accountant, the front desk...) and what it may do. */
+export interface StaffTitle {
+  id: number;
+  name: string;
+  permissions: string[];
+  /** How many accounts have it. */
+  members: number;
 }
 
 export interface StaffDetailsInput {
@@ -100,6 +117,8 @@ export interface StaffDetailsInput {
 export interface NewStaffInput extends StaffDetailsInput {
   role: string;
   password: string;
+  /** For an employee: a job title to start with. */
+  titleId?: number | null;
 }
 
 export interface StudentListItem {
@@ -608,6 +627,8 @@ export interface PlatformManager {
   email: string | null;
   phone: string | null;
   isActive: boolean;
+  /** The centre's first manager: only they make master managers. */
+  isOwner?: boolean;
 }
 
 export interface PlatformCentre {

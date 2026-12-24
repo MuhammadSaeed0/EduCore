@@ -157,6 +157,10 @@ public sealed class PlatformController(PlatformCentreService centres, AuditLog a
     public Task<ActionResult<CentreDetail>> SetManagerActive(int id, int userId, ManagerActiveInput request, CancellationToken cancellationToken) =>
         ChangeManagerAsync(id, managers => managers.SetActiveAsync(userId, request, cancellationToken), cancellationToken);
 
+    [HttpPut("centres/{id:int}/managers/{userId:int}/owner")]
+    public Task<ActionResult<CentreDetail>> SetManagerOwner(int id, int userId, CancellationToken cancellationToken) =>
+        ChangeManagerAsync(id, managers => managers.SetOwnerAsync(userId, cancellationToken), cancellationToken);
+
     [HttpDelete("centres/{id:int}/managers/{userId:int}")]
     public Task<ActionResult<CentreDetail>> DeleteManager(int id, int userId, CancellationToken cancellationToken) =>
         ChangeManagerAsync(id, managers => managers.DeleteAsync(userId, cancellationToken), cancellationToken);
