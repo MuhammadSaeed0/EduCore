@@ -193,6 +193,36 @@ const imageNames: Record<string, string> = {
   'settings.login_image_removed': 'صورة صفحة الدخول',
 };
 
+/** The parts of the centre's look one save can change, by the name the server records. */
+const brandingSections: [string, string][] = [
+  ['General', 'التخطيط والدخول'],
+  ['Colors', 'الألوان الأساسية'],
+  ['TextColors', 'ألوان النصوص والخلفيات'],
+  ['Fonts', 'الخطوط'],
+  ['Shape', 'الشكل والحواف'],
+  ['Themes', 'التصميمات المتاحة'],
+];
+
+/** Older entries hold the main colour alone; newer ones hold each part that was saved. */
+function brandingChange(d: Details): string {
+  const colour = (value: unknown): string => text(value) || 'اللون الافتراضي';
+  if ('primaryColor' in d) {
+    return colour(d['primaryColor']);
+  }
+  // Isolated, so the code keeps its "#" in front inside the Arabic line.
+  const code = (value: unknown): string =>
+    text(value) ? `\u2066${text(value)}\u2069` : colour(null);
+  const colors = d['Colors'];
+  const parts = brandingSections
+    .filter(([key]) => key in d)
+    .map(([key, name]) =>
+      key === 'Colors' && colors && typeof colors === 'object'
+        ? `${name}: ${code((colors as Details)['primaryColor'])}`
+        : name,
+    );
+  return parts.join('، ') || colour(null);
+}
+
 /**
  * One line in Arabic describing what the entry changed. Never empty: an entry with
  * nothing to add falls back to what it acted on.
@@ -296,7 +326,7 @@ function describe(item: AuditItem): string {
     case 'settings.login_image_removed':
       return imageNames[item.action];
     case 'settings.branding_set':
-      return text(d['primaryColor']) || 'اللون الافتراضي';
+      return brandingChange(d);
     case 'settings.staff_added':
       return `${text(d['fullName'])}، ${roleName(text(d['role']))}`;
     case 'settings.staff_role_set':

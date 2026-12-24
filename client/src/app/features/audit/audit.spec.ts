@@ -234,6 +234,23 @@ describe('audit descriptions', () => {
         }),
       ),
     ).toBe('#0e7c66');
+    // Newer entries hold each part of the look that was saved.
+    const look = (details: object) =>
+      describeAudit(entry({ action: 'settings.branding_set', details: JSON.stringify(details) }));
+    expect(
+      look({ Colors: { primaryColor: '#7a1f5c', primaryHoverColor: null, accentColor: null } }),
+    ).toBe('الألوان الأساسية: \u2066#7a1f5c\u2069');
+    expect(
+      look({ Colors: { primaryColor: null, primaryHoverColor: null, accentColor: null } }),
+    ).toBe('الألوان الأساسية: اللون الافتراضي');
+    expect(look({ Fonts: { font: null, fontSize: 15, lineHeight: 160 } })).toBe('الخطوط');
+    expect(look({ TextColors: null })).toBe('ألوان النصوص والخلفيات');
+    expect(
+      look({
+        General: { layout: 'Sidebar', loginStyle: 'Card', receiptFooter: null },
+        Shape: { radius: 8, density: 'Comfortable', shadow: null },
+      }),
+    ).toBe('التخطيط والدخول، الشكل والحواف');
     expect(
       describeAudit(
         entry({
