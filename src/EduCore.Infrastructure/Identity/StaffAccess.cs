@@ -27,7 +27,7 @@ public sealed class StaffAccess(EduCoreDbContext db, ICurrentActor actor, ITenan
         {
             var centreId = tenant.CentreId;
             var row = await db.Users.AsNoTracking()
-                .Where(u => u.Id == current.UserId && u.CentreId == centreId && u.IsActive)
+                .Where(u => u.Id == current.UserId && u.CentreId == centreId && u.IsActive && u.TeacherId == null)
                 .Select(u => new
                 {
                     u.Permissions,

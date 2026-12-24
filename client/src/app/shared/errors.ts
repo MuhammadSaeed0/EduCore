@@ -97,6 +97,10 @@ export function readApiFailure(error: unknown): ApiFailure {
         // The server names the missing permission and who can give it.
         return { fields: {}, general: body.message };
       }
+      if (body?.code === 'no_teacher') {
+        // A teacher's account turned off, or the teacher archived, while signed in.
+        return { fields: {}, general: 'حساب المدرس موقوف حاليًا. تواصل مع إدارة السنتر.' };
+      }
       return body?.code === 'feature_disabled'
         ? { fields: {}, general: 'هذه الميزة غير مفعلة لهذا السنتر.' }
         : { fields: {}, general: 'ليس لديك صلاحية لتنفيذ هذا الإجراء.' };

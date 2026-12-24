@@ -180,7 +180,7 @@ public sealed class AuthController(
     private async Task<CurrentUserResponse> ToResponseAsync(ApplicationUser user)
     {
         var roles = await userManager.GetRolesAsync(user);
-        var permissions = user.IsPlatformAdmin ? StaffRights.None
+        var permissions = user.IsPlatformAdmin || user.IsTeacherAccount ? StaffRights.None
             : roles.Contains(Roles.Manager) ? StaffPermissions.Everything
             : user.Permissions;
         return new(user.Id, user.FullName, user.Email, user.PhoneNumber, [.. roles], user.IsPlatformAdmin, StaffPermissions.Keys(permissions));

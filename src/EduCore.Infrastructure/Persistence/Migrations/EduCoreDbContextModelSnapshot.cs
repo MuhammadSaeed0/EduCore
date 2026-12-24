@@ -1805,6 +1805,12 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<bool>("ShowStudentPhones")
+                        .HasColumnType("bit");
+
+                    b.Property<int?>("TeacherId")
+                        .HasColumnType("int");
+
                     b.Property<bool>("TwoFactorEnabled")
                         .HasColumnType("bit");
 
@@ -1829,6 +1835,10 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.HasIndex(new[] { "CentreId", "PhoneNumber" }, "IX_Users_CentreId_PhoneNumber")
                         .IsUnique()
                         .HasFilter("[PhoneNumber] IS NOT NULL");
+
+                    b.HasIndex(new[] { "CentreId", "TeacherId" }, "IX_Users_CentreId_TeacherId")
+                        .IsUnique()
+                        .HasFilter("[TeacherId] IS NOT NULL");
 
                     b.ToTable("Users", null, t =>
                         {
@@ -1913,6 +1923,13 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                             ConcurrencyStamp = "educore-role-4",
                             Name = "PlatformSuperAdmin",
                             NormalizedName = "PLATFORMSUPERADMIN"
+                        },
+                        new
+                        {
+                            Id = 5,
+                            ConcurrencyStamp = "educore-role-5",
+                            Name = "Teacher",
+                            NormalizedName = "TEACHER"
                         });
                 });
 
@@ -2522,6 +2539,12 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.HasOne("EduCore.Domain.Centres.Centre", "Centre")
                         .WithMany()
                         .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("EduCore.Domain.Academics.Teacher", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId", "TeacherId")
+                        .HasPrincipalKey("CentreId", "Id")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Centre");

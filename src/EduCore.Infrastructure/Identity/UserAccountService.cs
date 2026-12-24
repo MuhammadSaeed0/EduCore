@@ -29,6 +29,21 @@ public sealed class UserAccountService(UserManager<ApplicationUser> users, EduCo
             : Task.FromResult(AccountResult.Fail("invalid_role"));
     }
 
+    /// <summary>A teacher's own account (role <see cref="Roles.Teacher"/>), linked to the centre's teacher.</summary>
+    public Task<AccountResult> CreateTeacherUserAsync(
+        int centreId, int teacherId, NewUser user, bool showStudentPhones, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        return user.Role == Roles.Teacher
+            ? CreateAsync(centreId, user, cancellationToken, u =>
+            {
+                u.TeacherId = teacherId;
+                u.Permissions = StaffRights.None;
+                u.ShowStudentPhones = showStudentPhones;
+            })
+            : Task.FromResult(AccountResult.Fail("invalid_role"));
+    }
+
     public Task<AccountResult> CreatePlatformAdminAsync(NewUser user, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(user);
@@ -190,7 +205,8 @@ public sealed class UserAccountService(UserManager<ApplicationUser> users, EduCo
         return new Profile(fullName, email, phone, errors);
     }
 
-    private async Task<AccountResult> CreateAsync(int? centreId, NewUser input, CancellationToken cancellationToken)
+    private async Task<AccountResult> CreateAsync(
+        int? centreId, NewUser input, CancellationToken cancellationToken, Action<ApplicationUser>? configure = null)
     {
         var profile = await CheckAsync(centreId, input.FullName, input.Email, input.Phone, exceptId: null, cancellationToken);
         if (profile.Errors.Count > 0)
@@ -207,6 +223,7 @@ public sealed class UserAccountService(UserManager<ApplicationUser> users, EduCo
             PhoneNumber = profile.Phone,
             IsActive = true,
         };
+        configure?.Invoke(user);
 
         var created = await users.CreateAsync(user, input.Password);
         if (!created.Succeeded)

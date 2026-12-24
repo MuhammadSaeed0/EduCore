@@ -9,11 +9,20 @@ import { ConfirmService } from '../../shared/confirm';
 import { FieldErrors, readApiFailure } from '../../shared/errors';
 import { FieldErrorsComponent } from '../../shared/field-errors';
 import { phoneSearchDigits, toWesternDigits } from '../../shared/format';
+import { TeacherAccountComponent } from './teacher-account';
 
-/** Teachers of the centre. Everyone can view; managers add, edit, archive and restore. */
+/**
+ * Teachers of the centre. Everyone can view; managers add, edit, archive and restore, and run each
+ * teacher's own sign-in account.
+ */
 @Component({
   selector: 'app-teachers-page',
-  imports: [CardLabelsDirective, ReactiveFormsModule, FieldErrorsComponent],
+  imports: [
+    CardLabelsDirective,
+    ReactiveFormsModule,
+    FieldErrorsComponent,
+    TeacherAccountComponent,
+  ],
   template: `
     <div class="page-header">
       <h1>المدرسون</h1>
@@ -76,6 +85,10 @@ import { phoneSearchDigits, toWesternDigits } from '../../shared/format';
       </form>
     }
 
+    @if (accountFor(); as t) {
+      <app-teacher-account [teacher]="t" (closed)="accountFor.set(null)" />
+    }
+
     <div class="toolbar">
       <label class="search">
         <span class="visually-hidden">بحث</span>
@@ -121,6 +134,7 @@ import { phoneSearchDigits, toWesternDigits } from '../../shared/format';
                 <button type="button" class="link" (click)="toggleActive(teacher)">
                   {{ teacher.isActive ? 'أرشفة' : 'استرجاع' }}
                 </button>
+                <button type="button" class="link" (click)="openAccount(teacher)">الحساب</button>
               </td>
             }
           </tr>
@@ -147,6 +161,8 @@ export class TeachersPage implements OnInit {
   protected readonly errors = signal<FieldErrors>({});
   protected readonly general = signal<string | null>(null);
   protected readonly listError = signal<string | null>(null);
+  /** The teacher whose sign-in account is open. */
+  protected readonly accountFor = signal<Teacher | null>(null);
   protected readonly form = inject(NonNullableFormBuilder).group({
     fullName: '',
     phone: '',
@@ -239,9 +255,20 @@ export class TeachersPage implements OnInit {
       return;
     }
     this.api.setActive(teacher.id, !teacher.isActive).subscribe({
-      next: () => this.load(),
+      next: (updated) => {
+        // Archiving turns the teacher's account off on the server: show it as it is now.
+        if (this.accountFor()?.id === updated.id) {
+          this.accountFor.set(updated);
+        }
+        this.load();
+      },
       error: (error: unknown) => this.listError.set(readApiFailure(error).general),
     });
+  }
+
+  protected openAccount(teacher: Teacher): void {
+    this.formOpen.set(false);
+    this.accountFor.set(teacher);
   }
 
   private openForm(): void {

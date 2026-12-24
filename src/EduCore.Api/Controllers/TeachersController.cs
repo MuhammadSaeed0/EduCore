@@ -38,4 +38,41 @@ public sealed class TeachersController(TeacherService teachers) : EduCoreControl
     [Authorize(Roles = Roles.Manager)]
     public async Task<ActionResult<TeacherView>> Restore(int id, CancellationToken cancellationToken) =>
         FromResult(await teachers.SetActiveAsync(id, true, cancellationToken));
+
+    // The teacher's own sign-in account (managers only).
+
+    [HttpGet("{id:int}/account")]
+    [Authorize(Roles = Roles.Manager)]
+    public async Task<ActionResult<TeacherAccountView>> Account(int id, [FromServices] TeacherAccountService accounts, CancellationToken cancellationToken) =>
+        FromResult(await accounts.GetAsync(id, cancellationToken));
+
+    [HttpPost("{id:int}/account")]
+    [Authorize(Roles = Roles.Manager)]
+    public async Task<ActionResult<TeacherAccountView>> CreateAccount(
+        int id, TeacherAccountInput request, [FromServices] TeacherAccountService accounts, CancellationToken cancellationToken) =>
+        FromResult(await accounts.CreateAsync(id, request, CurrentActor().UserId, cancellationToken), created: true);
+
+    [HttpPut("{id:int}/account/active")]
+    [Authorize(Roles = Roles.Manager)]
+    public async Task<ActionResult<TeacherAccountView>> SetAccountActive(
+        int id, StaffActiveInput request, [FromServices] TeacherAccountService accounts, CancellationToken cancellationToken) =>
+        FromResult(await accounts.SetActiveAsync(id, request, CurrentActor().UserId, cancellationToken));
+
+    [HttpPut("{id:int}/account/password")]
+    [Authorize(Roles = Roles.Manager)]
+    public async Task<ActionResult<TeacherAccountView>> SetAccountPassword(
+        int id, StaffPasswordInput request, [FromServices] TeacherAccountService accounts, CancellationToken cancellationToken) =>
+        FromResult(await accounts.SetPasswordAsync(id, request, CurrentActor().UserId, cancellationToken));
+
+    [HttpPut("{id:int}/account/phones")]
+    [Authorize(Roles = Roles.Manager)]
+    public async Task<ActionResult<TeacherAccountView>> SetAccountPhones(
+        int id, TeacherPhonesInput request, [FromServices] TeacherAccountService accounts, CancellationToken cancellationToken) =>
+        FromResult(await accounts.SetPhonesAsync(id, request, CurrentActor().UserId, cancellationToken));
+
+    [HttpDelete("{id:int}/account")]
+    [Authorize(Roles = Roles.Manager)]
+    public async Task<ActionResult<TeacherAccountView>> DeleteAccount(
+        int id, [FromServices] TeacherAccountService accounts, CancellationToken cancellationToken) =>
+        FromResult(await accounts.DeleteAsync(id, CurrentActor().UserId, cancellationToken));
 }

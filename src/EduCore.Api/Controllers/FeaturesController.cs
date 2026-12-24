@@ -5,9 +5,9 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace EduCore.Api.Controllers;
 
-/// <summary>The centre's plan and features. Managers switch features of their plan on or off.</summary>
+/// <summary>The centre's plan and features (teachers read them too, for their menu). Managers switch features of their plan on or off.</summary>
 [ApiController]
-[Authorize(Roles = Roles.Staff)]
+[Authorize(Roles = Roles.StaffOrTeacher)]
 [Route("api/features")]
 public sealed class FeaturesController(FeatureService features) : EduCoreControllerBase
 {

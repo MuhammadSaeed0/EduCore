@@ -131,7 +131,14 @@ interface Mark {
                   [class.invalid]="invalid().has(row.studentId)"
                 >
                   <td>
-                    <a [routerLink]="['/students', row.studentId]">{{ row.studentName }}</a>
+                    <a
+                      [routerLink]="
+                        auth.isTeacher()
+                          ? ['/groups', e.groupId, 'students', row.studentId]
+                          : ['/students', row.studentId]
+                      "
+                      >{{ row.studentName }}</a
+                    >
                   </td>
                   <td>
                     <input
@@ -186,7 +193,10 @@ export class ExamSheetPage implements OnInit, HasUnsavedChanges {
   private readonly router = inject(Router);
   protected readonly auth = inject(AuthService);
   /** Editing the exam and its marks needs the exams permission; everyone can read them. */
-  protected readonly canEdit = computed(() => this.auth.can(Permission.exams));
+  /** A teacher enters marks for their own groups' exams (the server refuses any other). */
+  protected readonly canEdit = computed(
+    () => this.auth.can(Permission.exams) || this.auth.isTeacher(),
+  );
 
   private readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
   protected readonly today = inject(Clock).today();

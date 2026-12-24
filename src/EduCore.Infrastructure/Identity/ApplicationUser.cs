@@ -30,5 +30,16 @@ public class ApplicationUser : IdentityUser<int>
     /// <summary>What an employee may do (managers have everything whatever this holds).</summary>
     public StaffRights Permissions { get; set; } = StaffPermissions.FrontDesk;
 
+    /// <summary>
+    /// For a teacher's account (role <see cref="Roles.Teacher"/>): the centre's teacher it belongs to.
+    /// Null for staff and platform administrators. One account per teacher.
+    /// </summary>
+    public int? TeacherId { get; set; }
+
+    /// <summary>For a teacher's account: whether the manager lets the teacher see students' phone numbers.</summary>
+    public bool ShowStudentPhones { get; set; }
+
     public bool IsPlatformAdmin => CentreId is null;
+
+    public bool IsTeacherAccount => TeacherId is not null;
 }

@@ -73,6 +73,9 @@ public static class DependencyInjection
         services.AddScoped<PaymentService>();
         services.AddScoped<StaffService>();
         services.AddScoped<StaffAccess>();
+        services.AddScoped<TeacherAccountService>();
+        services.AddScoped<Teaching.TeacherScope>();
+        services.AddScoped<Teaching.TeacherPortalService>();
         services.AddScoped<CentreManagerService>();
         services.AddScoped<BillingReportService>();
         services.AddScoped<ReminderService>();

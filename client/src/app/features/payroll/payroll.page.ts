@@ -10,8 +10,8 @@ import {
   PayrollStatement,
   Payout,
   TeacherStatement,
+  describeBasis,
   describeRule,
-  formatPercent,
   payKindNames,
 } from '../../core/api/payroll.api';
 import { Clock } from '../../shared/clock';
@@ -24,7 +24,6 @@ import {
   moneyInput,
   nextMonth,
   parseMoney,
-  countOf,
 } from '../../shared/format';
 import { DateInput } from '../../shared/date-input';
 
@@ -590,14 +589,7 @@ export class PayrollPage implements OnInit {
   }
 
   protected basis(rule: PayRule, collected: number, sessions: number): string {
-    switch (rule.kind) {
-      case 1:
-        return `${formatPercent(rule.percentBasisPoints ?? 0)} من ${formatMoney(collected)}`;
-      case 2:
-        return `${countOf(sessions, 'sessions')} × ${formatMoney(rule.amountPiasters ?? 0)}`;
-      default:
-        return 'مبلغ شهري ثابت';
-    }
+    return describeBasis(rule, collected, sessions);
   }
 
   protected monthName(value: string): string {

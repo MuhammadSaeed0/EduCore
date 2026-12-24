@@ -35,6 +35,10 @@ describe('readApiFailure', () => {
     ).toBe(message);
   });
 
+  it('tells a teacher whose account was turned off', () => {
+    expect(failure(403, { code: 'no_teacher' }).general).toContain('حساب المدرس موقوف');
+  });
+
   it('gives a general message for other failures', () => {
     expect(failure(403).general).toContain('صلاحية');
     expect(failure(404).general).toContain('غير موجود');

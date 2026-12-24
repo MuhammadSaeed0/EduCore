@@ -2,12 +2,18 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { Enrollment, Group, GroupFilter, GroupInput } from './models';
+import { AuthService } from '../auth.service';
 
 @Injectable({ providedIn: 'root' })
 export class GroupsApi {
   private readonly http = inject(HttpClient);
+  private readonly auth = inject(AuthService);
 
+  /** A teacher gets their own groups (`/api/teacher`, without fees); filters do not apply. */
   list(filter: GroupFilter = {}): Observable<Group[]> {
+    if (this.auth.isTeacher()) {
+      return this.http.get<Group[]>('/api/teacher/groups');
+    }
     let params = new HttpParams();
     for (const key of ['subjectId', 'gradeId', 'teacherId'] as const) {
       const value = filter[key];
@@ -22,7 +28,7 @@ export class GroupsApi {
   }
 
   get(id: number): Observable<Group> {
-    return this.http.get<Group>(`/api/groups/${id}`);
+    return this.http.get<Group>(`${this.auth.apiBase()}/groups/${id}`);
   }
 
   create(input: GroupInput): Observable<Group> {

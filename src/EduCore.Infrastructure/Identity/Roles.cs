@@ -13,8 +13,17 @@ public static class Roles
     public const string Manager = "Manager";
     public const string Employee = "Employee";
 
+    /// <summary>
+    /// A teacher's own account, linked to one teacher of the centre (<see cref="ApplicationUser.TeacherId"/>).
+    /// Not staff: none of the staff endpoints accept it; it reaches the teacher's own groups through /api/teacher.
+    /// </summary>
+    public const string Teacher = "Teacher";
+
     /// <summary>Any centre staff member, for [Authorize(Roles = ...)].</summary>
     public const string Staff = Manager + "," + Employee;
+
+    /// <summary>Centre staff and teachers' own accounts (endpoints both may read, such as the centre's features).</summary>
+    public const string StaffOrTeacher = Staff + "," + Teacher;
 
     /// <summary>Roles that can be given to centre staff.</summary>
     public static readonly IReadOnlyList<string> CentreRoles = [Manager, Employee];
@@ -25,6 +34,7 @@ public static class Roles
         (2, Manager),
         (3, Employee),
         (4, PlatformSuperAdmin),
+        (5, Teacher),
     ];
 }
 

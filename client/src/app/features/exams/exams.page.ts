@@ -1,6 +1,6 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   ExamSummary,
   ExamsApi,
@@ -40,7 +40,7 @@ import { DateInput } from '../../shared/date-input';
             >
               <option value="">اختر المجموعة</option>
               @for (g of groups(); track g.id) {
-                <option [value]="g.id">{{ g.name }}</option>
+                <option [value]="g.id" [selected]="'' + g.id === formGroup()">{{ g.name }}</option>
               }
             </select>
             <app-field-errors [errors]="errors()" field="groupId" />
@@ -98,7 +98,7 @@ import { DateInput } from '../../shared/date-input';
           >
             <option value="">كل المجموعات</option>
             @for (g of groups(); track g.id) {
-              <option [value]="g.id">{{ g.name }}</option>
+              <option [value]="g.id" [selected]="'' + g.id === filter()">{{ g.name }}</option>
             }
           </select>
         </label>
@@ -145,19 +145,23 @@ export class ExamsPage implements OnInit {
   private readonly groupsApi = inject(GroupsApi);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
+  /** `?group=` opens the list on one group, and picks it for a new exam. */
+  private readonly startGroup = inject(ActivatedRoute).snapshot.queryParamMap.get('group') ?? '';
 
   /** Adding an exam needs the exams permission; everyone can read the list. */
-  protected readonly canAdd = computed(() => this.auth.can(Permission.exams));
+  protected readonly canAdd = computed(
+    () => this.auth.can(Permission.exams) || this.auth.isTeacher(),
+  );
   protected readonly titleMaxLength = examTitleMaxLength;
   protected readonly formatDate = formatDate;
   protected readonly formatScore = formatScore;
 
   protected readonly groups = signal<Group[]>([]);
   protected readonly exams = signal<ExamSummary[]>([]);
-  protected readonly filter = signal('');
+  protected readonly filter = signal(this.startGroup);
   protected readonly listError = signal<string | null>(null);
 
-  protected readonly formGroup = signal('');
+  protected readonly formGroup = signal(this.startGroup);
   protected readonly title = signal('');
   protected readonly heldOn = signal(inject(Clock).today());
   protected readonly maxScore = signal('20');

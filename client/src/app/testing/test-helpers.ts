@@ -8,16 +8,23 @@ import { PermissionKey, frontDesk, permissionList } from '../core/permissions';
 
 /**
  * Signs a fake user in through the session endpoint, as the app does at start-up. An employee has
- * the front-desk permissions unless others are given; a manager has them all.
+ * the front-desk permissions unless others are given; a manager has them all; a teacher none.
  */
 export async function signInAs(
-  role: 'Manager' | 'Employee' | 'PlatformOperator' | 'PlatformSuperAdmin',
+  role: 'Manager' | 'Employee' | 'Teacher' | 'PlatformOperator' | 'PlatformSuperAdmin',
   permissions?: readonly PermissionKey[],
 ): Promise<CurrentUser> {
   const platform = role === 'PlatformOperator' || role === 'PlatformSuperAdmin';
   const user: CurrentUser = {
     id: 1,
-    fullName: role === 'Manager' ? 'Test Manager' : platform ? 'Test Platform' : 'Test Employee',
+    fullName:
+      role === 'Manager'
+        ? 'Test Manager'
+        : role === 'Teacher'
+          ? 'Test Teacher'
+          : platform
+            ? 'Test Platform'
+            : 'Test Employee',
     email: null,
     phone: '01000000001',
     roles: !platform

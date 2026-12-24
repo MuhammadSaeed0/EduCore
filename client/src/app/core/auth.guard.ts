@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { CanActivateFn, Router } from '@angular/router';
+import { CanActivateFn, CanMatchFn, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthService } from './auth.service';
 import { PermissionKey } from './permissions';
@@ -50,3 +50,12 @@ export function permissionGuard(permission: PermissionKey): CanActivateFn {
       .pipe(map(() => (auth.can(permission) ? true : router.createUrlTree(['/']))));
   };
 }
+
+/**
+ * Matches the teacher's own routes for a teacher's account (on a centre's site). Anyone else
+ * falls through to the staff routes. A convenience only: the API checks every request.
+ */
+export const teacherMatch: CanMatchFn = () =>
+  inject(AuthService)
+    .session()
+    .pipe(map((user) => user?.roles.includes('Teacher') ?? false));

@@ -1,3 +1,4 @@
+using EduCore.Domain.Academics;
 using EduCore.Infrastructure.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -30,6 +31,15 @@ internal sealed class ApplicationUserConfiguration : IEntityTypeConfiguration<Ap
         builder.HasIndex(u => new { u.CentreId, u.PhoneNumber }, "IX_Users_CentreId_PhoneNumber")
             .IsUnique()
             .HasFilter("[PhoneNumber] IS NOT NULL");
+
+        // A teacher's account: the teacher must belong to the account's own centre, and has one account at most.
+        builder.HasOne<Teacher>().WithMany()
+            .HasForeignKey(u => new { u.CentreId, u.TeacherId })
+            .HasPrincipalKey(t => new { t.CentreId, t.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(u => new { u.CentreId, u.TeacherId }, "IX_Users_CentreId_TeacherId")
+            .IsUnique()
+            .HasFilter("[TeacherId] IS NOT NULL");
     }
 }
 

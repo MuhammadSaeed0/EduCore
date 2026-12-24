@@ -125,7 +125,7 @@ export const notesMaxLength = 500;
               @for (row of s.students; track row.studentId) {
                 <tr>
                   <td>
-                    <a [routerLink]="['/students', row.studentId]">{{ row.studentName }}</a>
+                    <a [routerLink]="studentLink(row.studentId)">{{ row.studentName }}</a>
                   </td>
                   <td>
                     <div class="choices" role="radiogroup" [attr.aria-label]="row.studentName">
@@ -190,9 +190,14 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
-  /** Taking attendance needs the attendance permission; everyone can read a session. */
+  /**
+   * Taking attendance needs the attendance permission; everyone can read a session. A teacher
+   * takes attendance for their own groups (the server refuses any other group).
+   */
   private readonly auth = inject(AuthService);
-  protected readonly canEdit = computed(() => this.auth.can(Permission.attendance));
+  protected readonly canEdit = computed(
+    () => this.auth.can(Permission.attendance) || this.auth.isTeacher(),
+  );
 
   protected readonly groupId = Number(this.route.snapshot.paramMap.get('id'));
   protected readonly today = inject(Clock).today();
@@ -380,6 +385,13 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
         ...Object.fromEntries(recorded.map((row) => [row.studentId, row.status])),
       }));
     }
+  }
+
+  /** A teacher sees the student's history in this group; staff open the student's page. */
+  protected studentLink(studentId: number): (string | number)[] {
+    return this.auth.isTeacher()
+      ? ['/groups', this.groupId, 'students', studentId]
+      : ['/students', studentId];
   }
 
   protected go(date: string): void {

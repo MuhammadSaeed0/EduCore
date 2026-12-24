@@ -35,6 +35,13 @@ export class AuthService {
 
   readonly user = this.current.asReadonly();
   readonly isManager = computed(() => this.current()?.roles.includes('Manager') ?? false);
+  /**
+   * A teacher's own account: sees only their groups, through `/api/teacher`, with the teacher menu.
+   * The API checks every request is about one of this teacher's groups.
+   */
+  readonly isTeacher = computed(() => this.current()?.roles.includes('Teacher') ?? false);
+  /** Where the attendance, exam and group calls go: the teacher's own API for a teacher. */
+  readonly apiBase = computed(() => (this.isTeacher() ? '/api/teacher' : '/api'));
   /** May change the platform's own settings. Other platform admins are operators. */
   readonly isPlatformSuperAdmin = computed(
     () => this.current()?.roles.includes('PlatformSuperAdmin') ?? false,

@@ -132,6 +132,36 @@ const navItems: NavItem[] = [
   { path: '/settings', icon: 'settings', label: 'الإعدادات', managerOnly: true, exact: false },
 ];
 
+/** A teacher's own account: their groups, attendance and marks, and their own pay. */
+const teacherNavItems: NavItem[] = [
+  { path: '/groups', icon: 'groups', label: 'مجموعاتي', managerOnly: false, exact: false },
+  { path: '/timetable', icon: 'timetable', label: 'الجدول', managerOnly: false, exact: false },
+  {
+    path: '/attendance',
+    icon: 'check',
+    label: 'الحضور',
+    managerOnly: false,
+    exact: false,
+    feature: Feature.attendance,
+  },
+  {
+    path: '/exams',
+    icon: 'exams',
+    label: 'الامتحانات',
+    managerOnly: false,
+    exact: false,
+    feature: Feature.exams,
+  },
+  {
+    path: '/my-pay',
+    icon: 'payroll',
+    label: 'مستحقاتي',
+    managerOnly: false,
+    exact: false,
+    feature: Feature.teacherPayroll,
+  },
+];
+
 /** Frame of the signed-in app: centre name, navigation, user and sign-out. */
 @Component({
   selector: 'app-shell',
@@ -269,12 +299,17 @@ export class ShellComponent {
     if (this.centres.isPlatform()) {
       return platformNavItems;
     }
+    const hasFeature = (item: NavItem) =>
+      !item.feature || [item.feature].flat().some((f) => this.centres.hasFeature(f));
+    if (this.auth.isTeacher()) {
+      return teacherNavItems.filter(hasFeature);
+    }
     const manager = this.auth.isManager();
     return navItems.filter(
       (item) =>
         (manager || !item.managerOnly) &&
         (!item.permission || this.auth.can(item.permission)) &&
-        (!item.feature || [item.feature].flat().some((f) => this.centres.hasFeature(f))),
+        hasFeature(item),
     );
   }
 

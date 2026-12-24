@@ -43,7 +43,7 @@ public static class LimitKeys
         new(Students, "الطلاب", "طالب", (db, _, ct) => db.Students.CountAsync(s => s.IsActive, ct)),
         new(Teachers, "المدرسون", "مدرس", (db, _, ct) => db.Teachers.CountAsync(t => t.IsActive, ct)),
         new(Staff, "حسابات الموظفين والمديرين", "حساب", (db, centreId, ct) =>
-            db.Users.CountAsync(u => u.CentreId == centreId && u.IsActive, ct)),
+            db.Users.CountAsync(u => u.CentreId == centreId && u.IsActive && u.TeacherId == null, ct)),
         new(Groups, "المجموعات", "مجموعة", (db, _, ct) => db.Groups.CountAsync(g => g.IsActive, ct)),
         new(Grades, "الصفوف الدراسية", "صف دراسي", (db, _, ct) => db.Grades.CountAsync(g => g.IsActive, ct)),
         new(Subjects, "المواد", "مادة", (db, _, ct) => db.Subjects.CountAsync(s => s.IsActive, ct)),

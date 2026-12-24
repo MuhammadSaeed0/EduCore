@@ -10,7 +10,8 @@ namespace EduCore.Infrastructure.Exams;
 
 public sealed record ExamInput(int? GroupId, string? Title, DateOnly? HeldOn, decimal? MaxScore);
 
-public sealed record ExamQuery(int? GroupId, int Page = 1, int PageSize = ExamQuery.DefaultPageSize)
+/// <param name="TeacherId">Only exams of this teacher's groups (a teacher's own list).</param>
+public sealed record ExamQuery(int? GroupId, int Page = 1, int PageSize = ExamQuery.DefaultPageSize, int? TeacherId = null)
 {
     public const int DefaultPageSize = 50;
     public const int MaxPageSize = 200;
@@ -72,6 +73,11 @@ public sealed class ExamService(EduCoreDbContext db, CentreClock clock, AuditLog
         if (query.GroupId is { } groupId)
         {
             exams = exams.Where(e => e.GroupId == groupId);
+        }
+
+        if (query.TeacherId is { } teacherId)
+        {
+            exams = exams.Where(e => e.Group!.TeacherId == teacherId);
         }
 
         var total = await exams.CountAsync(cancellationToken);

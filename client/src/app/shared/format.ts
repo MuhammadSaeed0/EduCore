@@ -141,6 +141,7 @@ export function roleName(role: string): string {
       {
         Manager: 'مدير',
         Employee: 'موظف',
+        Teacher: 'مدرس',
         PlatformAdmin: 'مدير المنصة',
         PlatformSuperAdmin: 'مالك المنصة',
       } as Record<string, string>

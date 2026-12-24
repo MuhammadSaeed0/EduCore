@@ -1,6 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { AuthService } from '../auth.service';
 import {
   AbsenceQuery,
   AbsenceReport,
@@ -16,6 +17,8 @@ import {
 @Injectable({ providedIn: 'root' })
 export class AttendanceApi {
   private readonly http = inject(HttpClient);
+  /** A teacher's sheets go through `/api/teacher` (their own groups only). */
+  private readonly base = inject(AuthService).apiBase;
 
   /** Who missed sessions in a month, most absences first. */
   absences(query: AbsenceQuery): Observable<AbsenceReport> {
@@ -39,15 +42,15 @@ export class AttendanceApi {
     if (to) {
       params = params.set('to', to);
     }
-    return this.http.get<SessionSummary[]>(`/api/groups/${groupId}/sessions`, { params });
+    return this.http.get<SessionSummary[]>(`${this.base()}/groups/${groupId}/sessions`, { params });
   }
 
   sheet(groupId: number, date: string): Observable<SessionSheet> {
-    return this.http.get<SessionSheet>(`/api/groups/${groupId}/sessions/${date}`);
+    return this.http.get<SessionSheet>(`${this.base()}/groups/${groupId}/sessions/${date}`);
   }
 
   save(groupId: number, date: string, input: SessionInput): Observable<SessionSheet> {
-    return this.http.put<SessionSheet>(`/api/groups/${groupId}/sessions/${date}`, input);
+    return this.http.put<SessionSheet>(`${this.base()}/groups/${groupId}/sessions/${date}`, input);
   }
 
   /** A card read at the door: marks the student present in the group's session today. */

@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { toWesternDigits } from '../../shared/format';
 import { PagedResult } from './models';
+import { AuthService } from '../auth.service';
 
 export const examTitleMaxLength = 100;
 export const examMaxScoreLimit = 1000;
@@ -82,25 +83,27 @@ export function parseScore(text: string): number | null {
 @Injectable({ providedIn: 'root' })
 export class ExamsApi {
   private readonly http = inject(HttpClient);
+  /** A teacher's exams go through `/api/teacher` (their own groups only). */
+  private readonly base = inject(AuthService).apiBase;
 
   list(groupId: number | null = null): Observable<PagedResult<ExamSummary>> {
     let params = new HttpParams().set('pageSize', '200');
     if (groupId !== null) {
       params = params.set('groupId', String(groupId));
     }
-    return this.http.get<PagedResult<ExamSummary>>('/api/exams', { params });
+    return this.http.get<PagedResult<ExamSummary>>(`${this.base()}/exams`, { params });
   }
 
   get(id: number): Observable<ExamSheet> {
-    return this.http.get<ExamSheet>(`/api/exams/${id}`);
+    return this.http.get<ExamSheet>(`${this.base()}/exams/${id}`);
   }
 
   create(input: ExamInput): Observable<ExamSheet> {
-    return this.http.post<ExamSheet>('/api/exams', input);
+    return this.http.post<ExamSheet>(`${this.base()}/exams`, input);
   }
 
   update(id: number, input: ExamInput): Observable<ExamSheet> {
-    return this.http.put<ExamSheet>(`/api/exams/${id}`, input);
+    return this.http.put<ExamSheet>(`${this.base()}/exams/${id}`, input);
   }
 
   delete(id: number): Observable<void> {
@@ -108,7 +111,7 @@ export class ExamsApi {
   }
 
   saveResults(id: number, results: ExamResultInput[]): Observable<ExamSheet> {
-    return this.http.put<ExamSheet>(`/api/exams/${id}/results`, { results });
+    return this.http.put<ExamSheet>(`${this.base()}/exams/${id}/results`, { results });
   }
 
   forStudent(studentId: number): Observable<StudentExamItem[]> {

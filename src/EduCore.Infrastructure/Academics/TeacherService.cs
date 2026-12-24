@@ -2,6 +2,7 @@ using EduCore.Infrastructure.Limits;
 using EduCore.Domain.Academics;
 using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
+using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,7 +12,7 @@ public sealed record TeacherInput(string? FullName, string? Phone, string? Notes
 
 public sealed record TeacherView(int Id, string FullName, string? Phone, string? Notes, bool IsActive);
 
-public sealed class TeacherService(EduCoreDbContext db, LimitService limits, AuditLog audit)
+public sealed class TeacherService(EduCoreDbContext db, LimitService limits, AuditLog audit, TeacherAccountService accounts)
 {
     public async Task<IReadOnlyList<TeacherView>> ListAsync(bool includeArchived, CancellationToken cancellationToken = default) =>
         await db.Teachers.AsNoTracking()
@@ -81,6 +82,12 @@ public sealed class TeacherService(EduCoreDbContext db, LimitService limits, Aud
 
         teacher.IsActive = active;
         await db.SaveChangesAsync(cancellationToken);
+        if (!active)
+        {
+            // An archived teacher's own account stops working at once.
+            await accounts.DeactivateForArchivedTeacherAsync(id, cancellationToken);
+        }
+
         return Result<TeacherView>.Ok(new TeacherView(teacher.Id, teacher.FullName, teacher.Phone, teacher.Notes, teacher.IsActive));
     }
 }

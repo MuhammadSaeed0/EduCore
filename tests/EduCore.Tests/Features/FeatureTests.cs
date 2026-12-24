@@ -256,6 +256,9 @@ public sealed class FeatureTests(ApiFixture fixture)
         typeof(StudentsController),
         typeof(SubjectsController),
         typeof(TeachersController),
+        // A teacher's own groups are core like the groups list; its attendance, exams and pay
+        // actions name their features one by one.
+        typeof(TeacherPortalController),
         typeof(UsersController),
         // A copy of the centre's own data is part of every plan: it is the centre's data.
         typeof(CentreExportController),

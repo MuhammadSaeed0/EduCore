@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { formatMoney } from '../../shared/format';
+import { countOf, formatMoney } from '../../shared/format';
 import { PagedResult } from './models';
 
 /** 1 = share of collected, 2 = per session, 3 = fixed monthly (server enum values). */
@@ -118,6 +118,18 @@ export function describeRule(rule: PayRule | null): string {
       return `${formatMoney(rule.amountPiasters ?? 0)} عن كل حصة`;
     default:
       return `${formatMoney(rule.amountPiasters ?? 0)} شهريًا`;
+  }
+}
+
+/** How a line's amount was worked out: "70% من 3,000 ج.م", "4 حصص × 150 ج.م". */
+export function describeBasis(rule: PayRule, collectedPiasters: number, sessions: number): string {
+  switch (rule.kind) {
+    case 1:
+      return `${formatPercent(rule.percentBasisPoints ?? 0)} من ${formatMoney(collectedPiasters)}`;
+    case 2:
+      return `${countOf(sessions, 'sessions')} × ${formatMoney(rule.amountPiasters ?? 0)}`;
+    default:
+      return 'مبلغ شهري ثابت';
   }
 }
 

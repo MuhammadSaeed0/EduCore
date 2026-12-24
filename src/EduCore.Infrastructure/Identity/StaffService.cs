@@ -51,7 +51,7 @@ public sealed class StaffService(
     {
         var centreId = tenant.CentreId;
         var rows = await db.Users.AsNoTracking()
-            .Where(u => u.CentreId == centreId)
+            .Where(u => u.CentreId == centreId && u.TeacherId == null)
             .OrderByDescending(u => u.IsActive).ThenBy(u => u.FullName).ThenBy(u => u.Id)
             .Select(u => new
             {
@@ -306,7 +306,8 @@ public sealed class StaffService(
             return Result<StaffView>.Conflict("id", ErrorCodes.NotManager);
         }
 
-        var user = await users.Users.FirstOrDefaultAsync(u => u.Id == id && u.CentreId == centreId, cancellationToken);
+        // Teachers' accounts are run from the teacher's page (TeacherAccountService), not here.
+        var user = await users.Users.FirstOrDefaultAsync(u => u.Id == id && u.CentreId == centreId && u.TeacherId == null, cancellationToken);
         if (user is null)
         {
             return Result<StaffView>.NotFound();
