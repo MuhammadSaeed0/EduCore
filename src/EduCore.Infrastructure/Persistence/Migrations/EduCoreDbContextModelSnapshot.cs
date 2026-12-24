@@ -938,6 +938,12 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<DateTime?>("ReminderTemplateReviewedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<DateTime?>("SetupChecklistHiddenAtUtc")
+                        .HasColumnType("datetime2(0)");
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasMaxLength(63)

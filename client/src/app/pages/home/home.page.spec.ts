@@ -39,7 +39,11 @@ describe('home page', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  // The setup checklist asks for its own state; its spec covers it, so most tests leave it be.
+  afterEach(() => {
+    http.match('/api/setup');
+    http.verify();
+  });
 
   it('lists the groups meeting today in time order, with a link to take attendance', async () => {
     await signInAs('Employee');
@@ -296,5 +300,36 @@ describe('home page', () => {
     await signInAs('Employee');
     const page = await renderHome();
     expect(page.querySelector('app-theme-picker')).toBeNull();
+  });
+  it('puts the setup checklist above the counts for managers only', async () => {
+    await signInAs('Manager');
+    const harness = await RouterTestingHarness.create('/');
+    http
+      .expectOne((r) => r.url === '/api/students')
+      .flush({ items: [], total: 0, page: 1, pageSize: 1 });
+    http.expectOne('/api/teachers').flush([]);
+    http.expectOne('/api/groups').flush([]);
+    flushMoney();
+    http.expectOne('/api/setup').flush({
+      steps: [
+        { key: 'grades', done: true },
+        { key: 'teacher', done: false },
+      ],
+      canHide: false,
+      hidden: false,
+    });
+    await harness.fixture.whenStable();
+    harness.fixture.detectChanges();
+    const page = harness.routeNativeElement!;
+    expect(page.querySelector('app-setup-checklist h2')!.textContent!.trim()).toBe(
+      'ابدأ تجهيز السنتر',
+    );
+    expect(page.querySelector('app-setup-checklist + .home-stats')).not.toBeNull();
+  });
+
+  it('never asks employees for the setup checklist', async () => {
+    await signInAs('Employee');
+    expect((await renderHome()).querySelector('app-setup-checklist')).toBeNull();
+    http.expectNone('/api/setup');
   });
 });

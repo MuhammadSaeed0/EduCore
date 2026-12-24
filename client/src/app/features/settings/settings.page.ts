@@ -1,5 +1,5 @@
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CentreService } from '../../core/centre.service';
 import { Feature } from '../../core/features';
 import { ReminderTemplateEditorComponent } from './reminder-template-editor';
@@ -94,7 +94,11 @@ export class SettingsPage implements HasUnsavedChanges {
     { id: 'limits', label: 'الحدود والاستخدام' },
     { id: 'data', label: 'نسخة من البيانات' },
   ]);
-  protected readonly current = signal<SettingsTab>('features');
+  /** `?tab=catalog` opens that section, e.g. from the setup checklist; an unknown or hidden tab is ignored. */
+  protected readonly current = signal<SettingsTab>(
+    this.tabs().find((t) => t.id === inject(ActivatedRoute).snapshot.queryParamMap.get('tab'))
+      ?.id ?? 'features',
+  );
 
   hasUnsavedChanges(): boolean {
     return (

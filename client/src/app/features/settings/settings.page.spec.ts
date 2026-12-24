@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { useCentre } from '../../testing/centre';
 import { SettingsPage } from './settings.page';
 
@@ -66,6 +66,24 @@ describe('SettingsPage', () => {
     expect(
       Array.from(el.querySelectorAll('[role=tab]')).map((t) => t.textContent!.trim()),
     ).not.toContain('رسالة واتساب');
+    TestBed.inject(HttpTestingController).match(() => true);
+  });
+  it('opens the section named in the address, and ignores a hidden one', async () => {
+    await TestBed.inject(Router).navigateByUrl('/?tab=catalog');
+    let fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    let el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('#tab-catalog')!.getAttribute('aria-selected')).toBe('true');
+    expect(el.querySelectorAll('app-catalog-editor').length).toBe(2);
+
+    useCentre(['attendance']);
+    await TestBed.inject(Router).navigateByUrl('/?tab=reminders');
+    fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('#tab-features')!.getAttribute('aria-selected')).toBe('true');
     TestBed.inject(HttpTestingController).match(() => true);
   });
 });

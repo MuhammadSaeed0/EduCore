@@ -22,6 +22,8 @@ export interface ReminderTemplate {
   isDefault: boolean;
   defaultTemplate: string;
   placeholders: string[];
+  /** A manager has saved the wording at least once, the default included (a setup step). */
+  reviewed: boolean;
 }
 
 /** WhatsApp payment reminders to guardians. */

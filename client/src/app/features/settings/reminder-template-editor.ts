@@ -88,8 +88,15 @@ export function renderReminder(template: string, values: Record<string, string>)
           <h3>شكل الرسالة</h3>
           <p class="reminder-preview" dir="auto">{{ preview() }}</p>
 
+          @if (needsReview()) {
+            <p class="muted">
+              راجع الرسالة، ولو مناسبة كما هي اضغط حفظ لاعتمادها، علشان تتشال من خطوات البداية.
+            </p>
+          }
           <div class="actions">
-            <button type="submit" [disabled]="busy() || !dirty()">حفظ الرسالة</button>
+            <button type="submit" [disabled]="busy() || !(dirty() || needsReview())">
+              حفظ الرسالة
+            </button>
             @if (!isDefault() || draft() !== defaultTemplate()) {
               <button type="button" class="secondary" [disabled]="busy()" (click)="useDefault()">
                 الرجوع للرسالة الأصلية
@@ -125,6 +132,8 @@ export class ReminderTemplateEditorComponent implements OnInit {
   protected readonly isDefault = computed(() => this.saved()?.isDefault ?? true);
   protected readonly defaultTemplate = computed(() => this.saved()?.defaultTemplate ?? '');
   protected readonly placeholders = computed(() => this.saved()?.placeholders ?? []);
+  /** Never saved yet: saving it unchanged is how a manager approves the default wording. */
+  protected readonly needsReview = computed(() => this.saved() !== null && !this.saved()!.reviewed);
   protected readonly dirty = computed(
     () => this.saved() !== null && this.draft().trim() !== this.saved()!.template,
   );

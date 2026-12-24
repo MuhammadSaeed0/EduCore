@@ -19,6 +19,8 @@ internal sealed class CentreConfiguration : IEntityTypeConfiguration<Centre>
         builder.Property(c => c.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
         builder.Property(c => c.CreatedAtUtc).HasColumnType("datetime2(0)");
         builder.Property(c => c.UpdatedAtUtc).HasColumnType("datetime2(0)");
+        builder.Property(c => c.ReminderTemplateReviewedAtUtc).HasColumnType("datetime2(0)");
+        builder.Property(c => c.SetupChecklistHiddenAtUtc).HasColumnType("datetime2(0)");
 
         builder.HasIndex(c => c.Slug).IsUnique();
 

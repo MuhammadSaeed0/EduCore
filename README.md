@@ -579,6 +579,17 @@ Money lists (payments, charges, overdue, expenses, payroll, audit) are for manag
 follows its page's feature, is recorded in the audit trail (list, filters, rows) and counts toward
 `Security:ListExportsPerHour` (60 an hour per user).
 
+### Setup checklist
+
+Managers see **ابدأ تجهيز السنتر** on the home page while a step is missing: grades, subjects, an
+active teacher, an active group with a schedule, a current enrollment, a logo or colour, and (only
+while billing is on) the WhatsApp reminder wording saved at least once, the default included.
+`GET /api/setup` returns the steps of the current centre (managers only; active rows only), and
+`POST /api/setup/hide` hides the card for the whole centre (`Centres.SetupChecklistHiddenAtUtc`)
+once the grades, subjects, a teacher and a scheduled group exist; earlier it answers
+`errors.steps = ["not_ready"]`. Each step links to where it is done; settings tabs open from the
+address (`/settings?tab=catalog|branding|reminders`).
+
 ### Restoring a backup
 
 Restore runs from a shell on a trusted machine, never over HTTP. Use the app version that took the

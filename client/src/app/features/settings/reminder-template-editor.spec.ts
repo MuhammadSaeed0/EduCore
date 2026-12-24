@@ -20,6 +20,7 @@ const atDefault: ReminderTemplate = {
   isDefault: true,
   defaultTemplate,
   placeholders,
+  reviewed: true,
 };
 
 describe('ReminderTemplateEditorComponent', () => {
@@ -35,10 +36,10 @@ describe('ReminderTemplateEditorComponent', () => {
 
   afterEach(() => http.verify());
 
-  async function render() {
+  async function render(start: ReminderTemplate = atDefault) {
     const fixture = TestBed.createComponent(ReminderTemplateEditorComponent);
     fixture.detectChanges();
-    http.expectOne('/api/reminders/template').flush(atDefault);
+    http.expectOne('/api/reminders/template').flush(start);
     fixture.detectChanges();
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
@@ -119,5 +120,21 @@ describe('ReminderTemplateEditorComponent', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(el.textContent).toContain('النص أطول من المسموح.');
+  });
+  it('lets a manager approve the default wording once, unchanged', async () => {
+    const { fixture, el, button } = await render({ ...atDefault, reviewed: false });
+    expect(el.textContent).toContain('اضغط حفظ لاعتمادها');
+    expect(button('حفظ الرسالة')!.disabled).toBe(false);
+
+    button('حفظ الرسالة')!.click();
+    const save = http.expectOne('/api/reminders/template');
+    expect(save.request.method).toBe('PUT');
+    expect(save.request.body).toEqual({ template: defaultTemplate });
+    save.flush(atDefault);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(el.textContent).not.toContain('اضغط حفظ لاعتمادها');
+    expect(button('حفظ الرسالة')!.disabled).toBe(true);
   });
 });

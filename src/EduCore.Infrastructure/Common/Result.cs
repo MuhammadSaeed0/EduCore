@@ -105,6 +105,9 @@ public static class ErrorCodes
     public const string AlreadyEnded = "already_ended";
     public const string InvalidTimes = "invalid_times";
     public const string TooMany = "too_many";
+
+    /// <summary>Something has to be done first (e.g. the setup steps before hiding their checklist).</summary>
+    public const string NotReady = "not_ready";
     public const string BeforeStart = "before_start";
     public const string InFuture = "in_future";
     public const string NotEnrolled = "not_enrolled";

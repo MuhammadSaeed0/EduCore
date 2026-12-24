@@ -14,7 +14,9 @@ namespace EduCore.Infrastructure.Messaging;
 
 /// <param name="Template">The wording in use: the centre's own, or the default.</param>
 /// <param name="IsDefault">The centre has not written its own wording.</param>
-public sealed record ReminderTemplateView(string Template, bool IsDefault, string DefaultTemplate, IReadOnlyList<string> Placeholders);
+/// <param name="Reviewed">A manager has saved the wording at least once, the default included.</param>
+public sealed record ReminderTemplateView(
+    string Template, bool IsDefault, string DefaultTemplate, IReadOnlyList<string> Placeholders, bool Reviewed);
 
 public sealed record ReminderTemplateInput(string? Template);
 
@@ -64,11 +66,17 @@ public sealed partial class ReminderService(
     public async Task<ReminderTemplateView> GetTemplateAsync(CancellationToken cancellationToken = default)
     {
         var centreId = tenant.CentreId;
-        var own = await db.Centres.AsNoTracking().Where(c => c.Id == centreId).Select(c => c.ReminderTemplate).FirstOrDefaultAsync(cancellationToken);
-        return View(own);
+        var row = await db.Centres.AsNoTracking()
+            .Where(c => c.Id == centreId)
+            .Select(c => new { c.ReminderTemplate, c.ReminderTemplateReviewedAtUtc })
+            .FirstOrDefaultAsync(cancellationToken);
+        return View(row?.ReminderTemplate, IsReviewed(row?.ReminderTemplate, row?.ReminderTemplateReviewedAtUtc));
     }
 
-    /// <summary>Saves the centre's wording; blank, or the default itself, goes back to the default.</summary>
+    /// <summary>
+    /// Saves the centre's wording; blank, or the default itself, goes back to the default. Saving,
+    /// even unchanged, marks the wording as reviewed for the setup checklist.
+    /// </summary>
     public async Task<Result<ReminderTemplateView>> SetTemplateAsync(ReminderTemplateInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -86,15 +94,26 @@ public sealed partial class ReminderService(
             return Result<ReminderTemplateView>.NotFound();
         }
 
-        if (centre.ReminderTemplate != own)
+        var changed = centre.ReminderTemplate != own;
+        if (changed)
         {
             centre.ReminderTemplate = own;
             centre.UpdatedAtUtc = DateTime.UtcNow;
             audit.Record(AuditActions.ReminderTemplateSet, "Centre", centreId, new { IsDefault = own is null });
+        }
+
+        if (centre.ReminderTemplateReviewedAtUtc is null)
+        {
+            centre.ReminderTemplateReviewedAtUtc = DateTime.UtcNow;
+            changed = true;
+        }
+
+        if (changed)
+        {
             await db.SaveChangesAsync(cancellationToken);
         }
 
-        return Result<ReminderTemplateView>.Ok(View(own));
+        return Result<ReminderTemplateView>.Ok(View(own, reviewed: true));
     }
 
     /// <summary>
@@ -283,7 +302,11 @@ public sealed partial class ReminderService(
             : string.Join(" و", months.Select(Full));
     }
 
-    private static ReminderTemplateView View(string? own) => new(own ?? DefaultTemplate, own is null, DefaultTemplate, Placeholders);
+    private static ReminderTemplateView View(string? own, bool reviewed) =>
+        new(own ?? DefaultTemplate, own is null, DefaultTemplate, Placeholders, reviewed);
+
+    /// <summary>A centre that wrote its own wording reviewed it, even before the review was recorded.</summary>
+    public static bool IsReviewed(string? own, DateTime? reviewedAtUtc) => own is not null || reviewedAtUtc is not null;
 
     /// <summary>Line ends as "\n", without spaces at the ends of lines or of the whole text.</summary>
     private static string Normalize(string? text) =>

@@ -1,6 +1,7 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { SetupChecklistComponent } from './setup-checklist';
 import { CentreService } from '../../core/centre.service';
 import { Feature } from '../../core/features';
 import { GroupsApi } from '../../core/api/groups.api';
@@ -16,13 +17,20 @@ import { BillingApi } from '../../core/api/billing.api';
 import { formatLongDate, formatMoney, formatMonth, formatTime } from '../../shared/format';
 
 /**
- * Landing page after sign-in: the day, a few counts, quick links and today's groups. Managers of a
+ * Landing page after sign-in: the day, a few counts, quick links and today's groups. Managers of
+ * a centre that is not set up yet first see what is missing (the setup checklist). Managers of a
  * centre with billing also see the money: received today, what is left of this month's charges and
  * what earlier months still owe, each linking to its page.
  */
 @Component({
   selector: 'app-home-page',
-  imports: [CardLabelsDirective, RouterLink, IconComponent, ThemePickerComponent],
+  imports: [
+    CardLabelsDirective,
+    RouterLink,
+    IconComponent,
+    SetupChecklistComponent,
+    ThemePickerComponent,
+  ],
   template: `
     <div class="page-header">
       <h1>{{ title }}</h1>
@@ -33,6 +41,10 @@ import { formatLongDate, formatMoney, formatMonth, formatTime } from '../../shar
         }
       </div>
     </div>
+
+    @if (manager()) {
+      <app-setup-checklist />
+    }
 
     <div class="stats home-stats">
       <a class="stat card" routerLink="/students">

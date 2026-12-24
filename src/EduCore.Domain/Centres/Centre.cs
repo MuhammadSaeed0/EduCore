@@ -28,6 +28,12 @@ public class Centre
     /// <summary>The centre's own wording for WhatsApp payment reminders; null uses the default wording.</summary>
     public string? ReminderTemplate { get; set; }
 
+    /// <summary>When a manager first saved the reminder wording (even unchanged); null until then.</summary>
+    public DateTime? ReminderTemplateReviewedAtUtc { get; set; }
+
+    /// <summary>When a manager hid the setup checklist on the home page; null while it shows.</summary>
+    public DateTime? SetupChecklistHiddenAtUtc { get; set; }
+
     /// <summary>ISO 4217 currency code.</summary>
     public string Currency { get; set; } = "EGP";
 
