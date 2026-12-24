@@ -6,7 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { Expense, ExpensePage } from '../../core/api/expenses.api';
 import { Clock } from '../../shared/clock';
 import { useCentre } from '../../testing/centre';
-import { choose, signInAs, type } from '../../testing/test-helpers';
+import { choose, signInAs, type, exportList } from '../../testing/test-helpers';
 import { ExpensesPage } from './expenses.page';
 
 const rent: Expense = {
@@ -115,6 +115,20 @@ describe('ExpensesPage', () => {
       .flush(page([], 0));
     await harness.fixture.whenStable();
     expect(el.querySelector('tbody')!.textContent).toContain('لا توجد مصروفات في هذه الفترة.');
+  });
+
+  it('exports every expense of the filters shown to Excel', async () => {
+    const { harness, el } = await open();
+    choose(el.querySelector<HTMLSelectElement>('#filter-category')!, 'صيانة');
+    http
+      .expectOne(
+        '/api/expenses?from=2026-12-01&to=2026-12-13&category=6&includeVoided=true&pageSize=50',
+      )
+      .flush(page([], 0));
+    await harness.fixture.whenStable();
+    expect(
+      await exportList(el, '/api/expenses/export?from=2026-12-01&to=2026-12-13&category=6'),
+    ).toBe('list-alnoor-2026-12-13.csv');
   });
 
   it('records an expense in pounds and reloads the list', async () => {

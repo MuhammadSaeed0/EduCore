@@ -3976,3 +3976,16 @@ button.theme-option[aria-pressed='true'] {
   margin-inline-start: 0.5rem;
   font-weight: 500;
 }
+
+/* The "تصدير Excel" button in a list's header, with its error (if any) under it. */
+.export-button {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.export-button .status {
+  max-width: 28rem;
+  margin: 0;
+}

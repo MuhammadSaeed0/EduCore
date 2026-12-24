@@ -1,12 +1,16 @@
 using EduCore.Domain.Billing;
+using EduCore.Api.Auth;
 using EduCore.Api.Features;
 using EduCore.Infrastructure.Billing;
 using EduCore.Infrastructure.Common;
+using EduCore.Infrastructure.Exports;
 using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Students;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using static EduCore.Infrastructure.Exports.CsvSheet;
 
 namespace EduCore.Api.Controllers;
 
@@ -26,20 +30,43 @@ public sealed class ChargesController(ChargeService charges) : EduCoreController
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = ChargeQuery.DefaultPageSize,
         [FromQuery] string? search = null,
+        CancellationToken cancellationToken = default) =>
+        ReadOptionalMonth(month, out var monthStart) ??
+        (ActionResult<ChargePage>)await charges.ListAsync(new ChargeQuery(monthStart, groupId, studentId, status, page, pageSize, search), cancellationToken);
+
+    /// <summary>Every charge the list's filters match, as a CSV file for Excel. Money lists are for managers.</summary>
+    [HttpPost("export")]
+    [Authorize(Roles = Roles.Manager)]
+    [EnableRateLimiting(AuthSetup.ListExportRateLimitPolicy)]
+    public async Task<ActionResult> Export(
+        [FromQuery] string? month,
+        [FromQuery] int? groupId,
+        [FromQuery] int? studentId,
+        [FromServices] ListExport export,
+        [FromQuery] ChargeStatusFilter status = ChargeStatusFilter.All,
+        [FromQuery] string? search = null,
         CancellationToken cancellationToken = default)
     {
-        DateOnly? monthStart = null;
-        if (month is not null)
+        if (ReadOptionalMonth(month, out var monthStart) is { } error)
         {
-            if (!TryParseMonth(month, out var value))
-            {
-                return Invalid("month", ErrorCodes.OutOfRange);
-            }
-
-            monthStart = value;
+            return error;
         }
 
-        return await charges.ListAsync(new ChargeQuery(monthStart, groupId, studentId, status, page, pageSize, search), cancellationToken);
+        var list = await charges.ListAllAsync(new ChargeQuery(monthStart, groupId, studentId, status, Search: search), cancellationToken);
+        if (list.Total > ExportLimits.MaxRows)
+        {
+            return TooManyRows();
+        }
+
+        var sheet = new CsvSheet("الطالب", "المجموعة", "الشهر", "الاشتراك", "الخصم", "سبب الخصم", "الصافي", "المدفوع", "الباقي");
+        foreach (var c in list.Items)
+        {
+            sheet.Add(
+                Text(c.StudentName), Text(c.GroupName), Month(c.Month), Money(c.AmountPiasters), Money(c.DiscountPiasters),
+                Text(c.DiscountReason), Money(c.NetPiasters), Money(c.PaidPiasters), Money(c.RemainingPiasters));
+        }
+
+        return await CsvAsync(export, ExportLists.Charges, new { month, groupId, studentId, status, search }, sheet, cancellationToken);
     }
 
     [HttpGet("{id:int}")]
@@ -79,33 +106,61 @@ public sealed class PaymentsController(PaymentService payments) : EduCoreControl
         [FromQuery] int? method = null,
         CancellationToken cancellationToken = default)
     {
-        if (method is { } m && !Enum.IsDefined((PaymentMethod)m))
+        if (ReadPaymentFilters(from, to, method, out var start, out var end) is { } error)
         {
-            return Invalid("method", ErrorCodes.OutOfRange);
-        }
-
-        DateOnly? start = null, end = null;
-        if (from is not null)
-        {
-            if (!TryParseDate(from, out var value))
-            {
-                return Invalid("from", ErrorCodes.OutOfRange);
-            }
-
-            start = value;
-        }
-
-        if (to is not null)
-        {
-            if (!TryParseDate(to, out var value))
-            {
-                return Invalid("to", ErrorCodes.OutOfRange);
-            }
-
-            end = value;
+            return error;
         }
 
         return await payments.ListAsync(new PaymentQuery(studentId, start, end, includeVoided, page, pageSize, search, recordedBy, (PaymentMethod?)method), cancellationToken);
+    }
+
+    /// <summary>Every payment the list's filters match, as a CSV file for Excel. Money lists are for managers.</summary>
+    [HttpPost("payments/export")]
+    [Authorize(Roles = Roles.Manager)]
+    [EnableRateLimiting(AuthSetup.ListExportRateLimitPolicy)]
+    public async Task<ActionResult> Export(
+        [FromQuery] int? studentId,
+        [FromQuery] string? from,
+        [FromQuery] string? to,
+        [FromServices] ListExport export,
+        [FromQuery] bool includeVoided = true,
+        [FromQuery] string? search = null,
+        [FromQuery] int? recordedBy = null,
+        [FromQuery] int? method = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (ReadPaymentFilters(from, to, method, out var start, out var end) is { } error)
+        {
+            return error;
+        }
+
+        var list = await payments.ListAllAsync(
+            new PaymentQuery(studentId, start, end, includeVoided, Search: search, RecordedBy: recordedBy, Method: (PaymentMethod?)method), cancellationToken);
+        if (list.Total > ExportLimits.MaxRows)
+        {
+            return TooManyRows();
+        }
+
+        var sheet = new CsvSheet("رقم الإيصال", "التاريخ", "الطالب", "المبلغ", "طريقة الدفع", "استلمها", "الحالة");
+        foreach (var p in list.Items)
+        {
+            sheet.Add(
+                Number(p.ReceiptNumber), Date(p.PaidOn), Text(p.StudentName), Money(p.AmountPiasters), Text(ExportNames.Method(p.Method)),
+                Text(p.RecordedByName), Text(p.IsVoided ? "ملغاة" : "سارية"));
+        }
+
+        return await CsvAsync(export, ExportLists.Payments, new { studentId, from, to, includeVoided, search, recordedBy, method }, sheet, cancellationToken);
+    }
+
+    private ActionResult? ReadPaymentFilters(string? from, string? to, int? method, out DateOnly? start, out DateOnly? end)
+    {
+        if (method is { } m && !Enum.IsDefined((PaymentMethod)m))
+        {
+            start = end = null;
+            return Invalid("method", ErrorCodes.OutOfRange);
+        }
+
+        return ReadPeriod(from, to, out start, out end);
     }
 
     [HttpGet("payments/{id:int}")]
@@ -166,6 +221,32 @@ public sealed class ReportsController(BillingReportService reports, FeatureServi
         [FromQuery] int minAge = 0,
         CancellationToken cancellationToken = default) =>
         reports.OverdueAsync(page, pageSize, minAge, cancellationToken);
+
+    /// <summary>Everyone the overdue list shows for the age filter, as a CSV file for Excel. Money lists are for managers.</summary>
+    [HttpPost("overdue/export")]
+    [Authorize(Roles = Roles.Manager)]
+    [EnableRateLimiting(AuthSetup.ListExportRateLimitPolicy)]
+    public async Task<ActionResult> ExportOverdue([FromServices] ListExport export, [FromQuery] int minAge = 0, CancellationToken cancellationToken = default)
+    {
+        var list = await reports.OverdueAllAsync(minAge, cancellationToken);
+        if (list.Total > ExportLimits.MaxRows)
+        {
+            return TooManyRows();
+        }
+
+        var sheet = new CsvSheet(
+            "الطالب", "الموبايل", "موبايل ولي الأمر", "الصف", "الحالة", "عدد الشهور", "أقدم شهر", "إجمالي المتأخر",
+            "هذا الشهر", "متأخر شهر", "متأخر شهرين", "أقدم من شهرين");
+        foreach (var o in list.Items)
+        {
+            sheet.Add(
+                Text(o.StudentName), Phone(o.Phone), Phone(o.GuardianPhone), Text(o.GradeName), Text(o.IsActive ? "نشط" : "مؤرشف"),
+                Number(o.Months), Month(o.OldestMonth), Money(o.RemainingPiasters), Money(o.ThisMonthPiasters),
+                Money(o.OneMonthLatePiasters), Money(o.TwoMonthsLatePiasters), Money(o.OlderPiasters));
+        }
+
+        return await CsvAsync(export, ExportLists.Overdue, new { minAge }, sheet, cancellationToken);
+    }
 
     [HttpGet("overdue/aging")]
     public Task<AgingSummary> Aging(CancellationToken cancellationToken) => reports.AgingAsync(cancellationToken);

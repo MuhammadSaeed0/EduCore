@@ -1,12 +1,16 @@
+using EduCore.Api.Auth;
 using EduCore.Api.Features;
 using EduCore.Infrastructure.Billing;
 using EduCore.Infrastructure.Common;
+using EduCore.Infrastructure.Exports;
 using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Payroll;
 using EduCore.Infrastructure.Students;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using static EduCore.Infrastructure.Exports.CsvSheet;
 
 namespace EduCore.Api.Controllers;
 
@@ -47,6 +51,46 @@ public sealed class PayrollController(PayrollService payroll, CentreClock clock)
         TryParseMonth(month, out var value)
             ? FromResult(await payroll.StatementAsync(value, cancellationToken))
             : Invalid("month", ErrorCodes.OutOfRange);
+
+    /// <summary>The month's statement as a CSV file for Excel: one row per group, then each teacher's total.</summary>
+    [HttpPost("export")]
+    [EnableRateLimiting(AuthSetup.ListExportRateLimitPolicy)]
+    public async Task<ActionResult> Export([FromQuery] string? month, [FromServices] ListExport export, CancellationToken cancellationToken)
+    {
+        if (!TryParseMonth(month, out var value))
+        {
+            return Invalid("month", ErrorCodes.OutOfRange);
+        }
+
+        var result = await payroll.StatementAsync(value, cancellationToken);
+        if (result.Value is not { } statement)
+        {
+            return FromResult(result).Result!;
+        }
+
+        if (statement.Teachers.Sum(t => t.Lines.Count + 1) > ExportLimits.MaxRows)
+        {
+            return TooManyRows();
+        }
+
+        var sheet = new CsvSheet(
+            "المدرس", "المجموعة", "الشهر", "طريقة الحساب", "عدد الاشتراكات", "المحصل", "عدد الحصص", "المستحق", "المصروف", "الباقي");
+        foreach (var t in statement.Teachers)
+        {
+            foreach (var line in t.Lines)
+            {
+                sheet.Add(
+                    Text(t.TeacherName), Text(line.GroupName), Month(statement.Month), Text(ExportNames.Rule(line.Rule)), Number(line.Charges),
+                    Money(line.CollectedPiasters), Number(line.Sessions), Money(line.DuePiasters), "", "");
+            }
+
+            sheet.Add(
+                Text(t.TeacherName), Text("الإجمالي"), Month(statement.Month), "", "", "", "",
+                Money(t.DuePiasters), Money(t.PaidPiasters), Money(t.RemainingPiasters));
+        }
+
+        return await CsvAsync(export, ExportLists.Payroll, new { month }, sheet, cancellationToken);
+    }
 
     [HttpGet("payouts")]
     public async Task<ActionResult<PagedResult<PayoutView>>> Payouts(

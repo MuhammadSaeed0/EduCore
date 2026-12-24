@@ -1,6 +1,7 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
 import { MonthPicker } from '../../shared/month-picker';
 import { Component, OnInit, inject, signal } from '@angular/core';
+import { ExportButtonComponent } from '../../shared/export-button';
 import {
   GroupPayRuleItem,
   PayKind,
@@ -36,9 +37,22 @@ export const payoutVoidReasonMaxLength = 200;
  */
 @Component({
   selector: 'app-payroll-page',
-  imports: [DateInput, CardLabelsDirective, MonthPicker, FieldErrorsComponent],
+  imports: [
+    ExportButtonComponent,
+    DateInput,
+    CardLabelsDirective,
+    MonthPicker,
+    FieldErrorsComponent,
+  ],
   template: `
-    <h1>مرتبات المدرسين</h1>
+    <div class="page-header">
+      <h1>مرتبات المدرسين</h1>
+      <app-export-button
+        url="/api/payroll/export"
+        fileName="payroll.csv"
+        [params]="{ month: month() }"
+      />
+    </div>
 
     <div class="toolbar">
       <label>

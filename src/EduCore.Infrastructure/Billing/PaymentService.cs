@@ -382,11 +382,18 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
         return payment is null ? Result<PaymentView>.NotFound() : Result<PaymentView>.Ok(payment);
     }
 
-    public async Task<PaymentPage> ListAsync(PaymentQuery query, CancellationToken cancellationToken = default)
+    public Task<PaymentPage> ListAsync(PaymentQuery query, CancellationToken cancellationToken = default) =>
+        ListAsync(query, PaymentQuery.MaxPageSize, cancellationToken);
+
+    /// <summary>The list's query with every matching row on one page (up to the export cap; Total tells if more matched).</summary>
+    public Task<PaymentPage> ListAllAsync(PaymentQuery query, CancellationToken cancellationToken = default) =>
+        ListAsync(query with { Page = 1, PageSize = ExportLimits.MaxRows }, ExportLimits.MaxRows, cancellationToken);
+
+    private async Task<PaymentPage> ListAsync(PaymentQuery query, int maxPageSize, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
         var page = Math.Clamp(query.Page, 1, StudentQuery.MaxPage);
-        var pageSize = Math.Clamp(query.PageSize, 1, PaymentQuery.MaxPageSize);
+        var pageSize = Math.Clamp(query.PageSize, 1, maxPageSize);
 
         var payments = db.Payments.AsNoTracking();
         if (query.StudentId is { } studentId)

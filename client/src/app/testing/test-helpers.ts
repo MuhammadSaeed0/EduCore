@@ -1,6 +1,8 @@
+import { HttpHeaders } from '@angular/common/http';
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
+import { expect, vi } from 'vitest';
 import { AuthService, CurrentUser } from '../core/auth.service';
 
 /** Signs a fake user in through the session endpoint, as the app does at start-up. */
@@ -63,4 +65,42 @@ export function pickMonth(picker: Element, value: string): void {
 export function shownMonth(picker: Element): string {
   const [monthSelect, yearSelect] = Array.from(picker.querySelectorAll('select'));
   return `${yearSelect.value}-${monthSelect.value.padStart(2, '0')}`;
+}
+
+/** The list's "تصدير Excel" button, or undefined when the page does not offer it. */
+export function exportButton(el: HTMLElement): HTMLButtonElement | undefined {
+  return el.querySelector<HTMLButtonElement>('app-export-button button') ?? undefined;
+}
+
+/**
+ * Clicks the list's export button and answers the export request, checking it asks for exactly
+ * `url` (the list's current filters); returns the name the file was saved under.
+ */
+export async function exportList(
+  el: HTMLElement,
+  url: string,
+  fileName = 'list-alnoor-2026-12-13.csv',
+): Promise<string> {
+  const saved: string[] = [];
+  const created = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+  const revoked = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+  const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    saved.push(this.download);
+  });
+  try {
+    exportButton(el)!.click();
+    const request = TestBed.inject(HttpTestingController).expectOne(url);
+    expect(request.request.method).toBe('POST');
+    request.flush(new Blob(['\uFEFFcsv']), {
+      headers: new HttpHeaders({ 'Content-Disposition': `attachment; filename="${fileName}"` }),
+    });
+    await Promise.resolve();
+    return saved[0] ?? '';
+  } finally {
+    created.mockRestore();
+    revoked.mockRestore();
+    clicked.mockRestore();
+  }
 }

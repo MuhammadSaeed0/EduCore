@@ -136,11 +136,18 @@ public sealed class ChargeService(EduCoreDbContext db, CentreClock clock, AuditL
         return Result<GenerateResult>.Ok(new GenerateResult(month, missing.Count, due.Count - missing.Count));
     }
 
-    public async Task<ChargePage> ListAsync(ChargeQuery query, CancellationToken cancellationToken = default)
+    public Task<ChargePage> ListAsync(ChargeQuery query, CancellationToken cancellationToken = default) =>
+        ListAsync(query, ChargeQuery.MaxPageSize, cancellationToken);
+
+    /// <summary>The list's query with every matching row on one page (up to the export cap; Total tells if more matched).</summary>
+    public Task<ChargePage> ListAllAsync(ChargeQuery query, CancellationToken cancellationToken = default) =>
+        ListAsync(query with { Page = 1, PageSize = ExportLimits.MaxRows }, ExportLimits.MaxRows, cancellationToken);
+
+    private async Task<ChargePage> ListAsync(ChargeQuery query, int maxPageSize, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
         var page = Math.Clamp(query.Page, 1, StudentQuery.MaxPage);
-        var pageSize = Math.Clamp(query.PageSize, 1, ChargeQuery.MaxPageSize);
+        var pageSize = Math.Clamp(query.PageSize, 1, maxPageSize);
 
         var charges = db.MonthlyCharges.AsNoTracking();
         if (query.Month is { } month)

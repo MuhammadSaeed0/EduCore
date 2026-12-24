@@ -1,4 +1,5 @@
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { ExportButtonComponent } from '../../shared/export-button';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AttendanceApi } from '../../core/api/attendance.api';
@@ -25,6 +26,7 @@ import { ReportTabsComponent } from './report-tabs';
 @Component({
   selector: 'app-absences-page',
   imports: [
+    ExportButtonComponent,
     CardLabelsDirective,
     MonthPicker,
     RouterLink,
@@ -32,7 +34,14 @@ import { ReportTabsComponent } from './report-tabs';
     WhatsAppReminderComponent,
   ],
   template: `
-    <h1>الغياب</h1>
+    <div class="page-header">
+      <h1>الغياب</h1>
+      <app-export-button
+        url="/api/reports/absences/export"
+        fileName="absences.csv"
+        [params]="exportParams()"
+      />
+    </div>
     <app-report-tabs />
 
     <div class="toolbar">
@@ -179,6 +188,16 @@ export class AbsencesPage implements OnInit, OnDestroy {
     consecutiveOnly: false,
   });
   protected readonly report = signal<AbsenceReport | null>(null);
+  /** The report's filters now, for the export. */
+  protected readonly exportParams = computed(() => {
+    const q = this.query();
+    return {
+      month: q.month,
+      groupId: q.groupId,
+      minAbsences: q.minAbsences,
+      consecutiveOnly: q.consecutiveOnly || null,
+    };
+  });
   protected readonly groups = signal<Group[]>([]);
   protected readonly error = signal<string | null>(null);
 

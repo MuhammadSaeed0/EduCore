@@ -1,5 +1,7 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { AuthService } from '../../core/auth.service';
+import { ExportButtonComponent } from '../../shared/export-button';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { BillingApi } from '../../core/api/billing.api';
 import { AgingSummary, OverdueItem, PagedResult } from '../../core/api/models';
@@ -18,6 +20,7 @@ function readAge(value: string | null): number {
 @Component({
   selector: 'app-overdue-page',
   imports: [
+    ExportButtonComponent,
     CardLabelsDirective,
     ListStart,
     RouterLink,
@@ -25,7 +28,16 @@ function readAge(value: string | null): number {
     WhatsAppReminderComponent,
   ],
   template: `
-    <h1>المتأخرات</h1>
+    <div class="page-header">
+      <h1>المتأخرات</h1>
+      @if (auth.isManager()) {
+        <app-export-button
+          url="/api/reports/overdue/export"
+          fileName="overdue.csv"
+          [params]="{ minAge: minAge() > 0 ? minAge() : null }"
+        />
+      }
+    </div>
     <app-report-tabs />
 
     @if (error(); as message) {
@@ -184,6 +196,7 @@ export class OverduePage implements OnInit {
     readAge(inject(ActivatedRoute).snapshot.queryParamMap.get('minAge')),
   );
   protected readonly page = signal<PagedResult<OverdueItem> | null>(null);
+  protected readonly auth = inject(AuthService);
   protected readonly error = signal<string | null>(null);
   protected readonly count = countOf;
   protected readonly pageCount = computed(() => {

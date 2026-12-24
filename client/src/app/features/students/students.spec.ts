@@ -17,7 +17,7 @@ import {
 } from '../../core/api/models';
 import { ConfirmService } from '../../shared/confirm';
 import { formatDate } from '../../shared/format';
-import { choose, signInAs, type } from '../../testing/test-helpers';
+import { choose, signInAs, type, exportList } from '../../testing/test-helpers';
 import { StudentDetailPage } from './student-detail.page';
 import { StudentFormPage } from './student-form.page';
 import { StudentsPage } from './students.page';
@@ -235,6 +235,10 @@ describe('student pages', () => {
       expect(chip('كل المجموعات').getAttribute('aria-pressed')).toBe('false');
       el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
       studentsRequest('groupId=6&page=1&pageSize=50&includeArchived=true').flush(page([]));
+      await fixture.whenStable();
+
+      // The export asks for every page of the same filters.
+      await exportList(el, '/api/students/export?groupId=6&includeArchived=true');
     });
 
     it('keeps the group chips to one scrolling row on phones, and everywhere with many groups', async () => {

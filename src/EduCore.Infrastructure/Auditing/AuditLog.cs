@@ -67,6 +67,7 @@ public static class AuditActions
     public const string StaffReactivated = "settings.staff_reactivated";
     public const string StaffPasswordSet = "settings.staff_password_set";
     public const string DataExported = "settings.data_exported";
+    public const string ListExported = "settings.list_exported";
     public const string CentreCreated = "platform.centre_created";
     public const string CentreUpdated = "platform.centre_updated";
     public const string CentreStatusSet = "platform.status_set";
@@ -202,17 +203,21 @@ public sealed class AuditLog(EduCoreDbContext db, ITenantContext tenant, ICurren
 
     /// <summary>The trail of the request's centre, newest first.</summary>
     public Task<PagedResult<AuditItem>> ListAsync(string? area, int page, CancellationToken cancellationToken = default) =>
-        ListForAsync(tenant.CentreId, area, page, includeBilling: false, cancellationToken);
+        ListForAsync(tenant.CentreId, area, page, PageSize, includeBilling: false, cancellationToken);
+
+    /// <summary>The centre's trail as <see cref="ListAsync"/> filters it, every row on one page (up to the export cap; Total tells if more matched).</summary>
+    public Task<PagedResult<AuditItem>> ListAllAsync(string? area, CancellationToken cancellationToken = default) =>
+        ListForAsync(tenant.CentreId, area, 1, ExportLimits.MaxRows, includeBilling: false, cancellationToken);
 
     /// <summary>The trail of any centre (platform administration), newest first.</summary>
     public Task<PagedResult<AuditItem>> ListForAsync(int centreId, string? area, int page, CancellationToken cancellationToken = default) =>
-        ListForAsync(centreId, area, page, includeBilling: true, cancellationToken);
+        ListForAsync(centreId, area, page, PageSize, includeBilling: true, cancellationToken);
 
     /// <summary>
     /// The trail newest first. What the platform bills the centre is left out of the centre's own
     /// view (<paramref name="includeBilling"/> false).
     /// </summary>
-    private async Task<PagedResult<AuditItem>> ListForAsync(int? centreId, string? area, int page, bool includeBilling, CancellationToken cancellationToken)
+    private async Task<PagedResult<AuditItem>> ListForAsync(int? centreId, string? area, int page, int pageSize, bool includeBilling, CancellationToken cancellationToken)
     {
         page = Math.Clamp(page, 1, 10_000);
         var query = db.AuditEntries.AsNoTracking().Where(e => e.CentreId == centreId);
@@ -230,11 +235,11 @@ public sealed class AuditLog(EduCoreDbContext db, ITenantContext tenant, ICurren
         var total = await query.CountAsync(cancellationToken);
         var items = await query
             .OrderByDescending(e => e.Id)
-            .Skip((page - 1) * PageSize)
-            .Take(PageSize)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .Select(e => new AuditItem(e.Id, e.CreatedAtUtc, e.ActorName, e.ByPlatform, e.Action, e.EntityType, e.EntityRef, e.Details))
             .ToListAsync(cancellationToken);
-        return new PagedResult<AuditItem>(items, total, page, PageSize);
+        return new PagedResult<AuditItem>(items, total, page, pageSize);
     }
 
     private void Add(string action, string entityType, object? entityRef, object? details, int? centreId, Centre? centre)

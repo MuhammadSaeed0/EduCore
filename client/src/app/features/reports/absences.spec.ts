@@ -17,7 +17,7 @@ import { Feature } from '../../core/features';
 import { Clock } from '../../shared/clock';
 import { whatsAppLink } from '../../shared/whatsapp-reminder';
 import { useCentre } from '../../testing/centre';
-import { choose, pickMonth, signInAs } from '../../testing/test-helpers';
+import { choose, pickMonth, signInAs, exportList } from '../../testing/test-helpers';
 import { AbsencesPage } from './absences.page';
 import { reportsStartGuard } from './reports-start.guard';
 
@@ -151,6 +151,14 @@ describe('absence report', () => {
     http
       .expectOne('/api/reports/absences?month=2026-11&groupId=6&minAbsences=1&consecutiveOnly=true')
       .flush({ ...report, month: '2026-11-01' });
+  });
+
+  it('exports the report with the filters shown to Excel', async () => {
+    const { harness, el } = await open();
+    choose(el.querySelector<HTMLSelectElement>('#absences-group')!, 'فيزياء أولى');
+    http.expectOne(url('&groupId=6&minAbsences=2')).flush({ ...report, items: [] });
+    await harness.fixture.whenStable();
+    await exportList(el, '/api/reports/absences/export?month=2026-12&groupId=6&minAbsences=2');
   });
 
   it('opens WhatsApp with the absence message built by the server', async () => {

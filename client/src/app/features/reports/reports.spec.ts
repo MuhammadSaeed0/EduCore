@@ -15,7 +15,14 @@ import { Feature } from '../../core/features';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { AgingSummary, DailyCashReport, MonthlyReport, OverdueItem } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
-import { choose, pickMonth, shownMonth, signInAs } from '../../testing/test-helpers';
+import {
+  choose,
+  pickMonth,
+  shownMonth,
+  signInAs,
+  exportButton,
+  exportList,
+} from '../../testing/test-helpers';
 import { DailyCashPage } from './daily-cash.page';
 import { MonthlyReportPage } from './monthly-report.page';
 import { OverduePage } from './overdue.page';
@@ -188,6 +195,16 @@ describe('report pages', () => {
     await harness.fixture.whenStable();
     const select = harness.routeNativeElement!.querySelector<HTMLSelectElement>('#min-age')!;
     expect(select.selectedOptions[0].textContent!.trim()).toBe('المتأخر شهرًا فأكثر');
+    await exportList(harness.routeNativeElement!, '/api/reports/overdue/export?minAge=1');
+  });
+
+  it('offers employees no export of the overdue list', async () => {
+    await signInAs('Employee');
+    const harness = await RouterTestingHarness.create('/reports/overdue');
+    http.expectOne('/api/reports/overdue/aging').flush(aging);
+    http.expectOne('/api/reports/overdue').flush({ items: [], total: 0, page: 1, pageSize: 50 });
+    await harness.fixture.whenStable();
+    expect(exportButton(harness.routeNativeElement!)).toBeUndefined();
   });
 
   it('lists overdue students with how long and how much, and a link to collect', async () => {

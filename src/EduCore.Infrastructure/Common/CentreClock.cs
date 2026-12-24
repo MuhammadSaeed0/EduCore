@@ -10,6 +10,10 @@ public sealed class CentreClock(TimeProvider time)
     /// <summary>The date and time in Cairo now.</summary>
     public DateTime Now => TimeZoneInfo.ConvertTime(time.GetUtcNow(), Zone).DateTime;
 
+    /// <summary>A moment stored in UTC, as the date and time in Cairo.</summary>
+    public static DateTime InCairo(DateTime utc) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Zone);
+
     private static TimeZoneInfo FindZone()
     {
         foreach (var id in new[] { "Africa/Cairo", "Egypt Standard Time" })

@@ -68,11 +68,18 @@ public sealed record PagedResult<T>(IReadOnlyList<T> Items, int Total, int Page,
 
 public sealed class StudentService(EduCoreDbContext db, CentreClock clock, AuditLog audit, LimitService limits)
 {
-    public async Task<PagedResult<StudentListItem>> ListAsync(StudentQuery query, CancellationToken cancellationToken = default)
+    public Task<PagedResult<StudentListItem>> ListAsync(StudentQuery query, CancellationToken cancellationToken = default) =>
+        ListAsync(query, StudentQuery.MaxPageSize, cancellationToken);
+
+    /// <summary>The list's query with every matching row on one page (up to the export cap; Total tells if more matched).</summary>
+    public Task<PagedResult<StudentListItem>> ListAllAsync(StudentQuery query, CancellationToken cancellationToken = default) =>
+        ListAsync(query with { Page = 1, PageSize = ExportLimits.MaxRows }, ExportLimits.MaxRows, cancellationToken);
+
+    private async Task<PagedResult<StudentListItem>> ListAsync(StudentQuery query, int maxPageSize, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
         var page = Math.Clamp(query.Page, 1, StudentQuery.MaxPage);
-        var pageSize = Math.Clamp(query.PageSize, 1, StudentQuery.MaxPageSize);
+        var pageSize = Math.Clamp(query.PageSize, 1, maxPageSize);
 
         var students = db.Students.AsNoTracking().Where(s => query.IncludeArchived || s.IsActive);
 

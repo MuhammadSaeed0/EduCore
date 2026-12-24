@@ -1,5 +1,6 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { ExportButtonComponent } from '../../shared/export-button';
 import { RouterLink } from '@angular/router';
 import {
   Expense,
@@ -26,11 +27,25 @@ const pageSize = 50;
  */
 @Component({
   selector: 'app-expenses-page',
-  imports: [CardLabelsDirective, ListStart, DateInput, RouterLink, FieldErrorsComponent],
+  imports: [
+    ExportButtonComponent,
+    CardLabelsDirective,
+    ListStart,
+    DateInput,
+    RouterLink,
+    FieldErrorsComponent,
+  ],
   template: `
     <div class="page-header">
       <h1>المصروفات</h1>
-      <a class="button secondary" routerLink="/reports/profit">صافي الربح الشهري</a>
+      <div class="actions">
+        <app-export-button
+          url="/api/expenses/export"
+          fileName="expenses.csv"
+          [params]="exportParams()"
+        />
+        <a class="button secondary" routerLink="/reports/profit">صافي الربح الشهري</a>
+      </div>
     </div>
 
     <section class="card" aria-labelledby="new-expense-title">
@@ -246,6 +261,16 @@ export class ExpensesPage implements OnInit {
     page: 1,
   });
   protected readonly page = signal<ExpensePage | null>(null);
+  /** The filters the list shows now, for the export (every page, not this one). */
+  protected readonly exportParams = computed(() => {
+    const q = this.query();
+    return {
+      from: q.from || null,
+      to: q.to || null,
+      category: q.category,
+      includeVoided: q.includeVoided ? null : false,
+    };
+  });
   protected readonly error = signal<string | null>(null);
   protected readonly count = countOf;
   protected readonly pageCount = computed(() => {

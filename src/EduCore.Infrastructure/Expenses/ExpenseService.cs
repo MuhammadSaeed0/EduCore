@@ -60,11 +60,18 @@ public sealed class ExpenseService(EduCoreDbContext db, CentreClock clock, Audit
 {
     private const int Attempts = 3;
 
-    public async Task<ExpensePage> ListAsync(ExpenseQuery query, CancellationToken cancellationToken = default)
+    public Task<ExpensePage> ListAsync(ExpenseQuery query, CancellationToken cancellationToken = default) =>
+        ListAsync(query, ExpenseQuery.MaxPageSize, cancellationToken);
+
+    /// <summary>The list's query with every matching row on one page (up to the export cap; Total tells if more matched).</summary>
+    public Task<ExpensePage> ListAllAsync(ExpenseQuery query, CancellationToken cancellationToken = default) =>
+        ListAsync(query with { Page = 1, PageSize = ExportLimits.MaxRows }, ExportLimits.MaxRows, cancellationToken);
+
+    private async Task<ExpensePage> ListAsync(ExpenseQuery query, int maxPageSize, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
         var page = Math.Clamp(query.Page, 1, StudentQuery.MaxPage);
-        var pageSize = Math.Clamp(query.PageSize, 1, ExpenseQuery.MaxPageSize);
+        var pageSize = Math.Clamp(query.PageSize, 1, maxPageSize);
 
         var expenses = db.Expenses.AsNoTracking();
         if (query.From is { } from)

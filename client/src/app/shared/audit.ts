@@ -74,6 +74,7 @@ export const actionNames: Record<string, string> = {
   'settings.staff_reactivated': 'تفعيل حساب',
   'settings.staff_password_set': 'كلمة مرور مؤقتة لحساب',
   'settings.data_exported': 'تنزيل نسخة من بيانات السنتر',
+  'settings.list_exported': 'تصدير قائمة إلى Excel',
   'platform.centre_created': 'إنشاء السنتر',
   'platform.centre_updated': 'تعديل بيانات السنتر',
   'platform.status_set': 'تغيير حالة السنتر',
@@ -98,6 +99,18 @@ export const actionNames: Record<string, string> = {
 export function auditActionName(action: string): string {
   return actionNames[action] ?? action;
 }
+
+/** The lists a centre exports to Excel, by the name the server records. */
+const exportListNames: Record<string, string> = {
+  students: 'الطلاب',
+  payments: 'المدفوعات',
+  charges: 'الاشتراكات',
+  overdue: 'المتأخرات',
+  absences: 'الغياب',
+  expenses: 'المصروفات',
+  payroll: 'مرتبات المدرسين',
+  audit: 'سجل العمليات',
+};
 
 type Details = Record<string, unknown>;
 
@@ -191,6 +204,8 @@ function describe(item: AuditItem): string {
       return `${text(d['fullName'])}، المستحق ${money(d['remainingPiasters'])}`;
     case 'students.absence_reminder_sent':
       return `${text(d['fullName'])}، غياب ${countOf(Number(d['absent']), 'sessions')} بدون عذر في ${formatMonth(text(d['month']))}`;
+    case 'settings.list_exported':
+      return `قائمة ${exportListNames[text(d['list'])] ?? text(d['list'])}، عدد الصفوف ${text(d['rows'])}`;
     case 'settings.reminder_template_set':
       return d['isDefault'] === true ? 'الرجوع للرسالة الأصلية' : 'رسالة خاصة بالسنتر';
     case 'expenses.created':

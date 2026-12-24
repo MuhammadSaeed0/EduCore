@@ -6,6 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { AuditItem, PagedResult } from '../../core/api/models';
 import { actionNames, describeAudit } from '../../shared/audit';
 import { countOf, formatDateTime } from '../../shared/format';
+import { exportList } from '../../testing/test-helpers';
 import { AuditPage } from './audit.page';
 
 function entry(overrides: Partial<AuditItem>): AuditItem {
@@ -88,6 +89,16 @@ describe('audit trail', () => {
       ['14/12/2026 10:05', 'مدير المنصة إدارة المنصة', 'تغيير الخطة', 'الكاملة'],
     ]);
     expect(el.querySelector('.pager')!.textContent).toContain('صفحة 1 من 1 · عمليتان');
+  });
+
+  it('exports the whole trail of the area chosen to Excel', async () => {
+    const { harness, el } = await open(page([]));
+    const select = el.querySelector<HTMLSelectElement>('.toolbar select')!;
+    select.value = 'payments';
+    select.dispatchEvent(new Event('change'));
+    http.expectOne('/api/audit?page=1&area=payments').flush(page([]));
+    await harness.fixture.whenStable();
+    await exportList(el, '/api/audit/export?area=payments');
   });
 
   it('filters by area on the server and starts again from the first page', async () => {

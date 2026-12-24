@@ -6,7 +6,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { Charge, Payment, StudentBalance } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
 import { ConfirmService } from '../../shared/confirm';
-import { choose, signInAs, type } from '../../testing/test-helpers';
+import { choose, signInAs, type, exportButton, exportList } from '../../testing/test-helpers';
 import { ChargesPage } from './charges.page';
 import { PaymentFormPage } from './payment-form.page';
 import { PaymentsPage } from './payments.page';
@@ -411,6 +411,16 @@ describe('billing pages', () => {
         stat.querySelector('.stat-value')!.textContent!.trim(),
       ]);
 
+    it('lets managers, not employees, export the charges of the filters shown', async () => {
+      const { el } = await openCharges('Manager');
+      await exportList(el, '/api/charges/export?month=2026-12');
+    });
+
+    it('offers no export to employees', async () => {
+      const { el } = await openCharges('Employee');
+      expect(exportButton(el)).toBeUndefined();
+    });
+
     it('shows the totals of every matching charge, not only this page', async () => {
       const { el } = await openCharges('Employee');
       expect(figures(el)).toEqual([
@@ -656,6 +666,37 @@ describe('billing pages', () => {
       { userId: 1, name: 'المدير' },
       { userId: 2, name: 'موظف الاستقبال' },
     ];
+
+    it('lets managers export every payment of the filters shown', async () => {
+      await signInAs('Manager');
+      const harness = await RouterTestingHarness.create('/payments');
+      http.expectOne('/api/payments?from=2026-12-01&to=2026-12-13&pageSize=50').flush(listPage(0));
+      await harness.fixture.whenStable();
+      const el = harness.routeNativeElement!;
+      choose(el.querySelector<HTMLSelectElement>('#payments-method')!, 'إنستاباي');
+      http
+        .expectOne('/api/payments?from=2026-12-01&to=2026-12-13&method=3&pageSize=50')
+        .flush(listPage(0));
+      el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+      http
+        .expectOne(
+          '/api/payments?from=2026-12-01&to=2026-12-13&includeVoided=false&method=3&pageSize=50',
+        )
+        .flush(listPage(0));
+      await harness.fixture.whenStable();
+      await exportList(
+        el,
+        '/api/payments/export?from=2026-12-01&to=2026-12-13&includeVoided=false&method=3',
+      );
+    });
+
+    it('offers employees no export of the payments', async () => {
+      await signInAs('Employee');
+      const harness = await RouterTestingHarness.create('/payments');
+      http.expectOne('/api/payments?from=2026-12-01&to=2026-12-13&pageSize=50').flush(listPage(0));
+      await harness.fixture.whenStable();
+      expect(exportButton(harness.routeNativeElement!)).toBeUndefined();
+    });
 
     it('searches after typing stops and filters by who received the money', async () => {
       await signInAs('Employee');

@@ -85,6 +85,7 @@ public sealed class ApiFixture : IAsyncLifetime
             // Sign-in throttling has its own test with a low limit; keep it out of the way elsewhere.
             web.UseSetting("Security:LoginAttemptsPerMinute", "10000");
             web.UseSetting("Security:ExportsPerHour", "10000");
+            web.UseSetting("Security:ListExportsPerHour", "10000");
             web.ConfigureTestServices(services =>
                 services.ConfigureDbContext<EduCoreDbContext>(options => options.AddInterceptors(SaveHook)));
         });

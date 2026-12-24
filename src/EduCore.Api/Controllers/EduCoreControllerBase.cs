@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using EduCore.Infrastructure.Common;
+using EduCore.Infrastructure.Exports;
 using EduCore.Infrastructure.Identity;
 using Microsoft.AspNetCore.Mvc;
 
@@ -40,6 +41,64 @@ public abstract class EduCoreControllerBase : ControllerBase
     /// <summary>"2026-12-13" → the date.</summary>
     protected static bool TryParseDate(string? text, out DateOnly date) =>
         DateOnly.TryParseExact(text, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
+
+    /// <summary>An optional month (yyyy-MM) filter; the error to answer when it does not parse.</summary>
+    protected ActionResult? ReadOptionalMonth(string? text, out DateOnly? month)
+    {
+        month = null;
+        if (text is null)
+        {
+            return null;
+        }
+
+        if (!TryParseMonth(text, out var value))
+        {
+            return Invalid("month", ErrorCodes.OutOfRange);
+        }
+
+        month = value;
+        return null;
+    }
+
+    /// <summary>Optional from and to dates (yyyy-MM-dd); the error to answer for the first that does not parse.</summary>
+    protected ActionResult? ReadPeriod(string? from, string? to, out DateOnly? start, out DateOnly? end)
+    {
+        start = end = null;
+        if (from is not null)
+        {
+            if (!TryParseDate(from, out var value))
+            {
+                return Invalid("from", ErrorCodes.OutOfRange);
+            }
+
+            start = value;
+        }
+
+        if (to is not null)
+        {
+            if (!TryParseDate(to, out var value))
+            {
+                return Invalid("to", ErrorCodes.OutOfRange);
+            }
+
+            end = value;
+        }
+
+        return null;
+    }
+
+    /// <summary>The list matched more rows than one export may hold (<see cref="ExportLimits.MaxRows"/>).</summary>
+    protected ActionResult TooManyRows() => Invalid("rows", ErrorCodes.TooMany);
+
+    /// <summary>Records the export in the centre's audit trail, then sends the sheet as a CSV download.</summary>
+    protected async Task<ActionResult> CsvAsync(ListExport export, string list, object filters, CsvSheet sheet, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(export);
+        ArgumentNullException.ThrowIfNull(sheet);
+        await export.RecordAsync(list, filters, sheet.Rows, cancellationToken);
+        Response.Headers.CacheControl = "no-store";
+        return File(sheet.ToBytes(), "text/csv; charset=utf-8", export.FileName(list));
+    }
 
     protected ActionResult Invalid(string field, string code) => Errors(
         StatusCodes.Status400BadRequest,

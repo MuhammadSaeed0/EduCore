@@ -1,12 +1,16 @@
+using EduCore.Api.Auth;
 using EduCore.Api.Features;
 using EduCore.Domain.Expenses;
 using EduCore.Infrastructure.Billing;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Expenses;
+using EduCore.Infrastructure.Exports;
 using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using static EduCore.Infrastructure.Exports.CsvSheet;
 
 namespace EduCore.Api.Controllers;
 
@@ -27,28 +31,45 @@ public sealed class ExpensesController(ExpenseService expenses) : EduCoreControl
         [FromQuery] int pageSize = ExpenseQuery.DefaultPageSize,
         CancellationToken cancellationToken = default)
     {
-        DateOnly? start = null, end = null;
-        if (from is not null)
+        if (ReadPeriod(from, to, out var start, out var end) is { } error)
         {
-            if (!TryParseDate(from, out var value))
-            {
-                return Invalid("from", ErrorCodes.OutOfRange);
-            }
-
-            start = value;
-        }
-
-        if (to is not null)
-        {
-            if (!TryParseDate(to, out var value))
-            {
-                return Invalid("to", ErrorCodes.OutOfRange);
-            }
-
-            end = value;
+            return error;
         }
 
         return await expenses.ListAsync(new ExpenseQuery(start, end, category, includeVoided, page, pageSize), cancellationToken);
+    }
+
+    /// <summary>Every expense the list's filters match, as a CSV file for Excel.</summary>
+    [HttpPost("expenses/export")]
+    [EnableRateLimiting(AuthSetup.ListExportRateLimitPolicy)]
+    public async Task<ActionResult> Export(
+        [FromQuery] string? from,
+        [FromQuery] string? to,
+        [FromQuery] ExpenseCategory? category,
+        [FromServices] ListExport export,
+        [FromQuery] bool includeVoided = true,
+        CancellationToken cancellationToken = default)
+    {
+        if (ReadPeriod(from, to, out var start, out var end) is { } error)
+        {
+            return error;
+        }
+
+        var list = await expenses.ListAllAsync(new ExpenseQuery(start, end, category, includeVoided), cancellationToken);
+        if (list.Total > ExportLimits.MaxRows)
+        {
+            return TooManyRows();
+        }
+
+        var sheet = new CsvSheet("الرقم", "التاريخ", "البند", "المبلغ", "الوصف", "سجله", "الحالة", "سبب الإلغاء");
+        foreach (var e in list.Items)
+        {
+            sheet.Add(
+                Number(e.Number), Date(e.SpentOn), Text(ExportNames.Category(e.Category)), Money(e.AmountPiasters), Text(e.Description),
+                Text(e.RecordedByName), Text(e.IsVoided ? "ملغى" : "ساري"), Text(e.VoidReason));
+        }
+
+        return await CsvAsync(export, ExportLists.Expenses, new { from, to, category, includeVoided }, sheet, cancellationToken);
     }
 
     [HttpGet("expenses/{id:int}")]

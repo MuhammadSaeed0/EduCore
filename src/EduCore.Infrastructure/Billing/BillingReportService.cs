@@ -114,10 +114,17 @@ public sealed class BillingReportService(EduCoreDbContext db, CentreClock clock)
     /// for later months are not due yet), with what they owe by age. <paramref name="minAge"/>
     /// keeps only students owing for a charge at least that many months old (0 to 3). Largest amounts first.
     /// </summary>
-    public async Task<PagedResult<OverdueItem>> OverdueAsync(int page, int pageSize, int minAge = 0, CancellationToken cancellationToken = default)
+    public Task<PagedResult<OverdueItem>> OverdueAsync(int page, int pageSize, int minAge = 0, CancellationToken cancellationToken = default) =>
+        OverdueAsync(page, pageSize, MaxPageSize, minAge, cancellationToken);
+
+    /// <summary>The overdue list with every matching row on one page (up to the export cap; Total tells if more matched).</summary>
+    public Task<PagedResult<OverdueItem>> OverdueAllAsync(int minAge = 0, CancellationToken cancellationToken = default) =>
+        OverdueAsync(1, ExportLimits.MaxRows, ExportLimits.MaxRows, minAge, cancellationToken);
+
+    private async Task<PagedResult<OverdueItem>> OverdueAsync(int page, int pageSize, int maxPageSize, int minAge, CancellationToken cancellationToken)
     {
         page = Math.Clamp(page, 1, StudentQuery.MaxPage);
-        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
+        pageSize = Math.Clamp(pageSize, 1, maxPageSize);
         minAge = Math.Clamp(minAge, 0, OldestAge);
         var currentMonth = Months.Start(clock.Today);
         var lastMonth = currentMonth.AddMonths(-1);

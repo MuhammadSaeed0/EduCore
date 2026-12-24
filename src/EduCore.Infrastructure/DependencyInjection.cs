@@ -57,6 +57,7 @@ public static class DependencyInjection
         services.AddScoped<LimitService>();
         services.AddScoped<Backups.CentreExport>();
         services.AddScoped<Backups.PlatformBackup>();
+        services.AddScoped<Exports.ListExport>();
         services.AddScoped<CatalogService>();
         services.AddScoped<TeacherService>();
         services.AddScoped<GroupService>();

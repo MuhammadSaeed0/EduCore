@@ -28,12 +28,16 @@ public sealed class SecurityOptions
 
     /// <summary>Data downloads (centre exports, platform backups) allowed per user and host per hour.</summary>
     public int ExportsPerHour { get; set; } = 5;
+
+    /// <summary>List exports to Excel each user may make in an hour, all lists together.</summary>
+    public int ListExportsPerHour { get; set; } = 60;
 }
 
 public static class AuthSetup
 {
     public const string LoginRateLimitPolicy = "login";
     public const string ExportRateLimitPolicy = "export";
+    public const string ListExportRateLimitPolicy = "list-export";
     public const string XsrfCookieName = "XSRF-TOKEN";
     public const string XsrfHeaderName = "X-XSRF-TOKEN";
 
@@ -118,6 +122,20 @@ public static class AuthSetup
             {
                 var limit = context.RequestServices
                     .GetRequiredService<Microsoft.Extensions.Options.IOptions<SecurityOptions>>().Value.ExportsPerHour;
+                var user = context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
+                var key = $"{user}|{context.Request.Host.Host}";
+                return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = limit,
+                    Window = TimeSpan.FromHours(1),
+                    QueueLimit = 0,
+                });
+            });
+            // A list export reads up to the export cap of rows: generous for real work, not unlimited.
+            options.AddPolicy(ListExportRateLimitPolicy, context =>
+            {
+                var limit = context.RequestServices
+                    .GetRequiredService<Microsoft.Extensions.Options.IOptions<SecurityOptions>>().Value.ListExportsPerHour;
                 var user = context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
                 var key = $"{user}|{context.Request.Host.Host}";
                 return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions

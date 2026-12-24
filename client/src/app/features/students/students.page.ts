@@ -1,4 +1,5 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { ExportButtonComponent } from '../../shared/export-button';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Subject, catchError, debounceTime, distinctUntilChanged, map, of, switchMap } from 'rxjs';
@@ -24,14 +25,21 @@ type Loaded =
 /** Students of the centre: search, filters and pages, all done by the server. */
 @Component({
   selector: 'app-students-page',
-  imports: [ListStart, RouterLink, ScrollRowDirective],
+  imports: [ExportButtonComponent, ListStart, RouterLink, ScrollRowDirective],
   template: `
     <div class="page-header">
       <div>
         <h1>الطلاب</h1>
         <p class="subtitle">{{ centreName() }} · {{ today }}</p>
       </div>
-      <a class="button" routerLink="/students/new">طالب جديد</a>
+      <div class="actions">
+        <app-export-button
+          url="/api/students/export"
+          fileName="students.csv"
+          [params]="exportParams()"
+        />
+        <a class="button" routerLink="/students/new">طالب جديد</a>
+      </div>
     </div>
 
     <section class="card list-card" aria-labelledby="students-title">
@@ -199,6 +207,16 @@ export class StudentsPage implements OnInit {
   protected readonly manyGroups = manyGroups;
   protected readonly query = signal<StudentQuery>({ includeArchived: false, page: 1, pageSize });
   protected readonly page = signal<PagedResult<StudentListItem> | null>(null);
+  /** The filters the list shows now, for the export (every page, not this one). */
+  protected readonly exportParams = computed(() => {
+    const q = this.query();
+    return {
+      search: q.search?.trim() || null,
+      gradeId: q.gradeId,
+      groupId: q.groupId,
+      includeArchived: q.includeArchived || null,
+    };
+  });
   protected readonly error = signal<string | null>(null);
   protected readonly activeGroups = computed(() => this.groups().filter((g) => g.isActive));
   protected readonly centreName = computed(() => this.centres.centre()?.name ?? '');

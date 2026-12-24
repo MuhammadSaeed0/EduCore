@@ -17,7 +17,14 @@ import { GroupPayRuleItem, PayrollStatement, Payout } from '../../core/api/payro
 import { describeAudit } from '../../shared/audit';
 import { Clock } from '../../shared/clock';
 import { useCentre } from '../../testing/centre';
-import { choose, pickMonth, shownMonth, signInAs, type } from '../../testing/test-helpers';
+import {
+  choose,
+  pickMonth,
+  shownMonth,
+  signInAs,
+  type,
+  exportList,
+} from '../../testing/test-helpers';
 import { PayrollPage } from './payroll.page';
 
 const statement: PayrollStatement = {
@@ -147,6 +154,11 @@ describe('PayrollPage', () => {
     Array.from(row.querySelectorAll('td, th')).map((c) =>
       c.textContent!.replace(/[^\S\u00a0]+/g, ' ').trim(),
     );
+
+  it('exports the month’s statement to Excel', async () => {
+    const { el } = await open();
+    await exportList(el, '/api/payroll/export?month=2026-12');
+  });
 
   it('shows each teacher’s due, paid and remaining, with how each group was counted', async () => {
     const { el } = await open();

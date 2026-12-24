@@ -1,8 +1,12 @@
+using EduCore.Api.Auth;
 using EduCore.Infrastructure.Common;
+using EduCore.Infrastructure.Exports;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Students;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using static EduCore.Infrastructure.Exports.CsvSheet;
 
 namespace EduCore.Api.Controllers;
 
@@ -22,6 +26,34 @@ public sealed class StudentsController(StudentService students, StudentReportSer
         [FromQuery] int pageSize = StudentQuery.DefaultPageSize,
         CancellationToken cancellationToken = default) =>
         students.ListAsync(new StudentQuery(search, gradeId, groupId, includeArchived, page, pageSize), cancellationToken);
+
+    /// <summary>Every student the list's filters match, as a CSV file for Excel.</summary>
+    [HttpPost("export")]
+    [EnableRateLimiting(AuthSetup.ListExportRateLimitPolicy)]
+    public async Task<ActionResult> Export(
+        [FromQuery] string? search,
+        [FromQuery] int? gradeId,
+        [FromQuery] int? groupId,
+        [FromQuery] bool includeArchived,
+        [FromServices] ListExport export,
+        CancellationToken cancellationToken = default)
+    {
+        var list = await students.ListAllAsync(new StudentQuery(search, gradeId, groupId, includeArchived), cancellationToken);
+        if (list.Total > ExportLimits.MaxRows)
+        {
+            return TooManyRows();
+        }
+
+        var sheet = new CsvSheet("الاسم", "الموبايل", "الصف", "ولي الأمر", "موبايل ولي الأمر", "المجموعات الحالية", "الحالة");
+        foreach (var s in list.Items)
+        {
+            sheet.Add(
+                Text(s.FullName), Phone(s.Phone), Text(s.GradeName), Text(s.GuardianName), Phone(s.GuardianPhone),
+                Number(s.ActiveGroups), Text(s.IsActive ? "نشط" : "مؤرشف"));
+        }
+
+        return await CsvAsync(export, ExportLists.Students, new { search, gradeId, groupId, includeArchived }, sheet, cancellationToken);
+    }
 
     /// <summary>Students who may be the one about to be added (a warning, never a block).</summary>
     [HttpGet("similar")]

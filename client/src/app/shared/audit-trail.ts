@@ -1,5 +1,6 @@
 import { CardLabelsDirective } from './card-labels';
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { ExportButtonComponent } from './export-button';
 import { AuditApi } from '../core/api/audit.api';
 import { AuditArea, AuditItem, PagedResult } from '../core/api/models';
 import { auditActionName, auditAreaNames, describeAudit } from './audit';
@@ -12,7 +13,7 @@ import { ListStart } from './list-start';
  * with `centreId`, that centre on the platform site.
  */
 @Component({
-  imports: [CardLabelsDirective],
+  imports: [CardLabelsDirective, ExportButtonComponent],
   selector: 'app-audit-trail',
   hostDirectives: [ListStart],
   template: `
@@ -27,6 +28,13 @@ import { ListStart } from './list-start';
         </select>
       </label>
       <button type="button" class="secondary" (click)="goTo(1)">تحديث</button>
+      @if (centreId() === null) {
+        <app-export-button
+          url="/api/audit/export"
+          fileName="audit.csv"
+          [params]="{ area: area() }"
+        />
+      }
     </div>
 
     @if (error(); as message) {
@@ -106,14 +114,14 @@ export class AuditTrailComponent implements OnInit {
     const p = this.page();
     return p ? Math.max(1, Math.ceil(p.total / p.pageSize)) : 1;
   });
-  private area: AuditArea | null = null;
+  protected readonly area = signal<AuditArea | null>(null);
 
   ngOnInit(): void {
     this.goTo(1);
   }
 
   protected setArea(value: string): void {
-    this.area = value ? (value as AuditArea) : null;
+    this.area.set(value ? (value as AuditArea) : null);
     this.goTo(1);
   }
 
@@ -127,8 +135,8 @@ export class AuditTrailComponent implements OnInit {
     const centreId = this.centreId();
     const request =
       centreId === null
-        ? this.api.list(this.area, page)
-        : this.api.forCentre(centreId, this.area, page);
+        ? this.api.list(this.area(), page)
+        : this.api.forCentre(centreId, this.area(), page);
     request.subscribe({
       next: (result) => {
         this.page.set(result);

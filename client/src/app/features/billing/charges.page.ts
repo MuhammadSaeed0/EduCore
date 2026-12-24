@@ -1,6 +1,7 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
 import { MonthPicker } from '../../shared/month-picker';
 import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { ExportButtonComponent } from '../../shared/export-button';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
@@ -31,12 +32,17 @@ function readStatus(value: string | null): ChargeStatusFilter {
 /** A month's charges per student and group. Managers create the month's charges and set discounts. */
 @Component({
   selector: 'app-charges-page',
-  imports: [CardLabelsDirective, ListStart, MonthPicker, RouterLink],
+  imports: [ExportButtonComponent, CardLabelsDirective, ListStart, MonthPicker, RouterLink],
   template: `
     <div class="page-header">
       <h1>الاشتراكات</h1>
       @if (auth.isManager()) {
         <div class="actions">
+          <app-export-button
+            url="/api/charges/export"
+            fileName="charges.csv"
+            [params]="exportParams()"
+          />
           <button type="button" (click)="generate()" [disabled]="busy() || !month()">
             إنشاء اشتراكات {{ month() ? monthName(month()) : 'الشهر' }}
           </button>
@@ -248,6 +254,13 @@ export class ChargesPage implements OnInit {
   protected readonly searchText = signal('');
   protected readonly search = signal('');
   protected readonly groups = signal<Group[]>([]);
+  /** The filters the list shows now, for the export (managers; every page, not this one). */
+  protected readonly exportParams = computed(() => ({
+    month: this.month() || null,
+    groupId: this.groupId(),
+    status: this.status() || null,
+    search: this.search() || null,
+  }));
   protected readonly page = signal<ChargePage | null>(null);
   protected readonly edit = signal<DiscountEdit | null>(null);
   protected readonly busy = signal(false);

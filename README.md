@@ -566,6 +566,19 @@ web server: each file is built in a temporary file that is deleted when the down
 - Both are recorded in the audit trail and limited to `Security:ExportsPerHour` (default 5) per user
   and host.
 
+
+### List exports to Excel
+
+Each list page has a **تصدير Excel** button (`POST <list endpoint>/export` with the list's own query
+string): students, payments, charges, overdue, absences, expenses, payroll and the audit log. The
+server runs the list's own query with every matching row (up to 50,000; more is refused with
+`errors.rows = ["too_many"]`) and returns `<list>-<centre slug>-<yyyy-mm-dd>.csv`: UTF-8 with a BOM,
+commas, money in pounds with two decimals, dates as dd/mm/yyyy, Arabic names for methods,
+categories and actions, and phones written as `="0100…"` so Excel keeps the leading zero.
+Money lists (payments, charges, overdue, expenses, payroll, audit) are for managers; each export
+follows its page's feature, is recorded in the audit trail (list, filters, rows) and counts toward
+`Security:ListExportsPerHour` (60 an hour per user).
+
 ### Restoring a backup
 
 Restore runs from a shell on a trusted machine, never over HTTP. Use the app version that took the

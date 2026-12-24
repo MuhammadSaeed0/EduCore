@@ -1,9 +1,11 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { ExportButtonComponent } from '../../shared/export-button';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { BillingApi } from '../../core/api/billing.api';
+import { AuthService } from '../../core/auth.service';
 import { PaymentMethod, PaymentPage, PaymentQuery, PaymentRecorder } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
 import { readApiFailure } from '../../shared/errors';
@@ -26,11 +28,20 @@ const pageSize = 50;
  */
 @Component({
   selector: 'app-payments-page',
-  imports: [DateInput, CardLabelsDirective, ListStart, RouterLink],
+  imports: [ExportButtonComponent, DateInput, CardLabelsDirective, ListStart, RouterLink],
   template: `
     <div class="page-header">
       <h1>المدفوعات</h1>
-      <a class="button" routerLink="/payments/new">تسجيل دفعة</a>
+      <div class="actions">
+        @if (auth.isManager()) {
+          <app-export-button
+            url="/api/payments/export"
+            fileName="payments.csv"
+            [params]="exportParams()"
+          />
+        }
+        <a class="button" routerLink="/payments/new">تسجيل دفعة</a>
+      </div>
     </div>
 
     <div class="toolbar">
@@ -170,6 +181,19 @@ export class PaymentsPage implements OnInit {
     search: '',
     recordedBy: null,
     method: null,
+  });
+  protected readonly auth = inject(AuthService);
+  /** The filters the list shows now, for the export (managers; every page, not this one). */
+  protected readonly exportParams = computed(() => {
+    const q = this.query();
+    return {
+      from: q.from || null,
+      to: q.to || null,
+      includeVoided: q.includeVoided ? null : false,
+      search: q.search.trim() || null,
+      recordedBy: q.recordedBy?.userId ?? null,
+      method: q.method,
+    };
   });
   protected readonly methods = paymentMethods;
   protected readonly methodNames = paymentMethodNames;
