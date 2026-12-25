@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -86,7 +86,7 @@ export const notesMaxLength = 500;
     }
 
     @if (sheet(); as s) {
-      <section class="card" aria-labelledby="sheet-title">
+      <section class="card attendance-sheet" aria-labelledby="sheet-title">
         <h2 id="sheet-title">
           <span dir="ltr">{{ formatDate(s.date) }}</span>
           <span class="badge">{{ s.exists ? 'مسجلة' : 'حصة جديدة' }}</span>
@@ -97,23 +97,6 @@ export const notesMaxLength = 500;
         } @else if (s.students.length === 0) {
           <p class="status">لا يوجد طلاب في المجموعة في هذا اليوم.</p>
         } @else {
-          <p class="counts" aria-live="polite">
-            حاضر {{ counts()[1] }} · غائب {{ counts()[2] }} · بعذر {{ counts()[3] }} · بدون تسجيل
-            {{ unmarked() }}
-          </p>
-          @if (canEdit()) {
-            <div class="actions">
-              <button
-                type="button"
-                class="secondary"
-                (click)="markRestPresent()"
-                [disabled]="unmarked() === 0"
-              >
-                الكل حاضر
-              </button>
-            </div>
-          }
-
           <table class="data attendance">
             <thead>
               <tr>
@@ -123,7 +106,7 @@ export const notesMaxLength = 500;
             </thead>
             <tbody>
               @for (row of s.students; track row.studentId) {
-                <tr>
+                <tr [attr.data-student]="row.studentId">
                   <td>
                     <a [routerLink]="studentLink(row.studentId)">{{ row.studentName }}</a>
                   </td>
@@ -163,21 +146,54 @@ export const notesMaxLength = 500;
             (input)="notes.set($any($event.target).value)"
           ></textarea>
 
-          @if (saveError(); as message) {
-            <p class="status error" role="alert">{{ message }}</p>
-          }
-          @if (savedMessage(); as message) {
-            <p class="status success" role="status">{{ message }}</p>
-          }
-          @if (canEdit()) {
-            <div class="actions">
-              <button type="button" (click)="save()" [disabled]="saving()">
-                {{ saving() ? 'جار الحفظ…' : 'حفظ الحضور' }}
-              </button>
-            </div>
-          } @else {
-            <p class="muted read-only-note">عرض فقط: تسجيل الحضور يحتاج صلاحية الحضور.</p>
-          }
+          <section class="attendance-bar" aria-label="ملخص الحضور وحفظه">
+            @if (saveError(); as message) {
+              <p class="status error" role="alert">{{ message }}</p>
+            }
+            @if (savedMessage(); as message) {
+              <p class="status success" role="status">{{ message }}</p>
+            }
+            <p class="counts" aria-live="polite">
+              حاضر {{ counts()[1] }} · غائب {{ counts()[2] }} · بعذر {{ counts()[3] }} ·
+              @if (canEdit() && unmarked() > 0) {
+                <button
+                  type="button"
+                  class="link"
+                  title="الذهاب إلى أول طالب بدون تسجيل"
+                  (click)="goToUnmarked()"
+                >
+                  بدون تسجيل {{ unmarked() }}
+                </button>
+              } @else {
+                بدون تسجيل {{ unmarked() }}
+              }
+            </p>
+            @if (canEdit()) {
+              <div class="actions">
+                <button
+                  type="button"
+                  class="secondary"
+                  (click)="markRest(1)"
+                  [disabled]="unmarked() === 0"
+                >
+                  الكل حاضر
+                </button>
+                <button
+                  type="button"
+                  class="secondary"
+                  (click)="markRest(2)"
+                  [disabled]="unmarked() === 0"
+                >
+                  الباقي غائب
+                </button>
+                <button type="button" class="save" (click)="save()" [disabled]="saving()">
+                  {{ saving() ? 'جار الحفظ…' : 'حفظ الحضور' }}
+                </button>
+              </div>
+            } @else {
+              <p class="muted read-only-note">عرض فقط: تسجيل الحضور يحتاج صلاحية الحضور.</p>
+            }
+          </section>
         }
       </section>
     }
@@ -190,6 +206,7 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   /**
    * Taking attendance needs the attendance permission; everyone can read a session. A teacher
    * takes attendance for their own groups (the server refuses any other group).
@@ -216,6 +233,8 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
   protected readonly saving = signal(false);
   protected readonly saveError = signal<string | null>(null);
   protected readonly savedMessage = signal<string | null>(null);
+  /** Students marked one by one since the sheet was loaded or saved; a card scan yields to these. */
+  private readonly markedByHand = new Set<number>();
   /** The sheet as last loaded or saved, to tell whether there are unsaved edits. */
   private readonly baseline = signal('');
 
@@ -286,15 +305,29 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
 
   protected mark(studentId: number, status: AttendanceStatus): void {
     this.marks.update((marks) => ({ ...marks, [studentId]: status }));
+    this.markedByHand.add(studentId);
     this.savedMessage.set(null);
   }
 
-  protected markRestPresent(): void {
+  /** Gives every student still unmarked this status; the others keep theirs. */
+  protected markRest(status: AttendanceStatus): void {
     this.marks.update(
       (marks) =>
-        Object.fromEntries(Object.entries(marks).map(([id, status]) => [id, status ?? 1])) as Marks,
+        Object.fromEntries(
+          Object.entries(marks).map(([id, current]) => [id, current ?? status]),
+        ) as Marks,
     );
     this.savedMessage.set(null);
+  }
+
+  /** Brings the first student still unmarked into view, ready to be marked from the keyboard. */
+  protected goToUnmarked(): void {
+    const student = this.sheet()?.students.find((s) => this.marks()[s.studentId] === null);
+    const row = this.host.nativeElement.querySelector<HTMLElement>(
+      `tr[data-student="${student?.studentId}"]`,
+    );
+    row?.scrollIntoView?.({ block: 'center' });
+    row?.querySelector('input')?.focus({ preventScroll: true });
   }
 
   protected step(direction: -1 | 1): void {
@@ -362,8 +395,8 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
 
   /**
    * Cards scanned at the door while this sheet was open are saved on the server only. Saving
-   * replaces the whole sheet, so students still unmarked here take the status recorded meanwhile
-   * instead of losing it.
+   * replaces the whole sheet, so students not marked one by one here (unmarked, filled in with the
+   * rest, or as last saved) take the status recorded meanwhile instead of losing it.
    */
   private async keepScans(sheet: SessionSheet): Promise<void> {
     if (sheet.date !== this.today) {
@@ -375,9 +408,8 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
     } catch {
       return;
     }
-    const marks = this.marks();
     const recorded = latest.students.filter(
-      (row) => row.status !== null && (marks[row.studentId] ?? null) === null,
+      (row) => row.status !== null && !this.markedByHand.has(row.studentId),
     );
     if (recorded.length) {
       this.marks.update((current) => ({
@@ -425,6 +457,7 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
 
   private apply(sheet: SessionSheet): void {
     this.sheet.set(sheet);
+    this.markedByHand.clear();
     this.marks.set(Object.fromEntries(sheet.students.map((s) => [s.studentId, s.status])));
     this.notes.set(sheet.notes ?? '');
     this.baseline.set(this.snapshot());

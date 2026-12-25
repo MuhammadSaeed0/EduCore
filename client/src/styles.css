@@ -802,6 +802,9 @@ fieldset.schedules > button {
 @media (max-width: 48rem) {
   .layout,
   .layout.topnav {
+    /* The closed menu bar: its links, padding and border. What sticks above it uses this. */
+    --phone-nav-height: calc(3.75rem + 1px);
+
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
   }
@@ -893,6 +896,11 @@ fieldset.schedules > button {
     font-size: 0.72rem;
     text-align: center;
     white-space: nowrap;
+  }
+
+  /* A thumb's height in the compact density too. */
+  :root[data-density='compact'] .sidenav a {
+    min-height: 3.25rem;
   }
 
   .sidenav a .icon,
@@ -1929,6 +1937,69 @@ legend {
 .counts {
   margin: 0 0 0.75rem;
   color: var(--text-muted);
+}
+
+/* A column, not the card's grid: in a grid the bar could only stick within its own row. */
+.card.attendance-sheet {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The counts and the save button, kept in view at the bottom while a long group is marked. */
+.attendance-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.attendance-bar > :is(p, .actions) {
+  margin: 0;
+}
+
+.attendance-bar > .status {
+  flex: 1 0 100%;
+}
+
+/* What the keyboard or «بدون تسجيل» goes to stops above the bar, not behind it. */
+html:has(.attendance-bar) {
+  scroll-padding-block: 1rem 6rem;
+}
+
+@media (max-width: 48rem) {
+  /* Above the menu fixed at the bottom of the screen. */
+  .attendance-bar {
+    bottom: calc(var(--phone-nav-height) + env(safe-area-inset-bottom));
+    padding-block: 0.5rem;
+  }
+
+  /* The counts on one line and the buttons on another, also at 360px with two-digit counts. */
+  .attendance-bar .counts {
+    font-size: 0.85rem;
+  }
+
+  .attendance-bar .actions {
+    flex: 1 0 100%;
+    gap: 0.5rem;
+  }
+
+  .attendance-bar .actions button {
+    flex: 1 1 auto;
+    padding-inline: 0.4rem;
+    font-size: 0.9rem;
+    white-space: nowrap;
+  }
+
+  html:has(.attendance-bar) {
+    scroll-padding-block: 4.5rem 12rem;
+  }
 }
 
 .choices {

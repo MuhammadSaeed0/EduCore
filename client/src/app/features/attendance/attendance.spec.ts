@@ -95,8 +95,10 @@ describe('attendance page', () => {
       .querySelectorAll<HTMLInputElement>('input[type=radio]')[
       ['حاضر', 'غائب', 'بعذر'].indexOf(label)
     ];
+  const bar = (el: HTMLElement) =>
+    el.querySelector<HTMLElement>('section[aria-label="ملخص الحضور وحفظه"]')!;
   const counts = (el: HTMLElement) =>
-    el.querySelector('.counts')!.textContent!.replace(/\s+/g, ' ').trim();
+    bar(el).querySelector('.counts')!.textContent!.replace(/\s+/g, ' ').trim();
 
   it('shows a recorded sheet with its statuses and notes', async () => {
     const { el } = await open('2026-12-10', sheet('2026-12-10', true));
@@ -180,6 +182,120 @@ describe('attendance page', () => {
       { studentId: 8, status: 2 },
     ]);
     request.flush(sheet('2026-12-13', true));
+  });
+
+  it('marks the rest absent without touching those already marked or asking', async () => {
+    const { harness, el } = await open('2026-12-13', sheet('2026-12-13'));
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask');
+    choice(el, 'سارة محمود', 'حاضر').click();
+    choice(el, 'ليلى حسن', 'بعذر').click();
+    await harness.fixture.whenStable();
+
+    button(el, 'الباقي غائب').click();
+    await harness.fixture.whenStable();
+    expect(counts(el)).toBe('حاضر 1 · غائب 1 · بعذر 1 · بدون تسجيل 0');
+    expect(choice(el, 'عمر خالد', 'غائب').checked).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    // Nobody is left to fill in.
+    expect(button(el, 'الباقي غائب').disabled).toBe(true);
+    expect(button(el, 'الكل حاضر').disabled).toBe(true);
+  });
+
+  it('keeps a card scanned at the door over «الباقي غائب», but not over a hand-made mark', async () => {
+    const { harness, el } = await open('2026-12-13', sheet('2026-12-13'));
+    button(el, 'الباقي غائب').click();
+    // Looked at again and marked by hand: this one stays as marked.
+    choice(el, 'عمر خالد', 'بعذر').click();
+    choice(el, 'عمر خالد', 'غائب').click();
+
+    button(el, 'حفظ الحضور').click();
+    await harness.fixture.whenStable();
+    const scanned = sheet('2026-12-13');
+    scanned.students[0].status = 1;
+    scanned.students[1].status = 1;
+    await reread(harness, scanned);
+
+    const request = http.expectOne({ method: 'PUT', url: '/api/groups/5/sessions/2026-12-13' });
+    expect(request.request.body.records).toEqual([
+      { studentId: 7, status: 1 },
+      { studentId: 8, status: 2 },
+      { studentId: 9, status: 2 },
+    ]);
+    request.flush(sheet('2026-12-13', true));
+  });
+
+  it('keeps a late student’s card when a saved sheet is still open and saved again', async () => {
+    const saved = sheet('2026-12-13', true);
+    const { harness, el } = await open('2026-12-13', saved);
+    type(el.querySelector('#session-notes')!, 'الفصل الرابع');
+    button(el, 'حفظ الحضور').click();
+    await harness.fixture.whenStable();
+    // عمر was saved as absent, then came late and scanned his card.
+    const late = sheet('2026-12-13', true);
+    late.students[1].status = 1;
+    await reread(harness, late);
+
+    const request = http.expectOne({ method: 'PUT', url: '/api/groups/5/sessions/2026-12-13' });
+    expect(request.request.body.records).toContainEqual({ studentId: 8, status: 1 });
+    request.flush(late);
+  });
+
+  it('keeps the counts, the only save button and its result together in the bar', async () => {
+    const { harness, el } = await open('2026-12-10', sheet('2026-12-10', true));
+    const saves = Array.from(el.querySelectorAll('button')).filter(
+      (b) => b.textContent!.trim() === 'حفظ الحضور',
+    );
+    expect(saves.length).toBe(1);
+    expect(bar(el).contains(saves[0])).toBe(true);
+    expect(el.querySelectorAll('.counts').length).toBe(1);
+    expect(bar(el).querySelector('.counts')!.getAttribute('aria-live')).toBe('polite');
+
+    saves[0].click();
+    await harness.fixture.whenStable();
+    http
+      .expectOne('/api/groups/5/sessions/2026-12-10')
+      .flush({ errors: { records: ['not_enrolled'] } }, { status: 400, statusText: 'Bad Request' });
+    await harness.fixture.whenStable();
+    expect(bar(el).querySelector('[role=alert]')!.textContent).toContain('أحد الطلاب');
+
+    saves[0].click();
+    await harness.fixture.whenStable();
+    http.expectOne('/api/groups/5/sessions/2026-12-10').flush(sheet('2026-12-10', true));
+    await harness.fixture.whenStable();
+    expect(bar(el).querySelector('[role=status]')!.textContent).toBe('تم حفظ الحضور.');
+  });
+
+  it('goes to the first student left unmarked from the count', async () => {
+    const { harness, el } = await open('2026-12-13', sheet('2026-12-13'));
+    choice(el, 'سارة محمود', 'حاضر').click();
+    await harness.fixture.whenStable();
+    const scrolled: string[] = [];
+    for (const row of Array.from(el.querySelectorAll<HTMLElement>('tbody tr'))) {
+      row.scrollIntoView = () => scrolled.push(row.querySelector('td')!.textContent!.trim());
+    }
+
+    button(el, 'بدون تسجيل 2').click();
+    expect(scrolled).toEqual(['عمر خالد']);
+    expect(document.activeElement).toBe(choice(el, 'عمر خالد', 'حاضر'));
+    // Going there marks nobody.
+    await harness.fixture.whenStable();
+    expect(counts(el)).toBe('حاضر 1 · غائب 0 · بعذر 0 · بدون تسجيل 2');
+
+    button(el, 'الباقي غائب').click();
+    await harness.fixture.whenStable();
+    expect(bar(el).querySelector('.counts button')).toBeNull();
+  });
+
+  it('shows an employee without the attendance permission the counts only', async () => {
+    await signInAs('Employee', []);
+    const harness = await RouterTestingHarness.create('/groups/5/attendance/2026-12-13');
+    http.expectOne('/api/groups/5').flush(group);
+    http.expectOne('/api/groups/5/sessions/2026-12-13').flush(sheet('2026-12-13'));
+    await harness.fixture.whenStable();
+    const el = harness.routeNativeElement!;
+    expect(counts(el)).toBe('حاضر 0 · غائب 0 · بعذر 0 · بدون تسجيل 3');
+    expect(bar(el).querySelectorAll('button').length).toBe(0);
+    expect(bar(el).textContent).toContain('عرض فقط');
   });
 
   it('saves an earlier day without reading it again', async () => {
