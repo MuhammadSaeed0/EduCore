@@ -169,5 +169,10 @@ public static class ExportNames
         ["platform.account_deactivated"] = "إيقاف حساب منصة",
         ["platform.account_reactivated"] = "تفعيل حساب منصة",
         ["platform.account_removed"] = "حذف حساب منصة",
+        ["platform.offline_key_set"] = "حفظ مفتاح أكواد النسخة الأوفلاين",
+        ["platform.offline_key_removed"] = "حذف مفتاح أكواد النسخة الأوفلاين",
+        ["platform.offline_code_made"] = "عمل كود تفعيل للنسخة الأوفلاين",
+        ["platform.offline_codes_imported"] = "استيراد أكواد تفعيل النسخة الأوفلاين",
+        ["platform.offline_package_set"] = "رفع ملف النسخة الأوفلاين",
     };
 }

@@ -115,6 +115,11 @@ export const actionNames: Record<string, string> = {
   'platform.account_deactivated': 'إيقاف حساب منصة',
   'platform.account_reactivated': 'تفعيل حساب منصة',
   'platform.account_removed': 'حذف حساب منصة',
+  'platform.offline_key_set': 'حفظ مفتاح أكواد النسخة الأوفلاين',
+  'platform.offline_key_removed': 'حذف مفتاح أكواد النسخة الأوفلاين',
+  'platform.offline_code_made': 'عمل كود تفعيل للنسخة الأوفلاين',
+  'platform.offline_codes_imported': 'استيراد أكواد تفعيل النسخة الأوفلاين',
+  'platform.offline_package_set': 'رفع ملف النسخة الأوفلاين',
 };
 
 export function auditActionName(action: string): string {
@@ -403,6 +408,12 @@ function describe(item: AuditItem): string {
       ]
         .filter(Boolean)
         .join('، ');
+    case 'platform.offline_code_made':
+      return text(d['name']);
+    case 'platform.offline_codes_imported':
+      return count(d['count'], 'codes');
+    case 'platform.offline_package_set':
+      return ref;
     case 'platform.limit_set':
       return `${text(d['name']) || ref}: من ${limitText(d['old'])} إلى ${limitText(d['new'])}`;
     default:

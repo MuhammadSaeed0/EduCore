@@ -38,6 +38,9 @@ public sealed class ApiFixture : IAsyncLifetime
     /// <summary>Stages a concurrent change just before one of the API's saves (see <see cref="SaveHook"/>).</summary>
     public SaveHook SaveHook { get; } = new();
 
+    /// <summary>The seller's key the test site trusts for the offline copy's activation codes.</summary>
+    public OfflineTestKey OfflineKey { get; } = new();
+
     public TestUsers Users { get; private set; } = null!;
 
     /// <summary>Sample rows of Alnoor (the centre under test in isolation tests).</summary>
@@ -86,6 +89,8 @@ public sealed class ApiFixture : IAsyncLifetime
             web.UseSetting("Security:LoginAttemptsPerMinute", "10000");
             web.UseSetting("Security:ExportsPerHour", "10000");
             web.UseSetting("Security:ListExportsPerHour", "10000");
+            web.UseSetting("OfflineCopies:PublicKey:X", OfflineKey.X);
+            web.UseSetting("OfflineCopies:PublicKey:Y", OfflineKey.Y);
             web.ConfigureTestServices(services =>
                 services.ConfigureDbContext<EduCoreDbContext>(options => options.AddInterceptors(SaveHook)));
         });
@@ -103,6 +108,8 @@ public sealed class ApiFixture : IAsyncLifetime
         {
             await _factory.DisposeAsync();
         }
+
+        OfflineKey.Dispose();
 
         await using var db = CreateDbContext();
         await db.Database.EnsureDeletedAsync();

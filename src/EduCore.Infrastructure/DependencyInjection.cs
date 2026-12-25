@@ -11,6 +11,7 @@ using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Messaging;
+using EduCore.Infrastructure.OfflineCopies;
 using EduCore.Infrastructure.Persistence;
 using EduCore.Infrastructure.Platform;
 using EduCore.Infrastructure.Students;
@@ -86,6 +87,8 @@ public static class DependencyInjection
         services.AddScoped<PlatformCentreService>();
         services.AddScoped<PlatformAccountService>();
         services.AddScoped<PlatformBillingService>();
+        services.AddSingleton(OfflinePublicKey.From(configuration));
+        services.AddScoped<OfflineCopyService>();
         services.AddScoped<AuditLog>();
         services.AddScoped<BrandingService>();
         services.AddKeyedScoped(BrandingKeys.Platform, (sp, _) => BrandingService.ForPlatform(

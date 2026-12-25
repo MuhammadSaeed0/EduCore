@@ -81,6 +81,7 @@ The connection string is `ConnectionStrings:EduCore`. Development uses the Local
 | --- | --- |
 | `Platform:Hosts` | Host names of the platform admin site (empty by default: no platform sign-in) |
 | `Security:LoginAttemptsPerMinute` | Sign-in attempts allowed per IP and host per minute (default 10) |
+| `OfflineCopies:PublicKey:X`, `:Y` | Public key the offline copies trust (built in; set only to try the page with another key, see [Offline copy](#offline-copy)) |
 
 Sign-in uses an HttpOnly cookie (`EduCore.Auth`). Unsafe requests need the `X-XSRF-TOKEN` header
 matching the `XSRF-TOKEN` cookie issued by `GET /api/auth/session`. Data-protection keys are
@@ -196,6 +197,7 @@ controller's `[PlatformOnly]` filter checks again. On a platform host, centre AP
 | `GET branding`, `PUT branding`, `PUT/DELETE branding/{logo\|login-image}` | the platform site's own look (`PlatformSuperAdmin` only, see [Platform settings](#platform-settings)) |
 | `GET branding/view`, `GET branding/{logo\|login-image}` | the platform's look as the site applies it; anonymous, platform hosts only |
 | `GET accounts`, `POST accounts`, `PUT accounts/{id}`, `PUT accounts/{id}/active`, `DELETE accounts/{id}` | the platform's own accounts (`PlatformAccountsController`, full access only, see [Platform roles](#platform-roles)) |
+| `GET offline`, `PUT/DELETE offline/key`, `GET/POST offline/codes`, `POST offline/codes/import`, `GET/PUT offline/package` | activation codes and the customer's file of the offline copy (`OfflineCopyController`, full access only, reads included, see [Offline copy](#offline-copy)) |
 
 The Angular client serves both sites from the same build: when `/api/centre` answers
 `platform_site`, only the platform routes match (`siteMatch`), with the centres list, a new-centre
@@ -215,8 +217,8 @@ sent to the client as `platformLevel` by `/api/auth/me` and `/api/auth/session`)
 | Level | Roles | May |
 | --- | --- | --- |
 | `owner` | `PlatformSuperAdmin`, and `ManagerLevel = Owner` with no centre | everything; the only one who gives or takes back full access |
-| `full` | `PlatformSuperAdmin` | everything: centres, billing, the platform's settings (look, backup) and its accounts |
-| `centres` | none (an operator) | centres and billing; sees "إعدادات المنصة" and "حسابات المنصة" in the menu disabled with the reason |
+| `full` | `PlatformSuperAdmin` | everything: centres, billing, the platform's settings (look, backup), its accounts and the offline copy |
+| `centres` | none (an operator) | centres and billing; sees "إعدادات المنصة", "حسابات المنصة" and "النسخة الأوفلاين" in the menu disabled with the reason |
 | `viewer` | `PlatformViewer` | sees what an operator sees and changes nothing |
 
 The owner is the platform's first account: `PlatformAdminBootstrap` makes the first admin it
@@ -284,6 +286,41 @@ them and the platform never reads a centre's look for itself, so a change on eit
 the other untouched. The site applies it from `GET /api/platform/branding/view`, the sign-in page
 included.
 
+## Offline copy
+
+The offline copy is a separate product with its own repository (EduCore-Offline). Each copy opens
+with an activation code signed with the seller's private key and checked on the customer's device
+with the public key built into it. The page "النسخة الأوفلاين" (`/offline`, platform site, full
+access only) makes those codes from any computer, without the seller tool.
+
+**The private key never reaches the server in the open.** The first time, the seller chooses
+`private-key.pem` and a passphrase of 12 characters or more. The browser checks that the key is the
+one the copies trust, seals it (AES-GCM, with a key derived from the passphrase by PBKDF2-SHA256 in
+600,000 rounds) and sends only the sealed bytes (`OfflineSigningKeys`, one row). To make codes the
+seller opens it with the passphrase; it stays in that page's memory, not exportable, until the page
+is left, reloaded or locked. Whoever takes the database or a backup gets the sealed key only, so the
+passphrase must be long and not used anywhere else. Whoever controls the site itself could change
+the page that asks for the passphrase, as with any web page.
+
+- **Setting the key** takes a proof: the sealed bytes signed with the key inside them, so no other
+  key can be stored in its place (`errors.key = ["wrong_key"]`). A forgotten passphrase cannot be
+  recovered: remove the key and choose the file again. The file on the seller's computer stays the
+  real backup.
+- **Codes** (`OfflineCodes`) are signed in the browser. The server checks the signature and what the
+  code says before it keeps it, and only then does the page show it. A code can be for one device
+  (the number the customer sees on the first screen, with a check symbol) or any device, and can have
+  a last day. A code that was given out cannot be cancelled: the copies never ask the internet.
+- **Import**: codes made with the local tool (`Activation-Codes.cmd`) are in `issued.jsonl` next to
+  the key. Uploading that file adds the ones the site does not have. The local tool still works;
+  its codes appear on the site only after an import.
+- **The customer's file** (`OfflinePackages`, the current one only): the ZIP that `npm run package`
+  makes in the offline repository, up to 10 MB, uploaded and downloaded from the page. It is refused
+  when it is not that ZIP (`invalid_package`) or holds a file with the extension of a key or of the
+  log of codes (`unsafe_package`). There is no public link; the seller sends the file.
+
+`OfflineCodeReader` (server) and `core/offline-licence.ts` (client) read and write the same format as
+the offline repository's `scripts/`; a change to the format there must be made here too.
+
 ## Audit trail
 
 `AuditLog.Record` adds an `AuditEntries` row to the same `SaveChanges` as the change it describes,
@@ -299,7 +336,7 @@ throws on any update or delete of one.
 | `books` | `month_closed` (month), `month_reopened` (month, reason) |
 | `students` | student and group archived / restored (only when the state changes), enrollment ended |
 | `settings` | `feature_set`, `password_changed`, branding, staff accounts (`staff_added`, `staff_role_set`, `staff_deactivated`, `staff_reactivated`, `staff_password_set`) |
-| `platform` | centre created / updated, status, plan, domains, manager added, `limit_set` (key, old, new) |
+| `platform` | centre created / updated, status, plan, domains, manager added, `limit_set` (key, old, new); with no centre: `offline_key_set`, `offline_key_removed`, `offline_code_made` (customer, device, last day), `offline_codes_imported` (how many), `offline_package_set` (file name) |
 
 Each entry keeps the centre, the user's id and name at the time, whether it came from the
 platform site, the action, the entity reference and a small JSON of details (never passwords,

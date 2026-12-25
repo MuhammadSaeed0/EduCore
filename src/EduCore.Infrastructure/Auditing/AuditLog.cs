@@ -104,6 +104,13 @@ public static class AuditActions
     public const string AccountReactivated = "platform.account_reactivated";
     public const string AccountRemoved = "platform.account_removed";
 
+    /// <summary>The offline copy (no centre): the sealed key, the codes made and the file customers get.</summary>
+    public const string OfflineKeySet = "platform.offline_key_set";
+    public const string OfflineKeyRemoved = "platform.offline_key_removed";
+    public const string OfflineCodeMade = "platform.offline_code_made";
+    public const string OfflineCodesImported = "platform.offline_codes_imported";
+    public const string OfflinePackageSet = "platform.offline_package_set";
+
     /// <summary>What the platform bills a centre: shown on the platform site only, never to the centre.</summary>
     public const string BillingPrefix = "platform.billing_";
     public const string BillingPeriodAdded = "platform.billing_period_added";

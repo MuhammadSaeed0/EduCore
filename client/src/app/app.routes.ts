@@ -69,6 +69,12 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/platform/accounts.page').then((m) => m.PlatformAccountsPage),
       },
+      {
+        path: 'offline',
+        canActivate: [platformSuperAdminGuard],
+        canDeactivate: [unsavedChangesGuard],
+        loadComponent: () => import('./features/platform/offline.page').then((m) => m.OfflinePage),
+      },
       { path: 'password', loadComponent: passwordPage },
       // Any other address: a "not found" screen that keeps the address. Last on this site.
       { path: '**', loadComponent: notFoundPage },

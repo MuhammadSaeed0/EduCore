@@ -192,6 +192,18 @@ public static class ErrorCodes
     /// <summary>Neither the guardian nor the student has a mobile number WhatsApp can reach.</summary>
     public const string NoMobile = "no_mobile";
 
+    /// <summary>The private key is not the one customers' offline copies trust.</summary>
+    public const string WrongKey = "wrong_key";
+
+    /// <summary>Not an activation code signed with the seller's key.</summary>
+    public const string InvalidCode = "invalid_code";
+
+    /// <summary>The uploaded file is not the offline copy's ZIP.</summary>
+    public const string InvalidPackage = "invalid_package";
+
+    /// <summary>The uploaded copy holds a key, a log of codes or someone's data.</summary>
+    public const string UnsafePackage = "unsafe_package";
+
     /// <summary>An uploaded file holds no rows.</summary>
     public const string Empty = "empty";
 

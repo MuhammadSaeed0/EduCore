@@ -265,6 +265,7 @@ describe('ShellComponent', () => {
     const href = (label: string) =>
       links.find((a) => a.textContent!.trim() === label)!.getAttribute('href');
     expect(href('حسابات المنصة')).toBe('/accounts');
+    expect(href('النسخة الأوفلاين')).toBe('/offline');
     expect(href('إعدادات المنصة')).toBe('/platform-settings');
     expect(el.querySelector('.nav-disabled')).toBeNull();
     expect(el.querySelector('.who small')!.textContent!.trim()).toBe('مالك المنصة');
@@ -279,6 +280,7 @@ describe('ShellComponent', () => {
       'السناتر',
       'اشتراكات السناتر',
       'حسابات المنصة',
+      'النسخة الأوفلاين',
       'إعدادات المنصة',
     ]);
     expect(el.querySelector('.who small')!.textContent!.trim()).toBe('صلاحية كاملة');
@@ -294,9 +296,10 @@ describe('ShellComponent', () => {
       'اشتراكات السناتر',
     ]);
     const disabled = Array.from(el.querySelectorAll('.nav-disabled'));
-    expect(disabled.map((d) => d.getAttribute('aria-disabled'))).toEqual(['true', 'true']);
+    expect(disabled.map((d) => d.getAttribute('aria-disabled'))).toEqual(['true', 'true', 'true']);
     expect(disabled[0].textContent).toContain('حسابات المنصة');
-    expect(disabled[1].textContent).toContain('إعدادات المنصة');
+    expect(disabled[1].textContent).toContain('النسخة الأوفلاين');
+    expect(disabled[2].textContent).toContain('إعدادات المنصة');
     for (const item of disabled) {
       expect(item.textContent).toContain('تحتاج صلاحية كاملة');
     }
@@ -312,7 +315,7 @@ describe('ShellComponent', () => {
       'السناتر',
       'اشتراكات السناتر',
     ]);
-    expect(el.querySelectorAll('.nav-disabled').length).toBe(2);
+    expect(el.querySelectorAll('.nav-disabled').length).toBe(3);
     expect(el.querySelector('.who small')!.textContent!.trim()).toBe('مشاهدة فقط');
   });
 

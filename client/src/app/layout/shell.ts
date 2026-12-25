@@ -44,6 +44,14 @@ const platformNavItems: NavItem[] = [
     superAdminOnly: true,
   },
   {
+    path: '/offline',
+    icon: 'key',
+    label: 'النسخة الأوفلاين',
+    managerOnly: false,
+    exact: false,
+    superAdminOnly: true,
+  },
+  {
     path: '/platform-settings',
     icon: 'settings',
     label: 'إعدادات المنصة',
