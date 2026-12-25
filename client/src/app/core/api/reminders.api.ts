@@ -22,6 +22,8 @@ export interface ReminderStudent {
   isActive: boolean;
   /** What the student owes up to the month. */
   remainingPiasters: number;
+  /** A reminder opened in the month named the student; a sibling's own reminder does not. */
+  reminded: boolean;
 }
 
 /** The latest reminder opened in WhatsApp for a family in the month. */

@@ -154,7 +154,7 @@ public sealed class ReminderQueueTests(ApiFixture fixture)
         Assert.Equal(125000, row.RemainingPiasters);
         Assert.Null(row.Last);
         Assert.Equal(
-            [new ReminderStudent(first.Id, first.FullName, true, 95000), new ReminderStudent(second.Id, second.FullName, false, 30000)],
+            [new ReminderStudent(first.Id, first.FullName, true, 95000, false), new ReminderStudent(second.Id, second.FullName, false, 30000, false)],
             row.Students);
 
         // Last month's queue asks only for what was due by then, so the second sibling is not in it.
@@ -194,6 +194,7 @@ public sealed class ReminderQueueTests(ApiFixture fixture)
         Assert.NotNull(last);
         Assert.Equal(100000, last.AmountPiasters);
         Assert.InRange(last.UndoSeconds, 1, 60);
+        Assert.All(opened.Row.Students, s => Assert.True(s.Reminded));
         var listed = (await RowAsync(manager, first.Id))?.Last;
         Assert.NotNull(listed);
         Assert.Equal((last.Id, last.ByName, 100000), (listed.Id, listed.ByName, listed.AmountPiasters));
@@ -284,7 +285,7 @@ public sealed class ReminderQueueTests(ApiFixture fixture)
     }
 
     [Fact]
-    public async Task A_reminder_sent_from_the_students_page_counts_for_the_month()
+    public async Task A_reminder_sent_from_the_students_page_counts_for_that_student_only()
     {
         using var manager = await ManagerAsync();
         var group = await GroupAsync(manager);
@@ -296,10 +297,19 @@ public sealed class ReminderQueueTests(ApiFixture fixture)
 
         await ReadAsync<PaymentReminder>(await manager.PostAsync($"/api/students/{first.Id}/payment-reminder"));
 
-        // The family shows as reminded, with the amount that message asked for.
+        // The row tells of that message, but the sibling it did not name is still to be reminded.
         var row = await RowAsync(manager, second.Id);
-        Assert.Equal(55000, row?.RemainingPiasters);
-        Assert.Equal(40000, row?.Last?.AmountPiasters);
+        Assert.NotNull(row);
+        Assert.Equal(55000, row.RemainingPiasters);
+        Assert.Equal(40000, row.Last?.AmountPiasters);
+        Assert.True(row.Students.Single(s => s.Id == first.Id).Reminded);
+        Assert.False(row.Students.Single(s => s.Id == second.Id).Reminded);
+
+        // A second message of the same kind names the sibling: between them, everyone was reminded.
+        await ReadAsync<PaymentReminder>(await manager.PostAsync($"/api/students/{second.Id}/payment-reminder"));
+        row = await RowAsync(manager, second.Id);
+        Assert.Equal(15000, row?.Last?.AmountPiasters);
+        Assert.All(row!.Students, s => Assert.True(s.Reminded));
     }
 
     [Fact]

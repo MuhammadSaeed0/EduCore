@@ -638,7 +638,9 @@ are listed to be called.
 - `DELETE /api/reminders/{id}` takes a reminder back within a minute, by the person who opened it
   (`undo_closed` otherwise).
 - The WhatsApp button on a student's page and on the overdue list is logged there too, under the
-  current month. That log is the record; only that button also writes to the audit trail.
+  current month, for that student only: a family stays on the list until every student who owes was
+  named in a reminder (`students[].reminded`). The log is the record; only that button also writes
+  to the audit trail.
 
 ### Setup checklist
 

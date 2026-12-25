@@ -33,8 +33,8 @@ const family: ReminderRow = {
   phone: '01012345678',
   guardianName: 'محمود علي',
   students: [
-    { id: 7, fullName: 'أحمد محمود', isActive: true, remainingPiasters: 60000 },
-    { id: 8, fullName: 'سارة محمود', isActive: false, remainingPiasters: 30000 },
+    { id: 7, fullName: 'أحمد محمود', isActive: true, remainingPiasters: 60000, reminded: false },
+    { id: 8, fullName: 'سارة محمود', isActive: false, remainingPiasters: 30000, reminded: false },
   ],
   remainingPiasters: 90000,
   last: null,
@@ -43,7 +43,9 @@ const landline: ReminderRow = {
   whatsAppNumber: null,
   phone: '0223456789',
   guardianName: null,
-  students: [{ id: 9, fullName: 'علي حسن', isActive: true, remainingPiasters: 70000 }],
+  students: [
+    { id: 9, fullName: 'علي حسن', isActive: true, remainingPiasters: 70000, reminded: false },
+  ],
   remainingPiasters: 70000,
   last: null,
 };
@@ -51,7 +53,9 @@ const done: ReminderRow = {
   whatsAppNumber: '201112345678',
   phone: '01112345678',
   guardianName: 'هاني سمير',
-  students: [{ id: 10, fullName: 'كريم هاني', isActive: true, remainingPiasters: 50000 }],
+  students: [
+    { id: 10, fullName: 'كريم هاني', isActive: true, remainingPiasters: 50000, reminded: true },
+  ],
   remainingPiasters: 50000,
   last: reminded(3),
 };
@@ -59,10 +63,19 @@ const small: ReminderRow = {
   whatsAppNumber: '201212345678',
   phone: '01212345678',
   guardianName: 'نادية فؤاد',
-  students: [{ id: 11, fullName: 'يوسف عادل', isActive: true, remainingPiasters: 20000 }],
+  students: [
+    { id: 11, fullName: 'يوسف عادل', isActive: true, remainingPiasters: 20000, reminded: false },
+  ],
   remainingPiasters: 20000,
   last: null,
 };
+
+/** The family after one message that named them all. */
+const withReminder = (row: ReminderRow, last: LastReminder): ReminderRow => ({
+  ...row,
+  students: row.students.map((s) => ({ ...s, reminded: true })),
+  last,
+});
 
 const list = (rows: ReminderRow[], month = '2026-12-01'): ReminderList => ({ month, rows });
 const everyone = [family, landline, done, small];
@@ -123,7 +136,7 @@ describe('monthly reminders', () => {
   function remind(el: Element, target: ReminderRow, last: LastReminder) {
     openButton(el, target.students[0].id)!.click();
     const request = http.expectOne(url);
-    request.flush({ phone: target.whatsAppNumber, text: 'رسالة', row: { ...target, last } });
+    request.flush({ phone: target.whatsAppNumber, text: 'رسالة', row: withReminder(target, last) });
     return request.request;
   }
 
@@ -191,7 +204,7 @@ describe('monthly reminders', () => {
     request.flush({
       phone: '201012345678',
       text: 'عليهم 900 ج.م',
-      row: { ...family, last: reminded(4, { amountPiasters: 90000, undoSeconds: 60 }) },
+      row: withReminder(family, reminded(4, { amountPiasters: 90000, undoSeconds: 60 })),
     });
     await settle();
     expect(tab.location.href).toBe(whatsAppLink('201012345678', 'عليهم 900 ج.م'));
@@ -217,6 +230,32 @@ describe('monthly reminders', () => {
     choose(el.querySelector<HTMLSelectElement>('#reminders-filter')!, 'الكل (4)');
     await settle();
     expect(remind(el, done, reminded(5)).body).toEqual({ studentId: 10, seenReminderId: 3 });
+  });
+
+  it('still asks for a family whose reminder named only one of the siblings', async () => {
+    mockTab();
+    const partly: ReminderRow = {
+      ...family,
+      students: [{ ...family.students[0], reminded: true }, family.students[1]],
+      last: reminded(4, { amountPiasters: 60000 }),
+    };
+    const { el, settle } = await open([partly, done]);
+    expect(shown(el)).toEqual([7]);
+    expect(text(row(el, 7), '.last')).toBe(
+      'اتفتح الواتساب 20/12/2026 16:30 · منى · بمبلغ 600 ج.م · لم يشمل سارة محمود',
+    );
+    expect(text(el, '.reminders-bar .counts')).toBe('باقي ولي أمر واحد · 900 ج.م');
+    nextButton(el).click();
+    await settle();
+    expect(document.activeElement).toBe(openButton(el, 7));
+
+    expect(remind(el, partly, reminded(5, { amountPiasters: 90000 })).body).toEqual({
+      studentId: 7,
+      seenReminderId: 4,
+    });
+    await settle();
+    expect(text(row(el, 7), '.last')).toBe('اتفتح الواتساب 20/12/2026 16:30 · منى');
+    expect(text(el, '.reminders-bar .counts')).toBe('تم فتح واتساب للجميع');
   });
 
   it('goes to the next guardian to remind, past those reached or without a mobile', async () => {
@@ -280,14 +319,14 @@ describe('monthly reminders', () => {
   });
 
   it('says why an undo was refused and shows what the server has', async () => {
-    const { el, settle } = await open([{ ...family, last: reminded(4, { undoSeconds: 30 }) }]);
+    const { el, settle } = await open([withReminder(family, reminded(4, { undoSeconds: 30 }))]);
     choose(el.querySelector<HTMLSelectElement>('#reminders-filter')!, 'الكل (1)');
     await settle();
     undoButton(el, 7)!.click();
     http
       .expectOne('/api/reminders/4')
       .flush({ errors: { reminder: ['undo_closed'] } }, { status: 409, statusText: 'Conflict' });
-    http.expectOne(url).flush(list([{ ...family, last: reminded(4) }]));
+    http.expectOne(url).flush(list([withReminder(family, reminded(4))]));
     await settle();
     expect(text(el, '.reminders-bar [role=alert]')).toContain('انتهت مهلة التراجع');
     expect(undoButton(el, 7)).toBeNull();
@@ -303,7 +342,7 @@ describe('monthly reminders', () => {
         { errors: { reminder: ['already_reminded'] } },
         { status: 409, statusText: 'Conflict' },
       );
-    http.expectOne(url).flush(list([{ ...family, last: reminded(6) }, landline, done, small]));
+    http.expectOne(url).flush(list([withReminder(family, reminded(6)), landline, done, small]));
     await settle();
     expect(tab.close).toHaveBeenCalled();
     expect(tab.location.href).toBe('');

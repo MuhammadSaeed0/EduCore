@@ -7,7 +7,11 @@ using Microsoft.EntityFrameworkCore;
 namespace EduCore.Infrastructure.Messaging;
 
 /// <param name="RemainingPiasters">What the student owes up to the month.</param>
-public sealed record ReminderStudent(int Id, string FullName, bool IsActive, int RemainingPiasters);
+/// <param name="Reminded">
+/// A reminder opened in the month for this number named the student. The button on a student's page
+/// names only that student, so a sibling who owes is still to be reminded.
+/// </param>
+public sealed record ReminderStudent(int Id, string FullName, bool IsActive, int RemainingPiasters, bool Reminded);
 
 /// <param name="AmountPiasters">What the message asked for, which may differ from what is owed now.</param>
 /// <param name="UndoSeconds">How long the signed-in person can still undo it; 0 when they cannot.</param>
@@ -53,11 +57,10 @@ public sealed class ReminderQueueService(EduCoreDbContext db, CentreClock clock,
         }
 
         var families = await FamiliesAsync(month, cancellationToken);
-        var latest = (await db.GuardianReminders.AsNoTracking().Where(r => r.Month == month).ToListAsync(cancellationToken))
-            .GroupBy(r => r.Phone, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.MaxBy(r => r.Id)!, StringComparer.Ordinal);
+        var opened = (await db.GuardianReminders.AsNoTracking().Include(r => r.Students).Where(r => r.Month == month).ToListAsync(cancellationToken))
+            .ToLookup(r => r.Phone, StringComparer.Ordinal);
         var rows = families
-            .Select(f => f.Row(f.Contact.WhatsAppNumber is { } number ? latest.GetValueOrDefault(number) : null, actor))
+            .Select(f => f.Row(f.Contact.WhatsAppNumber is { } number ? [.. opened[number]] : [], actor))
             .OrderByDescending(r => r.RemainingPiasters)
             .ThenBy(r => r.Students[0].FullName, StringComparer.Ordinal)
             .ThenBy(r => r.Students[0].Id)
@@ -117,7 +120,7 @@ public sealed class ReminderQueueService(EduCoreDbContext db, CentreClock clock,
         var entry = ReminderService.LogEntry(month, number, family.RemainingPiasters, family.Students.Select(s => s.Id), actor);
         db.GuardianReminders.Add(entry);
         await db.SaveChangesAsync(cancellationToken);
-        return Result<OpenedReminder>.Ok(new OpenedReminder(number, text, family.Row(entry, actor)));
+        return Result<OpenedReminder>.Ok(new OpenedReminder(number, text, family.Row([entry], actor)));
     }
 
     /// <summary>Takes back a reminder opened by mistake: within a minute, by the person who opened it.</summary>
@@ -178,7 +181,7 @@ public sealed class ReminderQueueService(EduCoreDbContext db, CentreClock clock,
                 return new Family(
                     Contact.Of(first.Id, first.Phone, first.GuardianPhone),
                     students.Select(s => s.Info.GuardianName).FirstOrDefault(name => !string.IsNullOrWhiteSpace(name)),
-                    [.. students.Select(s => new ReminderStudent(s.Info.Id, s.Info.FullName, s.Info.IsActive, s.Remaining))],
+                    [.. students.Select(s => new ReminderStudent(s.Info.Id, s.Info.FullName, s.Info.IsActive, s.Remaining, Reminded: false))],
                     [.. g.Select(o => o.Month).Distinct().Order()]);
             })
             .ToList();
@@ -207,9 +210,17 @@ public sealed class ReminderQueueService(EduCoreDbContext db, CentreClock clock,
     {
         public int RemainingPiasters { get; } = Students.Sum(s => s.RemainingPiasters);
 
-        public ReminderRow Row(GuardianReminder? last, Actor actor) => new(
-            Contact.WhatsAppNumber, Contact.Phone, GuardianName, Students, RemainingPiasters,
-            last is null ? null : new LastReminder(last.Id, last.CreatedAtUtc, last.RecordedByName, last.AmountPiasters, UndoSeconds(last, actor)));
+        /// <param name="opened">The month's reminders to the family's number.</param>
+        public ReminderRow Row(IReadOnlyList<GuardianReminder> opened, Actor actor)
+        {
+            var last = opened.MaxBy(r => r.Id);
+            var named = opened.SelectMany(r => r.Students).Select(s => s.StudentId).ToHashSet();
+            return new ReminderRow(
+                Contact.WhatsAppNumber, Contact.Phone, GuardianName,
+                [.. Students.Select(s => s with { Reminded = named.Contains(s.Id) })],
+                RemainingPiasters,
+                last is null ? null : new LastReminder(last.Id, last.CreatedAtUtc, last.RecordedByName, last.AmountPiasters, UndoSeconds(last, actor)));
+        }
 
         private static int UndoSeconds(GuardianReminder last, Actor actor)
         {

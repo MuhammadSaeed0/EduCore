@@ -11,7 +11,12 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
-import { ReminderList, ReminderRow, RemindersApi } from '../../core/api/reminders.api';
+import {
+  ReminderList,
+  ReminderRow,
+  ReminderStudent,
+  RemindersApi,
+} from '../../core/api/reminders.api';
 import { CardLabelsDirective } from '../../shared/card-labels';
 import { Clock } from '../../shared/clock';
 import { failureText } from '../../shared/errors';
@@ -25,6 +30,11 @@ type Filter = 'todo' | 'done' | 'all';
 /** A family for as long as it is on the page: its WhatsApp number, or its first student without one. */
 function keyOf(row: ReminderRow): string {
   return row.whatsAppNumber ?? `student-${row.students[0].id}`;
+}
+
+/** Everyone who owes was named in a reminder; one sent for a sibling alone leaves the rest to do. */
+function isDone(row: ReminderRow): boolean {
+  return row.students.every((s) => s.reminded);
 }
 
 /**
@@ -103,10 +113,14 @@ function keyOf(row: ReminderRow): string {
               <td class="phone-key remaining">{{ money(r.remainingPiasters) }}</td>
               <td class="phone-meta last">
                 @if (r.last; as last) {
-                  <span class="pill positive">اتفتح الواتساب</span>&ngsp;
-                  <span dir="ltr">{{ time(last.createdAtUtc) }}</span> · {{ last.byName }}
+                  <span class="pill" [class.positive]="isDone(r)" [class.warning]="!isDone(r)"
+                    >اتفتح الواتساب</span
+                  >&ngsp; <span dir="ltr">{{ time(last.createdAtUtc) }}</span> · {{ last.byName }}
                   @if (last.amountPiasters !== r.remainingPiasters) {
                     · بمبلغ {{ money(last.amountPiasters) }}
+                  }
+                  @if (!isDone(r)) {
+                    · لم يشمل {{ notReminded(r) }}
                   }
                 } @else {
                   <span class="muted">لم يُفتح بعد</span>
@@ -117,7 +131,7 @@ function keyOf(row: ReminderRow): string {
                   <button
                     type="button"
                     class="open-whatsapp"
-                    [class.secondary]="r.last"
+                    [class.secondary]="isDone(r)"
                     [disabled]="busy()"
                     [attr.aria-label]="'فتح واتساب لولي أمر ' + names(r)"
                     (click)="open(r)"
@@ -186,12 +200,12 @@ export class RemindersPage implements OnInit, OnDestroy {
   protected readonly error = signal<string | null>(null);
 
   protected readonly rows = computed(() => this.list()?.rows ?? []);
-  protected readonly done = computed(() => this.rows().filter((r) => r.last).length);
+  protected readonly done = computed(() => this.rows().filter(isDone).length);
   protected readonly shown = computed(() => {
     const filter = this.filter();
     const kept = this.kept();
     return this.rows().filter(
-      (r) => filter === 'all' || (filter === 'done') === !!r.last || kept.has(keyOf(r)),
+      (r) => filter === 'all' || (filter === 'done') === isDone(r) || kept.has(keyOf(r)),
     );
   });
 
@@ -200,13 +214,13 @@ export class RemindersPage implements OnInit, OnDestroy {
     const rows = this.shown();
     const at = rows.findIndex((r) => keyOf(r) === this.current());
     return [...rows.slice(at + 1), ...rows.slice(0, at + 1)].find(
-      (r) => r.whatsAppNumber && !r.last,
+      (r) => r.whatsAppNumber && !isDone(r),
     );
   });
 
   protected readonly leftText = computed(() => {
     const rows = this.rows();
-    const left = rows.filter((r) => r.whatsAppNumber && !r.last);
+    const left = rows.filter((r) => r.whatsAppNumber && !isDone(r));
     const unreachable = rows.filter((r) => !r.whatsAppNumber).length;
     const amount = left.reduce((sum, r) => sum + r.remainingPiasters, 0);
     return [
@@ -227,6 +241,7 @@ export class RemindersPage implements OnInit, OnDestroy {
   });
 
   protected readonly key = keyOf;
+  protected readonly isDone = isDone;
   protected readonly money = formatMoney;
   protected readonly time = formatDateTime;
 
@@ -240,7 +255,11 @@ export class RemindersPage implements OnInit, OnDestroy {
   }
 
   protected names(row: ReminderRow): string {
-    return row.students.map((s) => s.fullName).join(' و');
+    return this.join(row.students);
+  }
+
+  protected notReminded(row: ReminderRow): string {
+    return this.join(row.students.filter((s) => !s.reminded));
   }
 
   protected setMonth(month: string): void {
@@ -314,6 +333,10 @@ export class RemindersPage implements OnInit, OnDestroy {
     );
     row?.scrollIntoView?.({ block: 'center' });
     row?.querySelector<HTMLElement>('.open-whatsapp')?.focus({ preventScroll: true });
+  }
+
+  private join(students: readonly ReminderStudent[]): string {
+    return students.map((s) => s.fullName).join(' و');
   }
 
   /** Reads the month again; the list shown stays until the answer comes. */
