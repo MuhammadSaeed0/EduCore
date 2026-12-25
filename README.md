@@ -621,6 +621,25 @@ Money lists (payments, charges, overdue, expenses, payroll, audit) are for manag
 follows its page's feature, is recorded in the audit trail (list, filters, rows) and counts toward
 `Security:ListExportsPerHour` (60 an hour per user).
 
+### Monthly WhatsApp reminders
+
+**التقارير ← التذكيرات** (`/reports/reminders`, managers and employees, while billing is on) is the
+list to go through each month. `GET /api/reminders?month=yyyy-MM` returns everyone who owes money on
+charges up to that month, largest amount first. A row is a family: students whose guardian (or, when
+the guardian has no mobile, whose own phone) has the same WhatsApp number. Families without a mobile
+are listed to be called.
+
+- `POST /api/reminders?month=…` with `{ studentId, seenReminderId }` builds one message for the
+  family from the centre's wording, with the total owed at that moment, and records it in
+  `GuardianReminders` (month, number, amount, who, when, and the students). The system only opens
+  WhatsApp, so the page says it was opened, not that the message was sent.
+- `seenReminderId` is the latest reminder the page showed. When a colleague reminded the family
+  since, the answer is `errors.reminder = ["already_reminded"]` and nothing is opened.
+- `DELETE /api/reminders/{id}` takes a reminder back within a minute, by the person who opened it
+  (`undo_closed` otherwise).
+- The WhatsApp button on a student's page and on the overdue list is logged there too, under the
+  current month. That log is the record; only that button also writes to the audit trail.
+
 ### Setup checklist
 
 Managers see **ابدأ تجهيز السنتر** on the home page while a step is missing: grades, subjects, an

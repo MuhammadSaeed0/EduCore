@@ -180,6 +180,12 @@ public static class ErrorCodes
     /// <summary>A payment reminder for a student who owes nothing up to this month.</summary>
     public const string NothingOwed = "nothing_owed";
 
+    /// <summary>The family was reminded this month after the page that asks to remind it was read.</summary>
+    public const string AlreadyReminded = "already_reminded";
+
+    /// <summary>An opened reminder is undone within a minute, by the person who opened it.</summary>
+    public const string UndoClosed = "undo_closed";
+
     /// <summary>An absence reminder for a student with no unexcused absence that month.</summary>
     public const string NoAbsences = "no_absences";
 

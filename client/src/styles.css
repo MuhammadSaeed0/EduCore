@@ -1945,8 +1945,9 @@ legend {
   flex-direction: column;
 }
 
-/* The counts and the save button, kept in view at the bottom while a long group is marked. */
-.attendance-bar {
+/* The counts and the save button, kept in view at the bottom while a long group is marked; and
+   what is left of the month's reminders, with the button that goes to the next guardian. */
+:is(.attendance-bar, .reminders-bar) {
   position: sticky;
   bottom: 0;
   z-index: 1;
@@ -1960,28 +1961,50 @@ legend {
   background: var(--surface);
 }
 
-.attendance-bar > :is(p, .actions) {
+:is(.attendance-bar, .reminders-bar) > :is(p, .actions) {
   margin: 0;
 }
 
-.attendance-bar > .status {
+:is(.attendance-bar, .reminders-bar) > .status {
   flex: 1 0 100%;
 }
 
-/* What the keyboard or «بدون تسجيل» goes to stops above the bar, not behind it. */
-html:has(.attendance-bar) {
+/* On the page itself, not in a card. */
+.reminders-bar {
+  background: var(--bg);
+}
+
+.reminders-bar .counts {
+  flex: 1 1 0;
+}
+
+table.reminders tr.current > td {
+  background: var(--surface-2);
+}
+
+table.reminders .student {
+  display: inline-block;
+  margin-inline-end: 0.75rem;
+}
+
+.reminders-note {
+  margin-top: 0.75rem;
+}
+
+/* What the keyboard, «بدون تسجيل» or «التالي» goes to stops above the bar, not behind it. */
+html:has(:is(.attendance-bar, .reminders-bar)) {
   scroll-padding-block: 1rem 6rem;
 }
 
 @media (max-width: 48rem) {
   /* Above the menu fixed at the bottom of the screen. */
-  .attendance-bar {
+  :is(.attendance-bar, .reminders-bar) {
     bottom: calc(var(--phone-nav-height) + env(safe-area-inset-bottom));
     padding-block: 0.5rem;
   }
 
   /* The counts on one line and the buttons on another, also at 360px with two-digit counts. */
-  .attendance-bar .counts {
+  :is(.attendance-bar, .reminders-bar) .counts {
     font-size: 0.85rem;
   }
 
@@ -1997,7 +2020,7 @@ html:has(.attendance-bar) {
     white-space: nowrap;
   }
 
-  html:has(.attendance-bar) {
+  html:has(:is(.attendance-bar, .reminders-bar)) {
     scroll-padding-block: 4.5rem 12rem;
   }
 }

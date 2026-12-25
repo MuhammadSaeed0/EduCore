@@ -24,6 +24,9 @@ public sealed class CentreLocks(EduCoreDbContext db, ITenantContext tenant, Cent
     /// <summary>Taking the next receipt number; payments queue for it instead of racing.</summary>
     public const string Receipts = "receipts";
 
+    /// <summary>Opening a month's reminder; two people on the same list cannot remind a family twice.</summary>
+    public const string Reminders = "reminders";
+
     /// <summary>The platform's own accounts (see <see cref="RunPlatformAsync"/>).</summary>
     public const string PlatformAccounts = "accounts";
 

@@ -74,6 +74,10 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
 
     public DbSet<ClosedMonth> ClosedMonths => Set<ClosedMonth>();
 
+    public DbSet<GuardianReminder> GuardianReminders => Set<GuardianReminder>();
+
+    public DbSet<GuardianReminderStudent> GuardianReminderStudents => Set<GuardianReminderStudent>();
+
     public DbSet<Plan> Plans => Set<Plan>();
 
     public DbSet<Domain.PlatformBilling.CentreSubscription> CentreSubscriptions => Set<Domain.PlatformBilling.CentreSubscription>();

@@ -401,6 +401,87 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EduCore.Domain.Billing.GuardianReminder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AmountPiasters")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<DateOnly>("Month")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(20)");
+
+                    b.Property<string>("RecordedByName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("RecordedByUserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_GuardianReminders_CentreId_Id");
+
+                    b.HasIndex("RecordedByUserId");
+
+                    b.HasIndex("CentreId", "Month", "Phone");
+
+                    b.ToTable("GuardianReminders", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_GuardianReminders_Amount", "[AmountPiasters] > 0");
+
+                            t.HasCheckConstraint("CK_GuardianReminders_Month", "DATEPART(day, [Month]) = 1");
+                        });
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Billing.GuardianReminderStudent", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ReminderId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_GuardianReminderStudents_CentreId_Id");
+
+                    b.HasIndex("CentreId", "StudentId");
+
+                    b.HasIndex("CentreId", "ReminderId", "StudentId")
+                        .IsUnique();
+
+                    b.ToTable("GuardianReminderStudents", (string)null);
+                });
+
             modelBuilder.Entity("EduCore.Domain.Billing.MonthlyCharge", b =>
                 {
                     b.Property<int>("Id")
@@ -2239,6 +2320,48 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("EduCore.Domain.Billing.GuardianReminder", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("RecordedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Billing.GuardianReminderStudent", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Domain.Billing.GuardianReminder", "Reminder")
+                        .WithMany("Students")
+                        .HasForeignKey("CentreId", "ReminderId")
+                        .HasPrincipalKey("CentreId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Domain.Students.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("CentreId", "StudentId")
+                        .HasPrincipalKey("CentreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Reminder");
+
+                    b.Navigation("Student");
+                });
+
             modelBuilder.Entity("EduCore.Domain.Billing.MonthlyCharge", b =>
                 {
                     b.HasOne("EduCore.Domain.Centres.Centre", null)
@@ -2678,6 +2801,11 @@ namespace EduCore.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("EduCore.Domain.Attendance.GroupSession", b =>
                 {
                     b.Navigation("Records");
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Billing.GuardianReminder", b =>
+                {
+                    b.Navigation("Students");
                 });
 
             modelBuilder.Entity("EduCore.Domain.Billing.Payment", b =>

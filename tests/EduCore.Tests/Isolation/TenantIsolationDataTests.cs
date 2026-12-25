@@ -145,6 +145,13 @@ public sealed class TenantIsolationDataTests(ApiFixture fixture)
                 "INSERT INTO GroupSessions (CentreId, GroupId, Date, CreatedAtUtc) VALUES (@centre, @other, '2020-01-01', SYSUTCDATETIME())",
                 [("@other", fixture.Mostakbal.GroupId)]
             ),
+            (
+                "SET XACT_ABORT ON; BEGIN TRANSACTION; DECLARE @id int; " +
+                "INSERT INTO GuardianReminders (CentreId, Month, Phone, AmountPiasters, RecordedByUserId, RecordedByName, CreatedAtUtc) " +
+                "VALUES (@centre, '2020-01-01', '201000000000', 100, @own, N'x', SYSUTCDATETIME()); SET @id = SCOPE_IDENTITY(); " +
+                "INSERT INTO GuardianReminderStudents (CentreId, ReminderId, StudentId) VALUES (@centre, @id, @other); COMMIT",
+                [("@own", fixture.Users.AlnoorManager.Id), ("@other", fixture.Mostakbal.StudentId)]
+            ),
         };
         foreach (var (sql, values) in crossCentreRows)
         {

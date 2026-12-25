@@ -176,6 +176,8 @@ public sealed class FeatureTests(ApiFixture fixture)
             await AssertDisabledAsync(manager, HttpMethod.Post, $"/api/payments/{own.PaymentId}/void", new { reason = "x" });
             await AssertDisabledAsync(manager, HttpMethod.Get, $"/api/students/{own.StudentId}/balance");
             await AssertDisabledAsync(manager, HttpMethod.Get, "/api/reports/overdue");
+            await AssertDisabledAsync(manager, HttpMethod.Get, $"/api/reminders?month={Month}");
+            await AssertDisabledAsync(manager, HttpMethod.Post, $"/api/reminders?month={Month}", new { studentId = own.StudentId });
             await AssertDisabledAsync(manager, HttpMethod.Get, $"/api/reports/monthly?month={Month}");
         });
 

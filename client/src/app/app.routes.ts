@@ -279,6 +279,12 @@ export const routes: Routes = [
         loadComponent: () => import('./features/reports/overdue.page').then((m) => m.OverduePage),
       },
       {
+        path: 'reports/reminders',
+        canActivate: [featureGuard(Feature.billing)],
+        loadComponent: () =>
+          import('./features/reports/reminders.page').then((m) => m.RemindersPage),
+      },
+      {
         path: 'reports/daily',
         canActivate: [featureGuard(Feature.billing)],
         loadComponent: () =>

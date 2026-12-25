@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, defer, tap } from 'rxjs';
 import { RemindersApi } from '../core/api/reminders.api';
 import { failureText } from './errors';
 
@@ -20,10 +20,36 @@ export function whatsAppLink(phone: string, text: string): string {
 }
 
 /**
+ * Asks the server for a message and opens it in WhatsApp. Subscribe at the click: the new tab is
+ * opened there and then, so the browser does not block it as a pop-up, and closed again when the
+ * server refuses.
+ */
+export function openWhatsApp<T extends { phone: string; text: string }>(
+  request: Observable<T>,
+): Observable<T> {
+  return defer(() => {
+    const tab = window.open('', '_blank');
+    return request.pipe(
+      tap({
+        next: (message) => {
+          const link = whatsAppLink(message.phone, message.text);
+          if (tab) {
+            tab.opener = null;
+            tab.location.href = link;
+          } else {
+            window.location.href = link;
+          }
+        },
+        error: () => tab?.close(),
+      }),
+    );
+  });
+}
+
+/**
  * A button that opens WhatsApp with a reminder to the student's guardian: what is owed, or,
  * given a month, that month's absences. The server
  * builds the text and records the reminder; the staff member presses send in WhatsApp.
- * The new tab is opened at the click, so the browser does not block it as a pop-up.
  */
 @Component({
   selector: 'app-whatsapp-reminder',
@@ -62,25 +88,14 @@ export class WhatsAppReminderComponent {
   protected open(): void {
     this.error.set(null);
     this.busy.set(true);
-    const tab = window.open('', '_blank');
     const month = this.absencesIn();
     const request: Observable<{ phone: string; text: string }> = month
       ? this.api.prepareAbsence(this.studentId(), month)
       : this.api.prepare(this.studentId());
-    request.subscribe({
-      next: (reminder) => {
-        this.busy.set(false);
-        const link = whatsAppLink(reminder.phone, reminder.text);
-        if (tab) {
-          tab.opener = null;
-          tab.location.href = link;
-        } else {
-          window.location.href = link;
-        }
-      },
+    openWhatsApp(request).subscribe({
+      next: () => this.busy.set(false),
       error: (error: unknown) => {
         this.busy.set(false);
-        tab?.close();
         this.error.set(failureText(error));
       },
     });

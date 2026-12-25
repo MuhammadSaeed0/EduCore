@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using EduCore.Domain.Billing;
 using EduCore.Domain.Centres;
 using EduCore.Infrastructure.Attendance;
 using EduCore.Infrastructure.Auditing;
@@ -30,7 +31,8 @@ public sealed record AbsenceReminder(string Phone, string Text, int Absent);
 /// <summary>
 /// WhatsApp payment reminders to guardians. No message is sent from here: the reminder is
 /// built on the server from the centre's own figures, and the staff member sends it from
-/// WhatsApp themselves. Each reminder prepared is recorded in the audit trail.
+/// WhatsApp themselves. Each reminder prepared is recorded in the audit trail, and a payment
+/// reminder also counts in the month's list (<see cref="ReminderQueueService"/>).
 /// </summary>
 public sealed partial class ReminderService(
     EduCoreDbContext db, ITenantContext tenant, CentreClock clock, AuditLog audit, AbsenceReportService absences)
@@ -120,8 +122,9 @@ public sealed partial class ReminderService(
     /// The reminder for what a student owes up to this month (charges made early for later
     /// months are not due yet), to the guardian's mobile or else the student's.
     /// </summary>
-    public async Task<Result<PaymentReminder>> PrepareAsync(int studentId, CancellationToken cancellationToken = default)
+    public async Task<Result<PaymentReminder>> PrepareAsync(int studentId, Actor actor, CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(actor);
         var student = await db.Students.AsNoTracking().Where(s => s.Id == studentId)
             .Select(s => new { s.Id, s.FullName, s.GuardianName, s.Phone, s.GuardianPhone })
             .FirstOrDefaultAsync(cancellationToken);
@@ -148,23 +151,11 @@ public sealed partial class ReminderService(
             return Result<PaymentReminder>.Conflict("phone", ErrorCodes.NoMobile);
         }
 
-        var centreId = tenant.CentreId;
-        var centre = await db.Centres.AsNoTracking().Where(c => c.Id == centreId)
-            .Select(c => new { c.Name, c.Phone, c.ReminderTemplate })
-            .FirstAsync(cancellationToken);
-
         var remaining = owed.Sum(m => m.Remaining);
         var months = owed.Select(m => m.Month).ToList();
-        var text = Render(centre.ReminderTemplate ?? DefaultTemplate, new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            [StudentName] = student.FullName,
-            [GuardianName] = student.GuardianName ?? "",
-            [Amount] = FormatMoney(remaining),
-            [MonthsOwed] = FormatMonths(months),
-            [CentreName] = centre.Name,
-            [CentrePhone] = centre.Phone ?? "",
-        });
+        var text = await PaymentTextAsync([student.FullName], student.GuardianName, remaining, months, cancellationToken);
 
+        db.GuardianReminders.Add(LogEntry(currentMonth, phone, remaining, [student.Id], actor));
         audit.Record(AuditActions.PaymentReminderSent, "Student", student.Id, new
         {
             student.FullName,
@@ -175,6 +166,36 @@ public sealed partial class ReminderService(
 
         return Result<PaymentReminder>.Ok(new PaymentReminder(phone, text, remaining));
     }
+
+    /// <summary>The payment reminder in the centre's wording: siblings' names are joined ("سارة وأحمد").</summary>
+    internal async Task<string> PaymentTextAsync(
+        IReadOnlyList<string> students, string? guardianName, int remaining, IReadOnlyList<DateOnly> months, CancellationToken cancellationToken)
+    {
+        var centreId = tenant.CentreId;
+        var centre = await db.Centres.AsNoTracking().Where(c => c.Id == centreId)
+            .Select(c => new { c.Name, c.Phone, c.ReminderTemplate })
+            .FirstAsync(cancellationToken);
+        return Render(centre.ReminderTemplate ?? DefaultTemplate, new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [StudentName] = string.Join(" و", students),
+            [GuardianName] = guardianName ?? "",
+            [Amount] = FormatMoney(remaining),
+            [MonthsOwed] = FormatMonths(months),
+            [CentreName] = centre.Name,
+            [CentrePhone] = centre.Phone ?? "",
+        });
+    }
+
+    /// <summary>A row of the reminder log; the caller saves it.</summary>
+    internal static GuardianReminder LogEntry(DateOnly month, string phone, int amount, IEnumerable<int> studentIds, Actor actor) => new()
+    {
+        Month = month,
+        Phone = phone,
+        AmountPiasters = amount,
+        RecordedByUserId = actor.UserId,
+        RecordedByName = actor.Name.Length <= GuardianReminder.UserNameMaxLength ? actor.Name : actor.Name[..GuardianReminder.UserNameMaxLength],
+        Students = [.. studentIds.Select(id => new GuardianReminderStudent { StudentId = id })],
+    };
 
     /// <summary>
     /// The reminder about a student's unexcused absences in a month, to the guardian's mobile or

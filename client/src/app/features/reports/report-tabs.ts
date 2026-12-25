@@ -17,6 +17,7 @@ import { Feature } from '../../core/features';
     <nav class="tabs" aria-label="التقارير">
       @if (centres.hasFeature(billing)) {
         <a routerLink="/reports/overdue" routerLinkActive="active">المتأخرات</a>
+        <a routerLink="/reports/reminders" routerLinkActive="active">التذكيرات</a>
         <a routerLink="/reports/daily" routerLinkActive="active">خزنة اليوم</a>
         @if (auth.can(permission.financeReports) && centres.hasFeature(monthly)) {
           <a routerLink="/reports/monthly" routerLinkActive="active">التقرير الشهري</a>

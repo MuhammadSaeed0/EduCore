@@ -294,6 +294,7 @@ public sealed class TeacherAccountTests(ApiFixture fixture)
             (HttpMethod.Get, "/api/reports/daily"),
             (HttpMethod.Get, "/api/reports/monthly?month=2026-09"),
             (HttpMethod.Get, "/api/reports/overdue"),
+            (HttpMethod.Get, "/api/reminders?month=2026-09"),
             (HttpMethod.Get, "/api/payroll?month=2026-09"),
             (HttpMethod.Get, "/api/payroll/payouts"),
             (HttpMethod.Get, "/api/expenses"),
