@@ -265,6 +265,32 @@ describe('attendance page', () => {
     expect(bar(el).querySelector('[role=status]')!.textContent).toBe('تم حفظ الحضور.');
   });
 
+  it('takes no marks while saving, so none is lost when the saved sheet comes back', async () => {
+    const { harness, el } = await open('2026-12-10', sheet('2026-12-10'));
+    const notes = el.querySelector<HTMLTextAreaElement>('#session-notes')!;
+    vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+    const locked = () => [
+      choice(el, 'عمر خالد', 'حاضر').disabled,
+      notes.readOnly,
+      button(el, 'الباقي غائب').disabled,
+    ];
+    choice(el, 'سارة محمود', 'حاضر').click();
+    await harness.fixture.whenStable();
+    expect(locked()).toEqual([false, false, false]);
+
+    button(el, 'حفظ الحضور').click();
+    await new Promise((resolve) => setTimeout(resolve));
+    await harness.fixture.whenStable();
+    expect(locked()).toEqual([true, true, true]);
+
+    http
+      .expectOne('/api/groups/5/sessions/2026-12-10')
+      .flush(null, { status: 500, statusText: 'Server Error' });
+    await harness.fixture.whenStable();
+    expect(locked()).toEqual([false, false, false]);
+    expect(choice(el, 'سارة محمود', 'حاضر').checked).toBe(true);
+  });
+
   it('goes to the first student left unmarked from the count', async () => {
     const { harness, el } = await open('2026-12-13', sheet('2026-12-13'));
     choice(el, 'سارة محمود', 'حاضر').click();

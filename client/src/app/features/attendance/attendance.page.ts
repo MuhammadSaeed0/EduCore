@@ -123,7 +123,7 @@ export const notesMaxLength = 500;
                             [name]="'status-' + row.studentId"
                             [value]="status"
                             [checked]="marks()[row.studentId] === status"
-                            [disabled]="!canEdit()"
+                            [disabled]="!canEdit() || saving()"
                             (change)="mark(row.studentId, status)"
                           />
                           {{ names[status] }}
@@ -142,7 +142,7 @@ export const notesMaxLength = 500;
             rows="2"
             [maxLength]="notesMaxLength"
             [value]="notes()"
-            [readOnly]="!canEdit()"
+            [readOnly]="!canEdit() || saving()"
             (input)="notes.set($any($event.target).value)"
           ></textarea>
 
@@ -174,7 +174,7 @@ export const notesMaxLength = 500;
                   type="button"
                   class="secondary"
                   (click)="markRest(1)"
-                  [disabled]="unmarked() === 0"
+                  [disabled]="saving() || unmarked() === 0"
                 >
                   الكل حاضر
                 </button>
@@ -182,7 +182,7 @@ export const notesMaxLength = 500;
                   type="button"
                   class="secondary"
                   (click)="markRest(2)"
-                  [disabled]="unmarked() === 0"
+                  [disabled]="saving() || unmarked() === 0"
                 >
                   الباقي غائب
                 </button>
