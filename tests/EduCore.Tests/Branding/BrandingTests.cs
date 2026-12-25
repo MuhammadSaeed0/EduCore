@@ -431,17 +431,19 @@ public sealed class BrandingTests(ApiFixture fixture)
         using var manager = centre.Manager;
         var url = $"/api/platform/centres/{centre.Id}";
 
-        // A new centre has one design and no switcher.
+        // A new centre may use every design, opens in the default one and has no switcher.
         var fresh = await CentreViewAsync(centre.Host);
         Assert.DoesNotContain("theme_switcher", fresh.Features);
         Assert.Equal(["tabler"], fresh.Branding.Themes.Allowed);
         Assert.Equal("tabler", fresh.Branding.Themes.Default);
+        var own = await ReadAsync<BrandingSettings>(await manager.GetAsync("/api/branding"));
+        Assert.Equal(BrandingThemes.All, own.Themes.Allowed);
 
-        // Managers can neither switch the feature nor choose the designs.
+        // Managers can neither switch the feature nor choose which designs are allowed.
         Assert.Contains("platform_only", await ErrorsAsync(
             await manager.SendAsync(HttpMethod.Put, "/api/features/theme_switcher", new { enabled = true }), "key", HttpStatusCode.Conflict));
         Assert.Equal(["platform_only"], await ErrorsAsync(await manager.SendAsync(HttpMethod.Put, "/api/branding",
-            new { themes = new { allowed = OnlyTabler, @default = "tabler" } }), "themes"));
+            new { themes = new { allowed = OnlyTabler, @default = "tabler" } }), "allowedThemes"));
 
         // The platform picks three designs; while the switcher is off the centre sees only the default.
         await ReadAsync<BrandingSettings>(await admin.SendAsync(HttpMethod.Put, url + "/branding",
@@ -459,6 +461,57 @@ public sealed class BrandingTests(ApiFixture fixture)
         var settings = await ReadAsync<BrandingSettings>(await admin.GetAsync(url + "/branding"));
         Assert.True(settings.ThemeSwitcherEnabled);
         Assert.Equal(["urbix", "sneat", "shams"], settings.Themes.Allowed);
+    }
+
+    [Fact]
+    public async Task A_manager_picks_the_centres_design_among_the_allowed_ones()
+    {
+        using var admin = await AdminAsync();
+        var centre = await CentreAsync(admin);
+        using var manager = centre.Manager;
+
+        // A ready design, saved with the centre's own colour cleared so it shows as designed.
+        await ReadAsync<BrandingSettings>(await manager.SendAsync(HttpMethod.Put, "/api/branding",
+            new { colors = new { primaryColor = "#0e7c66" } }));
+        var saved = await ReadAsync<BrandingSettings>(await manager.SendAsync(HttpMethod.Put, "/api/branding",
+            new { themes = new { @default = "shams" }, colors = new { primaryColor = (string?)null } }));
+        Assert.Equal("shams", saved.Themes.Default);
+        Assert.Equal(BrandingThemes.All, saved.Themes.Allowed);
+        Assert.Null(saved.PrimaryColor);
+
+        // Visitors open the centre in it; without the switcher they see only that one.
+        var view = await CentreViewAsync(centre.Host);
+        Assert.Equal(["shams"], view.Branding.Themes.Allowed);
+        Assert.Equal("shams", view.Branding.Themes.Default);
+
+        var trail = (await ReadAsync<PagedResult<AuditItem>>(await manager.GetAsync("/api/audit?area=settings"))).Items;
+        Assert.Equal(AuditActions.BrandingSet, trail[0].Action);
+        Assert.False(trail[0].ByPlatform);
+        Assert.Contains("\"Themes\"", trail[0].Details, StringComparison.Ordinal);
+        Assert.Contains("shams", trail[0].Details, StringComparison.Ordinal);
+
+        // Once the platform narrows the list, only those designs can be picked.
+        await ReadAsync<BrandingSettings>(await admin.SendAsync(HttpMethod.Put, $"/api/platform/centres/{centre.Id}/branding",
+            new { themes = new { allowed = ThreeDesigns, @default = "sneat" } }));
+        Assert.Equal(["not_allowed"], await ErrorsAsync(await manager.SendAsync(HttpMethod.Put, "/api/branding",
+            new { themes = new { @default = "tabler" } }), "defaultTheme"));
+        saved = await ReadAsync<BrandingSettings>(await manager.SendAsync(HttpMethod.Put, "/api/branding",
+            new { themes = new { @default = "urbix" } }));
+        Assert.Equal("urbix", saved.Themes.Default);
+        Assert.Equal(ThreeDesigns, saved.Themes.Allowed);
+    }
+
+    [Theory]
+    [InlineData("neon", "out_of_range")]
+    [InlineData("", "required")]
+    public async Task A_managers_design_pick_is_checked(string chosen, string code)
+    {
+        using var admin = await AdminAsync();
+        var centre = await CentreAsync(admin);
+        using var manager = centre.Manager;
+        Assert.Equal([code], await ErrorsAsync(await manager.SendAsync(HttpMethod.Put, "/api/branding",
+            new { themes = new { @default = chosen } }), "defaultTheme"));
+        Assert.Equal("tabler", (await CentreViewAsync(centre.Host)).Branding.Themes.Default);
     }
 
     [Theory]

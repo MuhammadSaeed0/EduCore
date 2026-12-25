@@ -30,7 +30,10 @@ public sealed record FontsInput(BrandingFont? Font, int? FontSize, int? LineHeig
 /// <summary>Corner radius (px), density and shadow. Null radius and shadow: the design's own.</summary>
 public sealed record ShapeInput(int? Radius, BrandingDensity? Density, BrandingShadow? Shadow);
 
-/// <summary>The designs a centre may switch between, in order, and the one it opens in. Platform only.</summary>
+/// <summary>
+/// The designs a centre may use, in order, and the one it opens in. The list is the platform's;
+/// a manager sends only <paramref name="Default"/>, one of the designs the platform allows.
+/// </summary>
 public sealed record ThemesInput(IReadOnlyList<string>? Allowed, string? Default);
 
 /// <summary>
@@ -79,12 +82,12 @@ public sealed record BrandingTokens(
 /// <summary>Designs offered to the centre, in order, and the one it opens in.</summary>
 public sealed record BrandingThemeChoice(IReadOnlyList<string> Allowed, string Default)
 {
-    /// <summary>What is stored. Without a choice the centre has only the default design.</summary>
+    /// <summary>What is stored. Until the platform narrows the list, every design is allowed.</summary>
     public static BrandingThemeChoice Stored(BrandingLook branding)
     {
         var fallback = branding.DefaultTheme ?? BrandingThemes.Default;
         var allowed = BrandingThemes.Parse(branding.AllowedThemes);
-        return new BrandingThemeChoice(allowed.Count == 0 ? [fallback] : allowed, fallback);
+        return new BrandingThemeChoice(allowed.Count == 0 ? BrandingThemes.All : allowed, fallback);
     }
 }
 
@@ -274,5 +277,29 @@ internal static class BrandingRules
         }
 
         return errors.Any ? null : new BrandingThemeChoice(allowed, chosen!);
+    }
+
+    /// <summary>
+    /// A manager's pick: a known design. Whether the platform allows it is checked against what is
+    /// stored when it is saved.
+    /// </summary>
+    public static string? ChosenTheme(ThemesInput input, ValidationErrors errors)
+    {
+        if (input.Allowed is not null)
+        {
+            errors.Add("allowedThemes", ErrorCodes.PlatformOnly);
+        }
+
+        var chosen = input.Default?.Trim();
+        if (string.IsNullOrEmpty(chosen))
+        {
+            errors.Add("defaultTheme", ErrorCodes.Required);
+        }
+        else if (!BrandingThemes.All.Contains(chosen))
+        {
+            errors.Add("defaultTheme", ErrorCodes.OutOfRange);
+        }
+
+        return errors.Any ? null : chosen;
     }
 }

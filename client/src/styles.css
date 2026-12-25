@@ -2537,41 +2537,37 @@ button.swatch[aria-pressed='true'] {
   margin-top: 0.3rem;
 }
 
-.design-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
-  gap: 0.75rem;
-}
-
-.design-card {
+/* The ready themes in the look editor: the theme card, and for the platform its "available" box. */
+.ready-theme {
   display: grid;
   gap: 0.5rem;
-  padding: 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
+  align-content: start;
 }
 
-.design-card:has(input[type='radio']:checked) {
-  border-color: var(--primary);
+.ready-theme > button.theme-option {
+  height: 100%;
 }
 
-.design-card.off .theme-preview {
+.ready-theme.off .theme-preview {
   opacity: 0.45;
 }
 
-.design-name {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  justify-content: space-between;
+.keep-look {
+  align-items: flex-start;
 }
 
-.design-name .badge {
-  display: inline-flex;
-  gap: 0.25rem;
-  align-items: center;
+.keep-look input {
+  margin-top: 0.3rem;
+}
+
+.keep-look strong,
+.keep-look small {
+  display: block;
+}
+
+/* The editor's grid already spaces its rows. */
+.branding-lock .switch-row {
+  margin-bottom: 0;
 }
 
 .check {
@@ -3413,9 +3409,11 @@ button.theme-option {
   text-align: start;
 }
 
+/* Keeps the card's own text colour: the general button hover would turn the name white. */
 button.theme-option:hover:not(:disabled) {
   border-color: var(--border-strong);
   background: var(--surface);
+  color: var(--text);
 }
 
 button.theme-option[aria-pressed='true'] {

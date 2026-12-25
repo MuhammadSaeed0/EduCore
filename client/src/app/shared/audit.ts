@@ -14,6 +14,7 @@ import {
   paymentMethodNames,
 } from './format';
 import { permissionName } from '../core/permissions';
+import { themes } from '../core/theme.service';
 
 export const auditAreaNames: Record<AuditArea, string> = {
   payments: 'المدفوعات',
@@ -205,7 +206,7 @@ const brandingSections: [string, string][] = [
   ['TextColors', 'ألوان النصوص والخلفيات'],
   ['Fonts', 'الخطوط'],
   ['Shape', 'الشكل والحواف'],
-  ['Themes', 'التصميمات المتاحة'],
+  ['Themes', 'الثيمات الجاهزة'],
 ];
 
 /** Older entries hold the main colour alone; newer ones hold each part that was saved. */
@@ -217,14 +218,21 @@ function brandingChange(d: Details): string {
   // Isolated, so the code keeps its "#" in front inside the Arabic line.
   const code = (value: unknown): string =>
     text(value) ? `\u2066${text(value)}\u2069` : colour(null);
-  const colors = d['Colors'];
+  const part = (key: string): Details | null => {
+    const value = d[key];
+    return value && typeof value === 'object' ? (value as Details) : null;
+  };
+  const themeName = (id: unknown): string | null =>
+    themes.find((t) => t.id === text(id))?.nameAr ?? null;
   const parts = brandingSections
     .filter(([key]) => key in d)
-    .map(([key, name]) =>
-      key === 'Colors' && colors && typeof colors === 'object'
-        ? `${name}: ${code((colors as Details)['primaryColor'])}`
-        : name,
-    );
+    .map(([key, name]) => {
+      if (key === 'Colors' && part(key)) {
+        return `${name}: ${code(part(key)!['primaryColor'])}`;
+      }
+      const chosen = key === 'Themes' ? themeName(part(key)?.['default']) : null;
+      return chosen ? `${name}: ${chosen}` : name;
+    });
   return parts.join('، ') || colour(null);
 }
 

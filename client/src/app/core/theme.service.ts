@@ -214,6 +214,18 @@ export class ThemeService {
     this.write(this.storageKey(), id);
   }
 
+  /**
+   * Forgets this browser's own pick for the centre, so the next configure opens it in the
+   * centre's design (after a manager saves a new one).
+   */
+  forgetChoice(): void {
+    try {
+      this.doc.defaultView?.localStorage.removeItem(this.storageKey());
+    } catch {
+      // Storage can be off (private mode); nothing was kept then.
+    }
+  }
+
   private show(id: ThemeId): void {
     this.id.set(id);
     this.apply(id);

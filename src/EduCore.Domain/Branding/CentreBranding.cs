@@ -109,12 +109,12 @@ public abstract class BrandingLook
 
     public BrandingShadow? Shadow { get; set; }
 
-    // ---- Designs (platform only). Used by the centre only while the theme_switcher feature is on. ----
+    // ---- Designs. The platform sets the list; the platform or a manager picks the default. ----
 
-    /// <summary>Allowed design ids, comma separated, in the order offered. Null: only the default.</summary>
+    /// <summary>Allowed design ids, comma separated, in the order offered. Null: every design.</summary>
     public string? AllowedThemes { get; set; }
 
-    /// <summary>The design the centre opens in. Null: "tabler".</summary>
+    /// <summary>The design the centre opens in, the only one while theme_switcher is off. Null: "tabler".</summary>
     public string? DefaultTheme { get; set; }
 
     public DateTime CreatedAtUtc { get; set; }

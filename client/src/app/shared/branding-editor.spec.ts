@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { BrandingSettings } from '../core/api/branding.api';
 import { emptyTokens, isReadable } from '../core/branding';
-import { themes } from '../core/theme.service';
+import { ThemeService, themes } from '../core/theme.service';
 import { useCentre } from '../testing/centre';
 import { type } from '../testing/test-helpers';
 import { BrandingEditorComponent, colourPresets } from './branding-editor';
@@ -20,7 +20,7 @@ const settings: BrandingSettings = {
   advancedEnabled: false,
   effective: { logoVersion: null, loginImageVersion: null },
   tokens: emptyTokens,
-  themes: { allowed: ['tabler'], default: 'tabler' },
+  themes: { allowed: themes.map((t) => t.id), default: 'tabler' },
   themeSwitcherEnabled: false,
 };
 
@@ -91,10 +91,18 @@ describe('BrandingEditorComponent', () => {
     box.value = String(value);
     box.dispatchEvent(new Event('input'));
   };
+  /** The ready theme's card, and in it the button that picks it. */
+  const themeCard = (fixture: ComponentFixture<unknown>, id: string) =>
+    el(fixture).querySelector<HTMLElement>(`.ready-theme[data-design="${id}"]`)!;
+  const themeButton = (fixture: ComponentFixture<unknown>, id: string) =>
+    themeCard(fixture, id).querySelector<HTMLButtonElement>('button.theme-option')!;
+  const keepLook = (fixture: ComponentFixture<unknown>) =>
+    el(fixture).querySelector<HTMLInputElement>('.keep-look input');
 
-  it('shows the six tabs to a manager in one row, and the designs tab only on the platform', async () => {
+  it('opens on the ready themes, then the six tabs of the look, in one row', async () => {
     const own = await render();
     expect(tabs(own).map((t) => t.textContent!.trim())).toEqual([
+      'الثيمات الجاهزة',
       'الألوان الأساسية',
       'ألوان النصوص والخلفيات',
       'الشعار',
@@ -104,9 +112,125 @@ describe('BrandingEditorComponent', () => {
     ]);
     expect(tabs(own)[0].getAttribute('aria-selected')).toBe('true');
     expect(el(own).querySelector('[role=tablist]')!.classList).toContain('branding-tabs');
+    expect(el(own).querySelectorAll('.ready-theme').length).toBe(themes.length);
 
     const platform = await render(settings, 5);
-    expect(tabs(platform).at(-1)!.textContent!.trim()).toBe('التصميمات المتاحة');
+    expect(tabs(platform)[0].textContent!.trim()).toBe('الثيمات الجاهزة');
+    expect(tabs(platform).length).toBe(7);
+  });
+
+  it('lets a manager pick a theme, previewing it at once and applying it here on save', async () => {
+    const theme = TestBed.inject(ThemeService);
+    const forget = vi.spyOn(theme, 'forgetChoice');
+    const fixture = await render();
+    expect(themeButton(fixture, 'tabler').getAttribute('aria-pressed')).toBe('true');
+    // Which themes are allowed is the platform's: no boxes or switch for a manager.
+    expect(el(fixture).textContent).not.toContain('متاح للسنتر');
+    expect(el(fixture).querySelector('input[role=switch]')).toBeNull();
+
+    themeButton(fixture, 'shams').click();
+    await fixture.whenStable();
+    expect(themeButton(fixture, 'shams').getAttribute('aria-pressed')).toBe('true');
+    expect(preview(fixture).dataset['theme']).toBe('shams');
+    // Nothing of the centre's own to clear, so nothing to keep.
+    expect(keepLook(fixture)).toBeNull();
+    expect(save(fixture).textContent!.trim()).toBe('حفظ الثيمات الجاهزة');
+
+    save(fixture).click();
+    const put = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/branding');
+    expect(put.request.body).toEqual({ themes: { default: 'shams' } });
+    put.flush({ ...settings, themes: { ...settings.themes, default: 'shams' } });
+    http.expectOne('/api/centre').flush(centre);
+    await fixture.whenStable();
+    expect(forget).toHaveBeenCalled();
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+    expect(el(fixture).querySelector('[role=status]')!.textContent).toContain('تم الحفظ');
+  });
+
+  it('offers a manager only the themes the platform allows', async () => {
+    const fixture = await render({
+      ...settings,
+      themes: { allowed: ['tabler', 'sneat'], default: 'tabler' },
+    });
+    expect(themeButton(fixture, 'sneat').disabled).toBe(false);
+    expect(themeButton(fixture, 'urbix').disabled).toBe(true);
+    expect(themeCard(fixture, 'urbix').classList).toContain('off');
+    expect(themeCard(fixture, 'urbix').textContent).toContain('غير متاح لسنترك');
+
+    // The platform narrowed the list meanwhile: the server says so.
+    themeButton(fixture, 'sneat').click();
+    await fixture.whenStable();
+    save(fixture).click();
+    http
+      .expectOne((r) => r.method === 'PUT' && r.url === '/api/branding')
+      .flush(
+        { errors: { defaultTheme: ['not_allowed'] } },
+        { status: 400, statusText: 'Bad Request' },
+      );
+    await fixture.whenStable();
+    expect(el(fixture).querySelector('.branding-controls')!.textContent).toContain(
+      'غير متاح لسنترك حاليًا',
+    );
+  });
+
+  it('clears the centre’s own colours and fonts with a new theme, unless asked to keep them', async () => {
+    const own: BrandingSettings = {
+      ...settings,
+      primaryColor: '#0f766e',
+      tokens: { ...emptyTokens, fontSize: 16 },
+    };
+    const fixture = await render(own);
+    expect(preview(fixture).style.getPropertyValue('--brand-accent')).toBe('#0f766e');
+
+    themeButton(fixture, 'brightleaf').click();
+    await fixture.whenStable();
+    expect(keepLook(fixture)!.checked).toBe(false);
+    // The preview shows the theme as designed, without the centre's colour and size.
+    expect(preview(fixture).style.getPropertyValue('--brand-accent')).toBe('initial');
+    expect(preview(fixture).style.getPropertyValue('--font-size-base')).toBe('');
+
+    keepLook(fixture)!.click();
+    await fixture.whenStable();
+    expect(preview(fixture).style.getPropertyValue('--brand-accent')).toBe('#0f766e');
+    keepLook(fixture)!.click();
+    await fixture.whenStable();
+
+    save(fixture).click();
+    const put = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/branding');
+    expect(put.request.body).toEqual({
+      themes: { default: 'brightleaf' },
+      colors: { primaryColor: null, primaryHoverColor: null, accentColor: null },
+      fonts: { font: null, fontSize: null, lineHeight: null },
+    });
+    put.flush({ ...settings, themes: { ...settings.themes, default: 'brightleaf' } });
+    http.expectOne('/api/centre').flush(centre);
+    await fixture.whenStable();
+
+    // The tabs it cleared follow the server: no unsaved values, the theme's own colour shows.
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+    expect(keepLook(fixture)).toBeNull();
+    await openTab(fixture, 'الألوان الأساسية');
+    expect(el(fixture).querySelector<HTMLInputElement>('#brand-primary')!.value).toBe(
+      themes.find((t) => t.id === 'brightleaf')!.defaults.primary,
+    );
+  });
+
+  it('keeps the centre’s own look with the new theme when asked', async () => {
+    const fixture = await render({ ...settings, tokens: { ...emptyTokens, radius: 4 } });
+    themeButton(fixture, 'sneat').click();
+    await fixture.whenStable();
+    keepLook(fixture)!.click();
+    await fixture.whenStable();
+    save(fixture).click();
+    const put = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/branding');
+    expect(put.request.body).toEqual({ themes: { default: 'sneat' } });
+    put.flush({
+      ...settings,
+      tokens: { ...emptyTokens, radius: 4 },
+      themes: { ...settings.themes, default: 'sneat' },
+    });
+    http.expectOne('/api/centre').flush(centre);
+    await fixture.whenStable();
   });
 
   it('moves between tabs with the arrow keys', async () => {
@@ -122,6 +246,7 @@ describe('BrandingEditorComponent', () => {
 
   it('draws the preview in the centre’s design with the colour as it is picked', async () => {
     const fixture = await render();
+    await openTab(fixture, 'الألوان الأساسية');
     expect(preview(fixture).dataset['theme']).toBe('tabler');
     expect(preview(fixture).textContent).toContain('سنتر النور');
     // With no colour of its own, the page's colour is reset so the design's shows.
@@ -303,24 +428,33 @@ describe('BrandingEditorComponent', () => {
     vi.unstubAllGlobals();
   });
 
-  it('lets the platform pick the designs, the default and the switcher', async () => {
-    const fixture = await render(settings, 5);
+  it('lets the platform pick a centre’s theme, the themes it may use and the switcher', async () => {
+    const fixture = await render(
+      { ...settings, themes: { allowed: ['tabler'], default: 'tabler' } },
+      5,
+    );
     expect(preview(fixture).textContent).toContain('سنتر المستقبل');
-    await openTab(fixture, 'التصميمات');
-    const cards = () => Array.from(el(fixture).querySelectorAll<HTMLElement>('.design-card'));
+    const cards = () => Array.from(el(fixture).querySelectorAll<HTMLElement>('.ready-theme'));
     expect(cards().map((c) => c.dataset['design'])).toEqual(themes.map((t) => t.id));
-    expect(cards()[0].textContent).toContain('الافتراضي');
-    // The only allowed design cannot be turned off.
-    expect(cards()[0].querySelector<HTMLInputElement>('input[type=checkbox]')!.disabled).toBe(true);
+    const box = (id: string) =>
+      themeCard(fixture, id).querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    // The picked theme stays available; the platform may pick any other.
+    expect(box('tabler').checked).toBe(true);
+    expect(box('tabler').disabled).toBe(true);
+    expect(themeButton(fixture, 'urbix').disabled).toBe(false);
+    expect(themeCard(fixture, 'urbix').classList).toContain('off');
 
-    for (const index of [1, 4]) {
-      pick(cards()[index].querySelector<HTMLInputElement>('input[type=checkbox]')!);
-    }
-    pick(radio(fixture, 'default-design', 4));
+    pick(box('brightleaf'));
+    await fixture.whenStable();
+    // Picking a theme makes it available too.
+    themeButton(fixture, 'shams').click();
     pick(el(fixture).querySelector<HTMLInputElement>('input[role=switch]')!);
     await fixture.whenStable();
+    expect(box('shams').checked).toBe(true);
+    expect(box('shams').disabled).toBe(true);
+    expect(box('tabler').disabled).toBe(false);
     expect(preview(fixture).dataset['theme']).toBe('shams');
-    expect(el(fixture).querySelector('.switch-row')!.textContent).toContain('3 تصميمات');
+    expect(el(fixture).querySelector('.switch-row')!.textContent).toContain('3 ثيمات');
 
     save(fixture).click();
     const put = http.expectOne(
@@ -344,20 +478,20 @@ describe('BrandingEditorComponent', () => {
     expect(el(fixture).querySelector('[role=status]')!.textContent).toContain('تم الحفظ');
   });
 
-  it('moves the default when its design is turned off', async () => {
+  it('lets the platform take a theme off a centre’s list, never the picked one', async () => {
     const fixture = await render(
       { ...settings, themes: { allowed: ['tabler', 'urbix'], default: 'tabler' } },
       5,
     );
-    await openTab(fixture, 'التصميمات');
-    const box = el(fixture).querySelector<HTMLInputElement>(
-      '[data-design="tabler"] input[type=checkbox]',
-    )!;
-    box.checked = false;
-    box.dispatchEvent(new Event('change'));
+    const box = (id: string) =>
+      themeCard(fixture, id).querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    expect(box('tabler').disabled).toBe(true);
+    box('urbix').checked = false;
+    box('urbix').dispatchEvent(new Event('change'));
     await fixture.whenStable();
-    expect(radio(fixture, 'default-design', 2).checked).toBe(true);
-    expect(radio(fixture, 'default-design', 0).disabled).toBe(true);
+    expect(box('urbix').checked).toBe(false);
+    expect(themeCard(fixture, 'urbix').classList).toContain('off');
+    expect(themeButton(fixture, 'tabler').getAttribute('aria-pressed')).toBe('true');
   });
 
   it('offers ready colours that all pass the contrast rule, with the design’s first', () => {
@@ -383,17 +517,18 @@ describe('BrandingEditorComponent', () => {
     it('has the platform’s tabs, without the centre-only ones', async () => {
       const fixture = await renderPlatform();
       expect(tabs(fixture).map((t) => t.textContent!.trim())).toEqual([
+        'الثيمات الجاهزة',
         'الألوان الأساسية',
         'ألوان النصوص والخلفيات',
         'الشعار',
         'الخطوط',
         'الحواف والكثافة',
-        'التصميم الافتراضي',
       ]);
     });
 
     it('saves to the platform, never to a centre', async () => {
       const fixture = await renderPlatform();
+      await openTab(fixture, 'الألوان الأساسية');
       el(fixture).querySelectorAll<HTMLButtonElement>('button.swatch')[1].click();
       fixture.detectChanges();
       save(fixture).click();
@@ -405,14 +540,12 @@ describe('BrandingEditorComponent', () => {
       http.expectOne('/api/platform/branding/view').flush({});
     });
 
-    it('picks only the default design, keeping every design available', async () => {
+    it('picks only its own theme, keeping every theme available', async () => {
       const fixture = await renderPlatform();
-      await openTab(fixture, 'التصميم الافتراضي');
       expect(el(fixture).textContent).not.toContain('متاح للسنتر');
-      expect(el(fixture).textContent).not.toContain('السماح بالتبديل');
-      const sneat = el(fixture).querySelector<HTMLInputElement>(
-        '[data-design="sneat"] input[type=radio]',
-      )!;
+      expect(el(fixture).querySelector('input[role=switch]')).toBeNull();
+      expect(el(fixture).textContent).toContain('لا يغيّر شكل أي سنتر');
+      const sneat = themeButton(fixture, 'sneat');
       expect(sneat.disabled).toBe(false);
       sneat.click();
       fixture.detectChanges();

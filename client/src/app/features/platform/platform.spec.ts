@@ -845,7 +845,10 @@ describe('platform pages', () => {
         const { harness, el } = await openDetail('branding');
         const lock = el.querySelector<HTMLFieldSetElement>('fieldset.branding-lock')!;
         expect(lock.disabled).toBe(true);
-        expect(lock.contains(el.querySelector('#brand-primary'))).toBe(true);
+        // It opens on the ready themes, each one inside the lock.
+        const pick = el.querySelector('.ready-theme button.theme-option');
+        expect(pick).not.toBeNull();
+        expect(lock.contains(pick)).toBe(true);
         expect(el.querySelector('.save-row')).toBeNull();
 
         const fonts = Array.from(

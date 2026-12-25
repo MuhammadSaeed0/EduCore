@@ -30,7 +30,7 @@ import {
 import { CentreService } from '../core/centre.service';
 import { PlatformBrandingService } from '../core/platform-branding.service';
 import { Feature } from '../core/features';
-import { Theme, isThemeId, themes } from '../core/theme.service';
+import { Theme, ThemeService, isThemeId, themes } from '../core/theme.service';
 import { BrandingPreviewComponent } from './branding-preview';
 import { FieldErrors, errorMessage, readApiFailure } from './errors';
 import { FieldErrorsComponent } from './field-errors';
@@ -101,9 +101,39 @@ function draftsOf(s: BrandingSettings): Drafts {
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
+ * The sections that hold values of the centre's own on top of its design, each cleared: saved
+ * with a new ready theme, they let the theme show as it was designed. Density is not part of a
+ * theme, so it stays.
+ */
+function ownLookCleared(s: BrandingSettings): BrandingInput {
+  const t = s.tokens;
+  const cleared: BrandingInput = {};
+  if (s.primaryColor || t.primaryHoverColor || t.accentColor) {
+    cleared.colors = { primaryColor: null, primaryHoverColor: null, accentColor: null };
+  }
+  if (t.textColor || t.mutedTextColor || t.pageColor || t.cardColor || t.borderColor) {
+    cleared.textColors = {
+      textColor: null,
+      mutedTextColor: null,
+      pageColor: null,
+      cardColor: null,
+      borderColor: null,
+    };
+  }
+  if (t.font != null || t.fontSize != null || t.lineHeight != null) {
+    cleared.fonts = { font: null, fontSize: null, lineHeight: null };
+  }
+  if (t.radius != null || t.shadow != null) {
+    cleared.shape = { radius: null, density: s.density, shadow: null };
+  }
+  return cleared;
+}
+
+/**
  * Edits a centre's look in tabs, each with its own save and the same live preview: the signed-in
- * manager's centre, or with `centreId` any centre on the platform site, where the designs tab is
- * added. Unsaved values stay when switching tabs; the page asks before it is left with them.
+ * manager's centre, or with `centreId` any centre on the platform site. It opens on the ready
+ * themes: a manager picks among the themes the platform allows, the platform also sets which
+ * those are. Unsaved values stay when switching tabs; the page asks before it is left with them.
  */
 @Component({
   selector: 'app-branding-editor',
@@ -632,11 +662,93 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                   }
 
                   @case ('themes') {
-                    @if (platform()) {
-                      <p class="muted">
-                        التصميم الذي يفتح به موقع إدارة المنصة. لا يغيّر تصميم أي سنتر.
-                      </p>
-                    } @else {
+                    <p class="muted">
+                      @if (platform()) {
+                        اختر ثيمًا جاهزًا لموقع إدارة المنصة. لا يغيّر شكل أي سنتر.
+                      } @else {
+                        اختر ثيمًا جاهزًا للسنتر كله. تتغير المعاينة فورًا، ويُطبَّق على كل الصفحات بعد
+                        الحفظ.
+                      }
+                    </p>
+
+                    <div class="theme-grid ready-themes">
+                      @for (theme of allThemes; track theme.id) {
+                        <div
+                          class="ready-theme"
+                          [class.off]="!isAllowed(theme.id)"
+                          [attr.data-design]="theme.id"
+                        >
+                          <button
+                            type="button"
+                            class="theme-option"
+                            [attr.aria-pressed]="d.themes.default === theme.id"
+                            [disabled]="!selectable(theme.id)"
+                            (click)="chooseTheme(theme.id)"
+                          >
+                            <span
+                              class="theme-preview"
+                              [class.top]="theme.layout === 'topnav'"
+                              [attr.data-theme]="theme.id"
+                              aria-hidden="true"
+                            >
+                              <span class="tp-side"></span>
+                              <span class="tp-main">
+                                <span class="tp-head"><span class="tp-button"></span></span>
+                                <span class="tp-tiles"
+                                  ><span></span><span></span><span></span
+                                ></span>
+                                <span class="tp-rows"><span></span><span></span><span></span></span>
+                              </span>
+                            </span>
+                            <span class="theme-name">
+                              <span>{{ theme.nameAr }}</span>
+                              @if (d.themes.default === theme.id) {
+                                <app-icon name="check" />
+                              }
+                            </span>
+                            <span class="theme-desc">
+                              @if (selectable(theme.id)) {
+                                {{ theme.description }}
+                              } @else {
+                                غير متاح لسنترك حاليًا.
+                              }
+                            </span>
+                          </button>
+                          @if (setsAllowed()) {
+                            <label class="check">
+                              <input
+                                type="checkbox"
+                                [checked]="isAllowed(theme.id)"
+                                [disabled]="d.themes.default === theme.id"
+                                (change)="setAllowed(theme.id, $any($event.target).checked)"
+                              />
+                              متاح للسنتر
+                            </label>
+                          }
+                        </div>
+                      }
+                    </div>
+                    <app-field-errors [errors]="tabErrors()" field="allowedThemes" />
+                    <app-field-errors [errors]="tabErrors()" field="defaultTheme" />
+
+                    @if (offersKeepLook()) {
+                      <label class="check keep-look">
+                        <input
+                          type="checkbox"
+                          [checked]="keepLook()"
+                          (change)="keepLook.set($any($event.target).checked)"
+                        />
+                        <span>
+                          <strong>الاحتفاظ بألوان السنتر وخطوطه الحالية</strong>
+                          <small class="muted">
+                            بدونه يظهر الثيم كما صُمّم، وتعود الألوان والخطوط والحواف لقيم الثيم عند
+                            الحفظ.
+                          </small>
+                        </span>
+                      </label>
+                    }
+
+                    @if (setsAllowed()) {
                       <label class="switch-row">
                         <input
                           type="checkbox"
@@ -645,76 +757,25 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
                           (change)="patch('themes', { switcher: $any($event.target).checked })"
                         />
                         <span>
-                          <strong>السماح بالتبديل بين التصميمات</strong>
+                          <strong>السماح لكل مستخدم باختيار ثيم لجهازه</strong>
                           <small class="muted">
                             @if (!d.themes.switcher) {
-                              مغلق: يظهر للسنتر التصميم الافتراضي فقط.
+                              مغلق: كل مستخدمي السنتر يرون الثيم المختار.
                             } @else if (d.themes.allowed.length < 2) {
-                              مفتوح، لكن زر التبديل لن يظهر لأن تصميمًا واحدًا فقط متاح.
+                              مفتوح، لكن زر الاختيار لن يظهر لأن ثيمًا واحدًا فقط متاح.
                             } @else {
-                              مفتوح: يختار المدير من {{ d.themes.allowed.length }} تصميمات في الصفحة
-                              الرئيسية.
+                              مفتوح: يختار كل مستخدم من {{ d.themes.allowed.length }} ثيمات في
+                              الصفحة الرئيسية، ويبدأ بالثيم المختار.
                             }
                           </small>
                         </span>
                       </label>
+                    } @else if (!platform() && s.themeSwitcherEnabled) {
+                      <p class="muted">
+                        يمكن لكل مستخدم أيضًا اختيار ثيم آخر لجهازه من الصفحة الرئيسية، ويبدأ بالثيم
+                        المختار هنا.
+                      </p>
                     }
-
-                    <div class="design-grid">
-                      @for (theme of allThemes; track theme.id) {
-                        <div
-                          class="design-card"
-                          [class.off]="!isAllowed(theme.id)"
-                          [attr.data-design]="theme.id"
-                        >
-                          <span
-                            class="theme-preview"
-                            [class.top]="theme.layout === 'topnav'"
-                            [attr.data-theme]="theme.id"
-                            aria-hidden="true"
-                          >
-                            <span class="tp-side"></span>
-                            <span class="tp-main">
-                              <span class="tp-head"><span class="tp-button"></span></span>
-                              <span class="tp-tiles"><span></span><span></span><span></span></span>
-                              <span class="tp-rows"><span></span><span></span><span></span></span>
-                            </span>
-                          </span>
-                          <div class="design-name">
-                            <strong>{{ theme.nameAr }}</strong>
-                            @if (d.themes.default === theme.id) {
-                              <span class="badge">
-                                <app-icon name="check" />
-                                الافتراضي
-                              </span>
-                            }
-                          </div>
-                          @if (!platform()) {
-                            <label class="check">
-                              <input
-                                type="checkbox"
-                                [checked]="isAllowed(theme.id)"
-                                [disabled]="isAllowed(theme.id) && d.themes.allowed.length === 1"
-                                (change)="setAllowed(theme.id, $any($event.target).checked)"
-                              />
-                              متاح للسنتر
-                            </label>
-                          }
-                          <label class="check">
-                            <input
-                              type="radio"
-                              name="default-design"
-                              [checked]="d.themes.default === theme.id"
-                              [disabled]="!platform() && !isAllowed(theme.id)"
-                              (change)="patch('themes', { default: theme.id })"
-                            />
-                            التصميم الافتراضي
-                          </label>
-                        </div>
-                      }
-                    </div>
-                    <app-field-errors [errors]="tabErrors()" field="allowedThemes" />
-                    <app-field-errors [errors]="tabErrors()" field="defaultTheme" />
                   }
                 }
               </fieldset>
@@ -784,6 +845,7 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
   private readonly features = inject(FeaturesApi);
   private readonly centres = inject(CentreService);
   private readonly platformLook = inject(PlatformBrandingService);
+  private readonly theme = inject(ThemeService);
 
   /** A centre on the platform site; leave out for the signed-in manager's own centre. */
   readonly centreId = input<number | null>(null);
@@ -797,6 +859,8 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
   protected readonly target = computed((): BrandingTarget =>
     this.platform() ? 'platform' : this.centreId(),
   );
+  /** The platform editing a centre: it also sets which themes the centre may use. */
+  protected readonly setsAllowed = computed(() => !this.platform() && this.centreId() !== null);
 
   protected readonly footerMaxLength = receiptFooterMaxLength;
   protected readonly messages = { lowContrast: errorMessage('low_contrast') };
@@ -832,7 +896,9 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
 
   protected readonly settings = signal<BrandingSettings | null>(null);
   protected readonly draft = signal<Drafts | null>(null);
-  protected readonly current = signal<BrandingTab>('colors');
+  protected readonly current = signal<BrandingTab>('themes');
+  /** Saving a new theme keeps the centre's own colours, fonts and corners instead of clearing them. */
+  protected readonly keepLook = signal(false);
   protected readonly errors = signal<Partial<Record<BrandingTab, FieldErrors>>>({});
   protected readonly generalErrors = signal<Partial<Record<BrandingTab, string>>>({});
   protected readonly imageError = signal<Partial<Record<BrandingImage, string>>>({});
@@ -843,19 +909,20 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
   /** A logo waiting for its save: a new file, or file null to remove the current one. */
   protected readonly logoStage = signal<{ file: File | null; url: string | null } | null>(null);
 
-  protected readonly tabs = computed(() => {
+  protected readonly tabs = computed((): { id: BrandingTab; label: string }[] => {
     if (this.platform()) {
       // The platform site has no receipts, top navigation or centre sign-in styles.
       return [
+        { id: 'themes', label: 'الثيمات الجاهزة' },
         { id: 'colors', label: 'الألوان الأساسية' },
         { id: 'text', label: 'ألوان النصوص والخلفيات' },
         { id: 'logo', label: 'الشعار' },
         { id: 'fonts', label: 'الخطوط' },
         { id: 'shape', label: 'الحواف والكثافة' },
-        { id: 'themes', label: 'التصميم الافتراضي' },
-      ] satisfies { id: BrandingTab; label: string }[];
+      ];
     }
-    const tabs: { id: BrandingTab; label: string }[] = [
+    return [
+      { id: 'themes', label: 'الثيمات الجاهزة' },
       { id: 'colors', label: 'الألوان الأساسية' },
       { id: 'text', label: 'ألوان النصوص والخلفيات' },
       { id: 'logo', label: 'الشعار' },
@@ -863,10 +930,6 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
       { id: 'shape', label: 'الشكل والحواف' },
       { id: 'general', label: 'التخطيط والدخول' },
     ];
-    if (this.centreId() !== null) {
-      tabs.push({ id: 'themes', label: 'التصميمات المتاحة' });
-    }
-    return tabs;
   });
 
   private readonly saved = computed(() => {
@@ -880,6 +943,22 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
     return themes.find((t) => t.id === (isThemeId(id) ? id : 'tabler'))!;
   });
   protected readonly defaults = computed(() => this.previewTheme().defaults);
+
+  /** What saving the picked theme clears so it shows as designed (empty: nothing of the centre's own). */
+  private readonly ownLook = computed(() => {
+    const s = this.settings();
+    return s ? ownLookCleared(s) : {};
+  });
+  /** A new theme is picked over a look with colours, fonts or corners of the centre's own. */
+  protected readonly offersKeepLook = computed(() => {
+    const d = this.draft();
+    const s = this.settings();
+    return (
+      !!d && !!s && d.themes.default !== s.themes.default && Object.keys(this.ownLook()).length > 0
+    );
+  });
+  /** The themes tab's save clears the centre's own look, and its preview shows the theme alone. */
+  private readonly clearsLook = computed(() => this.offersKeepLook() && !this.keepLook());
 
   protected readonly tokens = computed<BrandingTokens | null>(() => {
     const d = this.draft();
@@ -897,19 +976,21 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
 
   /**
    * The unsaved look as inline properties. The brand variables are reset first so the page's own
-   * saved colour (set on <html>) does not show through when the draft has none.
+   * saved colour (set on <html>) does not show through when the draft has none. On the themes tab,
+   * a theme that will clear the centre's own look is shown without it.
    */
   protected readonly previewStyles = computed(() => {
     const tokens = this.tokens();
     if (!tokens) {
       return '';
     }
+    const themeAlone = this.current() === 'themes' && this.clearsLook();
     return styleText({
       '--brand-accent': 'initial',
       '--brand-accent-text': 'initial',
       '--brand-accent-hover': 'initial',
       '--brand-highlight': 'initial',
-      ...tokenVariables(tokens, this.draft()!.colors.primaryColor),
+      ...(themeAlone ? {} : tokenVariables(tokens, this.draft()!.colors.primaryColor)),
     });
   });
 
@@ -1057,7 +1138,27 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
     return this.draft()?.themes.allowed.includes(id) ?? false;
   }
 
-  /** Allowed designs keep the list's order; turning off the default moves it to the first left. */
+  /** The platform may pick any theme (for a centre, picking one makes it available); a manager, the allowed ones. */
+  protected selectable(id: string): boolean {
+    return this.platform() || this.setsAllowed() || this.isAllowed(id);
+  }
+
+  protected chooseTheme(id: string): void {
+    const current = this.draft()?.themes;
+    if (!current || !this.selectable(id)) {
+      return;
+    }
+    const allowed =
+      this.setsAllowed() && !current.allowed.includes(id)
+        ? themes.map((t): string => t.id).filter((t) => t === id || current.allowed.includes(t))
+        : current.allowed;
+    this.patch('themes', { default: id, allowed });
+  }
+
+  /**
+   * Allowed themes keep the list's order. The picked theme's box is disabled; should it be turned
+   * off anyway, the pick moves to the first one left.
+   */
   protected setAllowed(id: string, allowed: boolean): void {
     const current = this.draft()!.themes;
     const next = themes
@@ -1081,6 +1182,9 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
     const saved = this.saved();
     if (saved) {
       this.draft.update((d) => (d ? { ...d, [tab]: saved[tab] } : d));
+    }
+    if (tab === 'themes') {
+      this.keepLook.set(false);
     }
     this.clearErrors(tab);
   }
@@ -1113,20 +1217,28 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
         input.general = { ...d.general, receiptFooter: d.general.receiptFooter?.trim() || null };
         break;
       case 'themes':
-        // The platform picks only its default design; every design stays available to it.
-        input.themes = this.platform()
-          ? { allowed: themes.map((t): string => t.id), default: d.themes.default }
-          : { allowed: d.themes.allowed, default: d.themes.default };
+        if (this.platform()) {
+          // The platform site picks only its own theme; every theme stays available to it.
+          input.themes = { allowed: themes.map((t): string => t.id), default: d.themes.default };
+        } else if (this.setsAllowed()) {
+          input.themes = { allowed: d.themes.allowed, default: d.themes.default };
+        } else {
+          // Which themes are allowed is the platform's to say; a manager sends the pick alone.
+          input.themes = { default: d.themes.default };
+        }
+        if (this.clearsLook()) {
+          Object.assign(input, this.ownLook());
+        }
         break;
     }
     this.busy.set(true);
     this.clearErrors(tab);
     this.api.update(this.target(), input).subscribe({
       next: (settings) => {
-        // The platform site has no switcher to turn on; only centres do.
+        // Only the platform turns a centre's switcher on or off; its own site has none.
         if (
           tab === 'themes' &&
-          !this.platform() &&
+          this.setsAllowed() &&
           d.themes.switcher !== settings.themeSwitcherEnabled
         ) {
           this.saveSwitcher(d.themes.switcher);
@@ -1149,16 +1261,32 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
     });
   }
 
-  /** Keeps the other tabs' unsaved values; only the saved tab takes the server's answer. */
+  /**
+   * The saved tab takes the server's answer, and so does every tab without unsaved values (a new
+   * theme can clear their sections); the other tabs keep their unsaved values.
+   */
   private done(tab: BrandingTab, settings: BrandingSettings): void {
     this.busy.set(false);
+    const before = this.saved();
     this.settings.set(settings);
     const fresh = draftsOf(settings);
-    if (tab !== 'logo') {
-      this.draft.update((d) => (d ? { ...d, [tab]: fresh[tab] } : fresh));
+    this.draft.update((d) => {
+      if (!d || !before) {
+        return fresh;
+      }
+      const next: Record<string, unknown> = { ...d };
+      for (const key of Object.keys(fresh) as (keyof Drafts)[]) {
+        if (key === tab || same(d[key], before[key])) {
+          next[key] = fresh[key];
+        }
+      }
+      return next as unknown as Drafts;
+    });
+    if (tab === 'themes') {
+      this.keepLook.set(false);
     }
     this.savedTab.set(tab);
-    this.applied();
+    this.applied(tab);
   }
 
   private failed(tab: BrandingTab, error: unknown): void {
@@ -1279,10 +1407,14 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
   }
 
   /** On the centre's own site, reload the centre so the new look applies at once. */
-  private applied(): void {
+  private applied(tab?: BrandingTab): void {
     if (this.platform()) {
       this.platformLook.refresh();
     } else if (this.centreId() === null) {
+      if (tab === 'themes') {
+        // The new theme shows here at once, even over this browser's own pick from the home page.
+        this.theme.forgetChoice();
+      }
       this.centres.refresh().subscribe();
     }
   }

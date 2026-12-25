@@ -129,11 +129,11 @@ it off; full-plan features start off. Switching on a key outside the plan answer
 | `audit_log` | basic | the centre's view of its audit trail (`/audit`); entries are recorded either way and the platform admin still sees them |
 | `exams`, `expenses`, `teacher_payroll` | full | exams and results, expenses and profit, teacher payroll |
 | `advanced_branding` | full | top navigation layout and a sign-in picture |
-| `theme_switcher` | basic | managers may switch among the designs the platform allows (platform only, off by default) |
+| `theme_switcher` | basic | each user may pick, for their own browser, among the designs the platform allows (platform only, off by default) |
 
 `theme_switcher` is in every plan but only the platform administration switches it (a manager
-gets `409 platform_only`); it is switched from the designs tab of the appearance editor, so the
-features list leaves it out.
+gets `409 platform_only`); it is switched from the ready-themes tab of the appearance editor on the
+centre's page, so the features list leaves it out.
 
 Controllers or actions marked `[RequireFeature(key)]` answer `403 feature_disabled` when the
 feature is off. A test requires every endpoint to carry a feature or to be in the short list of
@@ -328,7 +328,7 @@ Every fine-tuning value is optional: empty means "the design's own value".
 | `fonts` | Font, base size, line height | IBM Plex Sans Arabic (`1`) or the device's font (`2`); 13–18 px; 1.30–1.90 (`out_of_range`) |
 | `shape` | Radius, density, shadow | 0–16 px; comfortable (`1`) or compact (`2`); none, soft or medium shadow |
 | `general` | Layout, sign-in page, receipt footer | top navigation (`2`) and a sign-in picture (`3`) need `advanced_branding`; footer up to 150 characters |
-| `themes` | Allowed designs and the default | platform only (`platform_only`); 1–5 known ids (`too_many`, `out_of_range`, `duplicate`); the default must be allowed |
+| `themes` | The design the centre opens in, and the allowed designs | a manager sends only `default` (`required`, `out_of_range`), one the platform allows (`not_allowed`); `allowed` is the platform's (`platform_only`): 1–5 known ids (`too_many`, `out_of_range`, `duplicate`) with the default among them. Nothing stored: all five allowed |
 | — | Logo | PNG, JPEG or WebP up to 200 KB, recognised by its first bytes (`invalid_image`) |
 
 `advanced_branding` is a full-plan feature, off until the centre switches it on. While it is off
@@ -351,8 +351,8 @@ initial on its colour (`centreInitial`: the first letter of the first word that 
 
 Managers edit the look under Settings, tab "شكل السنتر"; platform admins use the same editor on the
 centre's page. The editor (`shared/branding-editor.ts`) has one row of tabs (scrolling sideways on
-a phone): primary colours, text and surface colours, logo, fonts, shape, layout and sign-in, and on
-the platform site the available designs. Each tab saves only its own section; unsaved values stay
+a phone): ready themes (open first), primary colours, text and surface colours, logo, fonts, shape,
+and layout and sign-in. Each tab saves only its own section; unsaved values stay
 when switching tabs, the tab shows a dot, and leaving the page (or the Settings tab, or closing the
 browser tab) asks first. Every control has a label and a "الافتراضي" reset to the design's value.
 The live preview (`shared/branding-preview.ts`) is drawn with the real design stylesheet
@@ -360,6 +360,16 @@ The live preview (`shared/branding-preview.ts`) is drawn with the real design st
 menu item, a hovered row and a selected row. A new logo is checked for type and size in the
 browser, previewed on a light and a dark surface, and replaces the old one only on save; the
 sign-in picture still saves as soon as it is uploaded.
+
+The ready-themes tab shows the five designs as cards; clicking one redraws the preview at once and
+saving makes it the centre's design. A manager can pick only the designs the platform allows (the
+others are greyed out). On a centre's page the platform also ticks which designs the centre may use
+(never the picked one; picking a design allows it) and switches `theme_switcher`; on the platform
+site the tab picks the platform's own design. When the new design differs from the saved one and
+the centre has its own colours, text colours, fonts or corners, a "keep" box decides: unticked
+(the default), the same save clears those sections so the design shows as made; ticked, they stay.
+After a manager saves a design on their own site, the browser drops its own pick
+(`ThemeService.forgetChoice`) so the new design shows at once.
 
 The screens share one set of tokens (see Themes below): the page surface (kept equal to
 `BrandingColors.LightSurface`, since centre colours are checked against it), a
@@ -383,8 +393,9 @@ a "showing 1–50 of N" footer, and on a phone each student becomes a small labe
 
 ### Themes
 
-The app has five looks. The platform decides per centre which are allowed (up to five) and which
-is the default (`CentreBranding.AllowedThemes`/`DefaultTheme`, returned in `branding.themes`):
+The app has five looks. The platform decides per centre which are allowed (all five until it
+narrows the list), and the platform or the centre's manager picks the default among them
+(`CentreBranding.AllowedThemes`/`DefaultTheme`, returned in `branding.themes`):
 
 - `theme_switcher` off: the default design only, no picker.
 - On with one allowed design: that design, no picker.

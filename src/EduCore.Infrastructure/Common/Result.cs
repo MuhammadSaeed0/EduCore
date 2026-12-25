@@ -155,6 +155,9 @@ public static class ErrorCodes
     /// <summary>Only platform admins may change this.</summary>
     public const string PlatformOnly = "platform_only";
 
+    /// <summary>A choice the platform has not made available to the centre (e.g. a design).</summary>
+    public const string NotAllowed = "not_allowed";
+
     /// <summary>The signed-in person no longer has full access to the platform (changed meanwhile).</summary>
     public const string NotFullAdmin = "not_full_admin";
 

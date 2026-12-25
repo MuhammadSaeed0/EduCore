@@ -26,7 +26,7 @@ export interface BrandingSettings {
   effective: { logoVersion: number | null; loginImageVersion: number | null };
   /** The fine tuning the centre saved; null fields use the design's own value. */
   tokens: BrandingTokens;
-  /** The designs the platform allows the centre, and the one it opens in. */
+  /** The designs the platform allows the centre (none narrowed: all), and the one it opens in. */
   themes: ThemeChoice;
   themeSwitcherEnabled: boolean;
 }
@@ -64,9 +64,12 @@ export interface ShapeInput {
   shadow: BrandingShadow | null;
 }
 
-/** Platform only. */
+/**
+ * The theme the centre opens in. Only the platform sends `allowed`, the themes the centre may use;
+ * a manager picks one of them.
+ */
 export interface ThemesInput {
-  allowed: string[];
+  allowed?: string[];
   default: string;
 }
 

@@ -70,6 +70,20 @@ describe('ThemeService', () => {
     expect(again.current()).toBe('brightleaf');
   });
 
+  it('forgets this browser’s pick for the centre only, so it opens in the centre’s design', () => {
+    localStorage.setItem(`${themeStorageKey}.mostakbal`, 'tabler');
+    const service = TestBed.inject(ThemeService);
+    service.configure(three);
+    service.setTheme('shams');
+
+    service.forgetChoice();
+    expect(localStorage.getItem(`${themeStorageKey}.alnoor`)).toBeNull();
+    expect(localStorage.getItem(`${themeStorageKey}.mostakbal`)).toBe('tabler');
+    // A manager saved a new design: the centre reloads and opens in it.
+    service.configure({ ...three, default: 'tabler' });
+    expect(service.current()).toBe('tabler');
+  });
+
   it('falls back to the default when the stored design is no longer allowed or unknown', () => {
     localStorage.setItem(`${themeStorageKey}.alnoor`, 'sneat');
     const service = TestBed.inject(ThemeService);

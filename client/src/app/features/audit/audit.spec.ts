@@ -251,6 +251,14 @@ describe('audit descriptions', () => {
         Shape: { radius: 8, density: 'Comfortable', shadow: null },
       }),
     ).toBe('التخطيط والدخول، الشكل والحواف');
+    // A ready theme names the theme picked, with the parts it cleared before it.
+    expect(
+      look({
+        Colors: { primaryColor: null, primaryHoverColor: null, accentColor: null },
+        Themes: { allowed: ['tabler', 'shams'], default: 'shams' },
+      }),
+    ).toBe('الألوان الأساسية: اللون الافتراضي، الثيمات الجاهزة: شمس');
+    expect(look({ Themes: { allowed: ['tabler'], default: 'neon' } })).toBe('الثيمات الجاهزة');
     expect(
       describeAudit(
         entry({

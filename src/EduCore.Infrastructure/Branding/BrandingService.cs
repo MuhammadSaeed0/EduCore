@@ -132,7 +132,8 @@ public sealed class BrandingService
 
     /// <summary>
     /// Saves the sections present in <paramref name="input"/>; the others keep what is stored.
-    /// The designs section is for platform admins only (<paramref name="byPlatform"/>).
+    /// In the designs section platform admins (<paramref name="byPlatform"/>) set the designs the
+    /// centre may use and the one it opens in; a manager picks that one among the allowed designs.
     /// </summary>
     public async Task<Result<BrandingSettings>> UpdateAsync(BrandingInput input, bool byPlatform = false, CancellationToken cancellationToken = default)
     {
@@ -185,15 +186,16 @@ public sealed class BrandingService
         }
 
         BrandingThemeChoice? themes = null;
+        string? picked = null;
         if (input.Themes is { } th)
         {
-            if (!byPlatform)
+            if (byPlatform)
             {
-                errors.Add("themes", ErrorCodes.PlatformOnly);
+                themes = Section(errors, e => BrandingRules.Themes(th, e));
             }
             else
             {
-                themes = Section(errors, e => BrandingRules.Themes(th, e));
+                picked = Section(errors, e => BrandingRules.ChosenTheme(th, e));
             }
         }
 
@@ -205,6 +207,14 @@ public sealed class BrandingService
         return await ChangeAsync(branding =>
         {
             var changed = new Dictionary<string, object?>();
+
+            // The platform may have narrowed the list since the manager's page loaded.
+            var stored = BrandingThemeChoice.Stored(branding);
+            if (picked is not null && !stored.Allowed.Contains(picked, StringComparer.Ordinal))
+            {
+                return new ValidationErrors().Add("defaultTheme", ErrorCodes.NotAllowed);
+            }
+
             if (general is { } gen)
             {
                 if (gen.LoginStyle == LoginStyle.Image && branding.LoginImageVersion is null)
@@ -257,6 +267,13 @@ public sealed class BrandingService
                 branding.AllowedThemes = string.Join(',', choice.Allowed);
                 branding.DefaultTheme = choice.Default;
                 changed["Themes"] = choice;
+            }
+
+            if (picked is not null)
+            {
+                // The list stays as the platform left it (none stored: every design).
+                branding.DefaultTheme = picked;
+                changed["Themes"] = stored with { Default = picked };
             }
 
             if (changed.Count > 0)
