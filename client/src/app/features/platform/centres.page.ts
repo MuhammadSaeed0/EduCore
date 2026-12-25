@@ -24,7 +24,9 @@ export function isNearLimit(limit: CentreLimitUsage): boolean {
   template: `
     <div class="page-header">
       <h1>السناتر</h1>
-      <a class="button" routerLink="/centres/new">سنتر جديد</a>
+      @if (!auth.isPlatformViewer()) {
+        <a class="button" routerLink="/centres/new">سنتر جديد</a>
+      }
     </div>
 
     @if (error(); as message) {

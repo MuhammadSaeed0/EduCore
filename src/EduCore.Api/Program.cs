@@ -56,6 +56,8 @@ app.UseRouting();
 app.UseAuthentication();
 // A sign-in cookie only counts on the centre (or platform host) it was issued for.
 app.UseMiddleware<SignedInUserGuardMiddleware>();
+// A view-only platform account changes nothing, on any endpoint.
+app.UseMiddleware<ReadOnlyAccountMiddleware>();
 app.UseRateLimiter();
 app.UseAuthorization();
 

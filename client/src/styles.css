@@ -2220,6 +2220,13 @@ tr.inline-edit td {
   margin: 0;
 }
 
+/* Wraps every tab's controls, so a view-only account's editor is locked in one place. */
+.branding-controls fieldset.branding-lock {
+  display: grid;
+  gap: 1.25rem;
+  min-inline-size: 0;
+}
+
 .branding-side {
   display: grid;
   gap: 0.75rem;

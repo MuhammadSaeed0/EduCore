@@ -155,6 +155,12 @@ public static class ErrorCodes
     /// <summary>Only platform admins may change this.</summary>
     public const string PlatformOnly = "platform_only";
 
+    /// <summary>The signed-in person no longer has full access to the platform (changed meanwhile).</summary>
+    public const string NotFullAdmin = "not_full_admin";
+
+    /// <summary>The account may see the platform but not change anything.</summary>
+    public const string ReadOnly = "read_only";
+
     /// <summary>A large surface lighter than the glare limit.</summary>
     public const string TooBright = "too_bright";
 

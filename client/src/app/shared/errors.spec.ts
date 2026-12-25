@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { errorMessage, failureText, readApiFailure } from './errors';
+import { errorMessage, failureText, platformAccountMessages, readApiFailure } from './errors';
 
 describe('readApiFailure', () => {
   const failure = (status: number, error: unknown = null) =>
@@ -39,6 +39,12 @@ describe('readApiFailure', () => {
     expect(failure(403, { code: 'no_teacher' }).general).toContain('حساب المدرس موقوف');
   });
 
+  it('tells a view-only account that it can only look', () => {
+    expect(failure(403, { code: 'read_only' }).general).toBe(
+      'حسابك للمشاهدة فقط، فلا يمكنه تغيير أي شيء.',
+    );
+  });
+
   it('gives a general message for other failures', () => {
     expect(failure(403).general).toContain('صلاحية');
     expect(failure(404).general).toContain('غير موجود');
@@ -73,5 +79,20 @@ describe('readApiFailure', () => {
     });
     expect(failureText(conflict)).toBe('الطالب مسجل بالفعل في هذه المجموعة.');
     expect(failureText(new HttpErrorResponse({ status: 0 }))).toContain('الاتصال');
+  });
+
+  it('words the platform accounts page’s conflicts in its own terms', () => {
+    const conflict = (field: string, code: string) =>
+      new HttpErrorResponse({ status: 409, error: { errors: { [field]: [code] } } });
+    expect(failureText(conflict('level', 'not_owner'), platformAccountMessages)).toBe(
+      'منح الصلاحية الكاملة وتغيير حسابات الصلاحية الكاملة لمالك المنصة فقط.',
+    );
+    expect(failureText(conflict('id', 'is_owner'), platformAccountMessages)).toBe(
+      'حساب مالك المنصة لا يتغير من هنا.',
+    );
+    expect(failureText(conflict('id', 'has_records'), platformAccountMessages)).not.toBe(
+      failureText(conflict('id', 'has_records')),
+    );
+    expect(failureText(conflict('id', 'not_full_admin'))).toContain('صلاحية كاملة');
   });
 });

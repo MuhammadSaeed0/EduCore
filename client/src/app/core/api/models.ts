@@ -1,5 +1,7 @@
 /** Shapes of the EduCore API (camelCase JSON). Amounts are in piasters. */
 
+import type { PlatformLevel } from '../auth.service';
+
 export interface Grade {
   id: number;
   name: string;
@@ -668,6 +670,34 @@ export interface PlatformManagerInput {
   fullName: string;
   email: string | null;
   phone: string | null;
+  password: string | null;
+}
+
+/** A platform account (no centre), as the platform's accounts page lists it. */
+export interface PlatformAccount {
+  id: number;
+  fullName: string;
+  email: string | null;
+  level: PlatformLevel;
+  isActive: boolean;
+  createdAtUtc: string;
+}
+
+/** The levels an account can be given: the owner is the platform's first account. */
+export type AssignablePlatformLevel = Exclude<PlatformLevel, 'owner'>;
+
+export interface NewPlatformAccount {
+  fullName: string;
+  email: string;
+  password: string;
+  level: AssignablePlatformLevel;
+}
+
+export interface PlatformAccountInput {
+  fullName: string;
+  email: string;
+  level: AssignablePlatformLevel;
+  /** Null keeps the current password; a new one ends the person's sessions. */
   password: string | null;
 }
 

@@ -3,13 +3,22 @@ namespace EduCore.Infrastructure.Identity;
 /// <summary>Global role names. Seeded by migration with fixed ids.</summary>
 public static class Roles
 {
+    /// <summary>Every platform account has it: it opens the platform site and its centres.</summary>
     public const string PlatformAdmin = "PlatformAdmin";
 
     /// <summary>
-    /// Given on top of <see cref="PlatformAdmin"/>: may change the platform's own settings (its look).
-    /// Platform admins without it are operators: they manage centres but see those settings disabled.
+    /// Given on top of <see cref="PlatformAdmin"/>: full access, so the platform's own settings (its
+    /// look, the backup) and its accounts too. Platform admins without it are operators: they manage
+    /// centres but see those settings disabled. The platform's owner (<see cref="ManagerLevel.Owner"/>
+    /// with no centre) is one of them.
     /// </summary>
     public const string PlatformSuperAdmin = "PlatformSuperAdmin";
+
+    /// <summary>
+    /// Given on top of <see cref="PlatformAdmin"/>: sees everything an operator sees and changes
+    /// nothing. Every request that would change something is refused for it on the server.
+    /// </summary>
+    public const string PlatformViewer = "PlatformViewer";
     public const string Manager = "Manager";
     public const string Employee = "Employee";
 
@@ -35,6 +44,7 @@ public static class Roles
         (3, Employee),
         (4, PlatformSuperAdmin),
         (5, Teacher),
+        (6, PlatformViewer),
     ];
 }
 

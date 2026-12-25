@@ -20,7 +20,7 @@ interface Draft {
   template: `
     <section class="card" aria-labelledby="limits-title">
       <h2 id="limits-title">الحدود</h2>
-      @if (editable()) {
+      @if (centreId() !== null) {
         <p class="muted">
           الحد يمنع إضافة عناصر جديدة فقط. تقليله تحت الاستخدام الحالي لا يحذف شيئًا، والتعديل والحذف
           مسموحان دائمًا.
@@ -120,8 +120,10 @@ export class LimitsEditorComponent {
 
   /** A centre on the platform site; leave out for the signed-in centre's own read-only view. */
   readonly centreId = input<number | null>(null);
+  /** A view-only platform account: the limits show, without the inputs or the save button. */
+  readonly readOnly = input(false);
 
-  protected readonly editable = computed(() => this.centreId() !== null);
+  protected readonly editable = computed(() => this.centreId() !== null && !this.readOnly());
   protected readonly limits = signal<LimitState[]>([]);
   protected readonly drafts = signal<Record<string, Draft>>({});
   protected readonly busy = signal(false);

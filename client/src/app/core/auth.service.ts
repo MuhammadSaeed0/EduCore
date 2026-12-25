@@ -14,7 +14,15 @@ export interface CurrentUser {
   permissions: string[];
   /** For a centre manager: the owner, a master manager or an ordinary one. */
   managerLevel?: 'owner' | 'master' | 'manager' | null;
+  /** For a platform account: what it may do on the platform site (see {@link PlatformLevel}). */
+  platformLevel?: PlatformLevel | null;
 }
+
+/**
+ * A platform account's level: the platform's owner, full access, centres and billing (an operator),
+ * or view only. For the screen only: the API checks each request.
+ */
+export type PlatformLevel = 'owner' | 'full' | 'centres' | 'viewer';
 
 interface SessionResponse {
   authenticated: boolean;
@@ -52,9 +60,21 @@ export class AuthService {
   readonly isTeacher = computed(() => this.current()?.roles.includes('Teacher') ?? false);
   /** Where the attendance, exam and group calls go: the teacher's own API for a teacher. */
   readonly apiBase = computed(() => (this.isTeacher() ? '/api/teacher' : '/api'));
-  /** May change the platform's own settings. Other platform admins are operators. */
+  /**
+   * Full access to the platform (its owner or a full account): its own settings and accounts too.
+   * Other platform accounts are operators or view only.
+   */
   readonly isPlatformSuperAdmin = computed(
     () => this.current()?.roles.includes('PlatformSuperAdmin') ?? false,
+  );
+  /** The platform's owner: the only one who gives full access, and nobody changes their account. */
+  readonly isPlatformOwner = computed(() => this.current()?.platformLevel === 'owner');
+  /**
+   * A view-only platform account: sees what an operator sees and changes nothing. The screen hides
+   * the buttons and locks the forms; the API refuses every change anyway.
+   */
+  readonly isPlatformViewer = computed(
+    () => this.current()?.roles.includes('PlatformViewer') ?? false,
   );
 
   /**

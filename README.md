@@ -58,7 +58,7 @@ e-mail or the phone number (`+20 100 000 0001` and Arabic digits also work).
 | alnoor.localhost | `manager@alnoor.test` or `01000000001` | Manager |
 | alnoor.localhost | `01000000002` | Employee |
 | mostakbal.localhost | `manager@mostakbal.test` or `01000000001` | Manager |
-| admin.localhost | `admin@educore.test` | PlatformAdmin, PlatformSuperAdmin |
+| admin.localhost | `admin@educore.test` | PlatformAdmin, PlatformSuperAdmin (the platform's owner) |
 | admin.localhost | `operator@educore.test` | PlatformAdmin (operator) |
 
 Each centre also gets the default grades and subjects, and Alnoor and Mostakbal get a few fictional
@@ -195,6 +195,7 @@ controller's `[PlatformOnly]` filter checks again. On a platform host, centre AP
 | `GET centres/{id}/limits`, `PUT centres/{id}/limits` | the centre's limits with current usage; set a value or unlimited per key (see [Centre limits](#centre-limits)) |
 | `GET branding`, `PUT branding`, `PUT/DELETE branding/{logo\|login-image}` | the platform site's own look (`PlatformSuperAdmin` only, see [Platform settings](#platform-settings)) |
 | `GET branding/view`, `GET branding/{logo\|login-image}` | the platform's look as the site applies it; anonymous, platform hosts only |
+| `GET accounts`, `POST accounts`, `PUT accounts/{id}`, `PUT accounts/{id}/active`, `DELETE accounts/{id}` | the platform's own accounts (`PlatformAccountsController`, full access only, see [Platform roles](#platform-roles)) |
 
 The Angular client serves both sites from the same build: when `/api/centre` answers
 `platform_site`, only the platform routes match (`siteMatch`), with the centres list, a new-centre
@@ -208,12 +209,42 @@ recorded in that centre's audit trail (`GET centres/{id}/audit`).
 
 ### Platform roles
 
-Every platform account has `PlatformAdmin`. `PlatformSuperAdmin` is given on top of it to the
-account that owns the platform: the migration `PlatformBrandingAndSuperAdmin` gives it to every
-platform admin that existed then, and `PlatformAdminBootstrap` gives it to the first admin it
-creates. Other platform admins are operators: they manage centres, and see "إعدادات المنصة"
-in the menu disabled with the reason. The role is read from the sign-in cookie, so an account
-given it signs out and in again.
+Every platform account has `PlatformAdmin`. What else it has gives its level (`PlatformLevels`,
+sent to the client as `platformLevel` by `/api/auth/me` and `/api/auth/session`):
+
+| Level | Roles | May |
+| --- | --- | --- |
+| `owner` | `PlatformSuperAdmin`, and `ManagerLevel = Owner` with no centre | everything; the only one who gives or takes back full access |
+| `full` | `PlatformSuperAdmin` | everything: centres, billing, the platform's settings (look, backup) and its accounts |
+| `centres` | none (an operator) | centres and billing; sees "إعدادات المنصة" and "حسابات المنصة" in the menu disabled with the reason |
+| `viewer` | `PlatformViewer` | sees what an operator sees and changes nothing |
+
+The owner is the platform's first account: `PlatformAdminBootstrap` makes the first admin it
+creates the owner, and the migration `PlatformAccounts` made the earliest super admin that existed
+then the owner. The unique index on owners (`IX_Users_CentreId_Owner`) keeps it to one account with
+no centre. The migration `PlatformBrandingAndSuperAdmin` had given `PlatformSuperAdmin` to every
+platform admin that existed then.
+
+**Accounts page** ("حسابات المنصة", `/accounts`, `PlatformAccountService`): an account with full
+access adds a platform account with a name, an e-mail (platform accounts sign in with it) and a
+temporary password, chooses its level, edits it (a new password is optional), deactivates or
+reactivates it, and deletes one that recorded nothing (`409 has_records` otherwise: deactivate it).
+Who may change whom: full accounts run the operators and the viewers; only the owner gives full
+access (`409 not_owner`), takes it back and changes other full accounts; nobody changes the owner
+(`409 is_owner`) or their own account there (`409 self`; they use their own password page).
+Changes run one at a time for the whole platform (`CentreLocks.RunPlatformAsync`) and each first
+checks the actor again (`409 not_full_admin` when they lost full access meanwhile). The platform's
+trail records them (`platform.account_*`, no centre).
+
+**View-only accounts** are held on the server by `ReadOnlyAccountMiddleware`, after the sign-in
+guard: every request of a `PlatformViewer` that is not a read (GET, HEAD, OPTIONS) answers
+`403 read_only`, whatever the endpoint, those added later included. Only signing in and out and
+changing one's own password carry `[AllowReadOnlyAccounts]`. The client hides the buttons and
+locks the forms for them too, but that is only for the eye.
+
+Roles are read from the sign-in cookie. A new level, a deactivation or a new password changes the
+account's security stamp, so its open sessions end at the next stamp check (two minutes) and it
+signs in again with what it now has.
 
 ## Centre limits
 

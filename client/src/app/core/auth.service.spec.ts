@@ -39,6 +39,26 @@ describe('AuthService', () => {
     expect(auth.isManager()).toBe(true);
   });
 
+  it.each([
+    ['owner', ['PlatformAdmin', 'PlatformSuperAdmin'], true, true, false],
+    ['full', ['PlatformAdmin', 'PlatformSuperAdmin'], true, false, false],
+    ['centres', ['PlatformAdmin'], false, false, false],
+    ['viewer', ['PlatformAdmin', 'PlatformViewer'], false, false, true],
+  ] as const)(
+    'reads a platform account at the %s level',
+    async (level, roles, superAdmin, owner, viewer) => {
+      const session = firstValueFrom(auth.session());
+      http.expectOne('/api/auth/session').flush({
+        authenticated: true,
+        user: { ...manager, roles, isPlatformAdmin: true, platformLevel: level },
+      });
+      await session;
+      expect(auth.isPlatformSuperAdmin()).toBe(superAdmin);
+      expect(auth.isPlatformOwner()).toBe(owner);
+      expect(auth.isPlatformViewer()).toBe(viewer);
+    },
+  );
+
   it('treats a failed session request as signed out', async () => {
     const session = firstValueFrom(auth.session());
     http.expectOne('/api/auth/session').flush(null, { status: 500, statusText: 'Error' });

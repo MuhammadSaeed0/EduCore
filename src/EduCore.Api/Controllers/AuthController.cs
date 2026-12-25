@@ -17,9 +17,11 @@ public sealed record LoginRequest(string? Login, string? Password);
 /// <param name="Permissions">What the person may do (keys of <see cref="StaffPermissions"/>): every key for a
 /// manager, none on the platform. For the menu and buttons only; the server checks each request.</param>
 /// <param name="ManagerLevel">For a centre manager: owner, master or manager; null for everyone else.</param>
+/// <param name="PlatformLevel">For a platform account: owner, full, centres or viewer (<see cref="PlatformLevels"/>);
+/// null for everyone else. For the menu and buttons only; the server checks each request.</param>
 public sealed record CurrentUserResponse(
     int Id, string FullName, string? Email, string? Phone, IReadOnlyList<string> Roles, bool IsPlatformAdmin, IReadOnlyList<string> Permissions,
-    string? ManagerLevel = null);
+    string? ManagerLevel = null, string? PlatformLevel = null);
 
 public sealed record SessionResponse(bool Authenticated, CurrentUserResponse? User);
 
@@ -61,6 +63,7 @@ public sealed class AuthController(
 
     [HttpPost("login")]
     [AllowAnonymous]
+    [AllowReadOnlyAccounts]
     [EnableRateLimiting(AuthSetup.LoginRateLimitPolicy)]
     public async Task<ActionResult<CurrentUserResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
     {
@@ -103,6 +106,7 @@ public sealed class AuthController(
 
     [HttpPost("logout")]
     [AllowAnonymous]
+    [AllowReadOnlyAccounts]
     public async Task<IActionResult> Logout()
     {
         await HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
@@ -117,6 +121,7 @@ public sealed class AuthController(
     /// signed in again and stays open.
     /// </summary>
     [HttpPost("password")]
+    [AllowReadOnlyAccounts]
     [EnableRateLimiting(AuthSetup.LoginRateLimitPolicy)]
     public async Task<IActionResult> ChangePassword(ChangePasswordRequest request)
     {
@@ -186,7 +191,10 @@ public sealed class AuthController(
             : roles.Contains(Roles.Manager) ? StaffPermissions.Everything
             : user.Permissions;
         var level = !user.IsPlatformAdmin && roles.Contains(Roles.Manager) ? ManagerLevels.Key(user.ManagerLevel) : null;
-        return new(user.Id, user.FullName, user.Email, user.PhoneNumber, [.. roles], user.IsPlatformAdmin, StaffPermissions.Keys(permissions), level);
+        var platformLevel = user.IsPlatformAdmin ? PlatformLevels.Of(user.ManagerLevel, roles) : null;
+        return new(
+            user.Id, user.FullName, user.Email, user.PhoneNumber, [.. roles], user.IsPlatformAdmin, StaffPermissions.Keys(permissions),
+            level, platformLevel);
     }
 
     private ObjectResult InvalidCredentials() => Problem(

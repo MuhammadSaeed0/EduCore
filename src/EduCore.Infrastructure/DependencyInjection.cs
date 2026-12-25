@@ -83,6 +83,7 @@ public static class DependencyInjection
         services.AddScoped<AbsenceReportService>();
         services.AddScoped<FeatureService>();
         services.AddScoped<PlatformCentreService>();
+        services.AddScoped<PlatformAccountService>();
         services.AddScoped<PlatformBillingService>();
         services.AddScoped<AuditLog>();
         services.AddScoped<BrandingService>();

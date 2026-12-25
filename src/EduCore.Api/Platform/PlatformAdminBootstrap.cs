@@ -44,8 +44,9 @@ internal static partial class PlatformAdminBootstrap
         var result = await accounts.CreatePlatformAdminAsync(new NewUser(fullName, email.Trim(), null, password, Roles.PlatformAdmin));
         if (result.Succeeded)
         {
-            // The first platform administrator owns the platform's settings.
+            // The first platform administrator owns the platform: its settings and its accounts.
             await accounts.MakePlatformSuperAdminAsync(result.User!);
+            await accounts.MakePlatformOwnerAsync(result.User!);
             LogCreated(logger, email.Trim());
         }
         else

@@ -155,7 +155,9 @@ internal static partial class DevelopmentSeeder
         var admin = await accounts.CreatePlatformAdminAsync(new NewUser("مدير المنصة (تجريبي)", "admin@educore.test", null, DevPassword, Roles.PlatformAdmin));
         if (admin.Succeeded)
         {
+            // The platform's owner: full access, and the only one who gives full access to others.
             await accounts.MakePlatformSuperAdminAsync(admin.User!);
+            await accounts.MakePlatformOwnerAsync(admin.User!);
         }
 
         var results = new List<AccountResult>

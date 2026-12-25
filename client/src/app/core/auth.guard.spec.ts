@@ -9,7 +9,7 @@ import {
   provideRouter,
 } from '@angular/router';
 import { Observable, firstValueFrom } from 'rxjs';
-import { authGuard, guestGuard, platformSuperAdminGuard } from './auth.guard';
+import { authGuard, guestGuard, platformEditorGuard, platformSuperAdminGuard } from './auth.guard';
 import { authInterceptor } from './auth.interceptor';
 import { AuthService } from './auth.service';
 
@@ -61,14 +61,30 @@ describe('auth guards and interceptor', () => {
     expect(await run(platformSuperAdminGuard)).toBe(true);
   });
 
-  it.each([[['PlatformAdmin']], [['Manager']], [['Employee']]])(
-    'sends %j away from the platform settings',
+  it.each([
+    [['PlatformAdmin']],
+    [['PlatformAdmin', 'PlatformViewer']],
+    [['Manager']],
+    [['Employee']],
+  ])('sends %j away from the platform settings', async (roles: string[]) => {
+    session = { authenticated: true, user: { id: 1, roles } };
+    const result = await run(platformSuperAdminGuard);
+    expect(router.serializeUrl(result as UrlTree)).toBe('/centres');
+  });
+
+  it.each([[['PlatformAdmin']], [['PlatformAdmin', 'PlatformSuperAdmin']]])(
+    'lets %j open the pages that change things, such as a new centre',
     async (roles: string[]) => {
       session = { authenticated: true, user: { id: 1, roles } };
-      const result = await run(platformSuperAdminGuard);
-      expect(router.serializeUrl(result as UrlTree)).toBe('/centres');
+      expect(await run(platformEditorGuard)).toBe(true);
     },
   );
+
+  it('sends a view-only account back to the centres from the pages that change things', async () => {
+    session = { authenticated: true, user: { id: 1, roles: ['PlatformAdmin', 'PlatformViewer'] } };
+    const result = await run(platformEditorGuard);
+    expect(router.serializeUrl(result as UrlTree)).toBe('/centres');
+  });
 
   it('sends signed-in users away from the sign-in page', async () => {
     session = { authenticated: true, user: { id: 1, roles: [] } };

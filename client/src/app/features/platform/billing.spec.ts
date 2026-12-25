@@ -200,9 +200,10 @@ describe('platform billing', () => {
       ],
     };
 
-    async function open(value: CentreBilling = billing) {
+    async function open(value: CentreBilling = billing, readOnly = false) {
       const fixture = TestBed.createComponent(CentreBillingComponent);
       fixture.componentRef.setInput('centreId', 5);
+      fixture.componentRef.setInput('readOnly', readOnly);
       fixture.detectChanges();
       http.expectOne('/api/platform/plans').flush(plans);
       http.expectOne('/api/platform/centres/5/billing').flush(value);
@@ -238,6 +239,20 @@ describe('platform billing', () => {
         'IP-1',
         'مدير المنصة',
       ]);
+    });
+
+    it('shows a view-only account the periods and payments, without forms or actions', async () => {
+      const { el } = await open(billing, true);
+      expect(rows(el.querySelector('table.periods')!)[0]).toEqual([
+        '02/12/2026',
+        '01/01/2027',
+        'الأساسية',
+        '500 ج.م',
+        'شهري',
+      ]);
+      expect(rows(el.querySelector('table.centre-payments')!)[0].length).toBe(5);
+      expect(el.querySelector('form')).toBeNull();
+      expect(el.querySelector('button')).toBeNull();
     });
 
     it('offers the next period from the day after the last one, and adds it', async () => {

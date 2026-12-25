@@ -50,6 +50,7 @@ let editorCount = 0;
                       type="checkbox"
                       [attr.aria-labelledby]="ids + '-' + f.key"
                       [checked]="f.isEnabled"
+                      [disabled]="readOnly()"
                       [attr.aria-disabled]="busy() || null"
                       (change)="toggle(f, $any($event.target))"
                     />
@@ -75,6 +76,8 @@ export class FeaturesEditorComponent {
   readonly centreId = input<number | null>(null);
   /** The centre's plan on the platform site; the list reloads when it changes. */
   readonly planCode = input<string | null>(null);
+  /** A view-only platform account: the switches show their state and change nothing. */
+  readonly readOnly = input(false);
 
   protected readonly plan = signal<CentreFeatures | null>(null);
   /**
@@ -105,7 +108,7 @@ export class FeaturesEditorComponent {
    * would drop keyboard focus to the page), so a second press is put back.
    */
   protected toggle(feature: FeatureState, box: HTMLInputElement): void {
-    if (this.busy()) {
+    if (this.busy() || this.readOnly()) {
       box.checked = !box.checked;
       return;
     }

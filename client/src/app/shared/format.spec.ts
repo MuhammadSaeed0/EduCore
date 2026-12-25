@@ -6,6 +6,8 @@ import {
   nextMonth,
   parseMoney,
   phoneSearchDigits,
+  platformLevelName,
+  roleName,
   toApiTime,
   toInputTime,
   toWesternDigits,
@@ -78,6 +80,17 @@ describe('format', () => {
   it('formats API dates as day/month/year', () => {
     expect(formatDate('2026-12-03')).toBe('03/12/2026');
     expect(formatDate(null)).toBe('');
+  });
+
+  it('names the platform levels and roles in Arabic', () => {
+    expect(['owner', 'full', 'centres', 'viewer'].map((l) => platformLevelName(l))).toEqual([
+      'مالك المنصة',
+      'صلاحية كاملة',
+      'إدارة السناتر',
+      'مشاهدة فقط',
+    ]);
+    expect(roleName('PlatformSuperAdmin')).toBe('صلاحية كاملة');
+    expect(roleName('PlatformViewer')).toBe('مشاهدة فقط');
   });
 
   it('gives the next month, across the year end', () => {

@@ -97,6 +97,13 @@ public static class AuditActions
     public const string LimitSet = "platform.limit_set";
     public const string BackupTaken = "platform.backup_taken";
 
+    /// <summary>The platform's own accounts (no centre): recorded in the platform's trail.</summary>
+    public const string AccountAdded = "platform.account_added";
+    public const string AccountUpdated = "platform.account_updated";
+    public const string AccountDeactivated = "platform.account_deactivated";
+    public const string AccountReactivated = "platform.account_reactivated";
+    public const string AccountRemoved = "platform.account_removed";
+
     /// <summary>What the platform bills a centre: shown on the platform site only, never to the centre.</summary>
     public const string BillingPrefix = "platform.billing_";
     public const string BillingPeriodAdded = "platform.billing_period_added";

@@ -169,6 +169,7 @@ public sealed record TestUsers(
 
         var admin = Created(await accounts.CreatePlatformAdminAsync(new NewUser("Platform Admin", "admin@platform.test", null, Password, Roles.PlatformAdmin)));
         Assert.True(await accounts.MakePlatformSuperAdminAsync(admin));
+        Assert.True(await accounts.MakePlatformOwnerAsync(admin));
 
         // A platform operator: a platform admin without the super admin permission.
         Created(await accounts.CreatePlatformAdminAsync(new NewUser("Platform Operator", "operator@platform.test", null, Password, Roles.PlatformAdmin)));

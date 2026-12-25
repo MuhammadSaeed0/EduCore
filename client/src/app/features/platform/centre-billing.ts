@@ -119,7 +119,9 @@ interface PaymentForm {
               <th scope="col">الخطة</th>
               <th scope="col">السعر</th>
               <th scope="col">ملاحظات</th>
-              <th scope="col"><span class="visually-hidden">إجراءات</span></th>
+              @if (!readOnly()) {
+                <th scope="col"><span class="visually-hidden">إجراءات</span></th>
+              }
             </tr>
           </thead>
           <tbody>
@@ -130,81 +132,85 @@ interface PaymentForm {
                 <td class="phone-meta">{{ plan(p.planCode) }}</td>
                 <td class="phone-key">{{ money(p.pricePiasters) }}</td>
                 <td class="phone-meta">{{ p.notes ?? '—' }}</td>
-                <td class="row-actions">
-                  <button type="button" class="link" (click)="edit(p)">تعديل</button>
-                  <button type="button" class="link danger" (click)="removePeriod(p)">حذف</button>
-                </td>
+                @if (!readOnly()) {
+                  <td class="row-actions">
+                    <button type="button" class="link" (click)="edit(p)">تعديل</button>
+                    <button type="button" class="link danger" (click)="removePeriod(p)">حذف</button>
+                  </td>
+                }
               </tr>
             } @empty {
               <tr class="empty">
-                <td colspan="6">لا توجد فترات اشتراك بعد.</td>
+                <td [attr.colspan]="readOnly() ? 5 : 6">لا توجد فترات اشتراك بعد.</td>
               </tr>
             }
           </tbody>
         </table>
 
-        <form class="period-form" (submit)="$event.preventDefault(); savePeriod()">
-          <h3>{{ editing() === null ? 'فترة جديدة' : 'تعديل الفترة' }}</h3>
-          <div class="form-grid">
-            <label>
-              الخطة
-              <select id="period-plan" (change)="setPeriod('planId', +$any($event.target).value)">
-                @for (p of plans(); track p.id) {
-                  <option [value]="p.id" [selected]="period().planId === p.id">
-                    {{ plan(p.code) }}
-                  </option>
-                }
-              </select>
-              <app-field-errors [errors]="periodErrors()" field="planId" />
-            </label>
-            <label>
-              السعر بالجنيه
-              <input
-                id="period-price"
-                inputmode="decimal"
-                [value]="period().price"
-                (input)="setPeriod('price', $any($event.target).value)"
-              />
-              <app-field-errors [errors]="periodErrors()" field="pricePiasters" />
-            </label>
-            <label for="period-start">
-              من
-              <app-date-input
-                inputId="period-start"
-                [value]="period().startsOn"
-                (valueChange)="setPeriod('startsOn', $event)"
-              />
-              <app-field-errors [errors]="periodErrors()" field="startsOn" />
-            </label>
-            <label for="period-end">
-              إلى
-              <app-date-input
-                inputId="period-end"
-                [value]="period().endsOn"
-                [min]="period().startsOn || null"
-                (valueChange)="setPeriod('endsOn', $event)"
-              />
-              <app-field-errors [errors]="periodErrors()" field="endsOn" />
-            </label>
-            <label class="wide">
-              ملاحظات
-              <input
-                id="period-notes"
-                [value]="period().notes"
-                maxlength="500"
-                (input)="setPeriod('notes', $any($event.target).value)"
-              />
-            </label>
-          </div>
-          <div class="actions">
-            <button type="submit" [disabled]="busy()">
-              {{ editing() === null ? 'إضافة الفترة' : 'حفظ التعديل' }}
-            </button>
-            @if (editing() !== null) {
-              <button type="button" class="secondary" (click)="cancelEdit()">إلغاء</button>
-            }
-          </div>
-        </form>
+        @if (!readOnly()) {
+          <form class="period-form" (submit)="$event.preventDefault(); savePeriod()">
+            <h3>{{ editing() === null ? 'فترة جديدة' : 'تعديل الفترة' }}</h3>
+            <div class="form-grid">
+              <label>
+                الخطة
+                <select id="period-plan" (change)="setPeriod('planId', +$any($event.target).value)">
+                  @for (p of plans(); track p.id) {
+                    <option [value]="p.id" [selected]="period().planId === p.id">
+                      {{ plan(p.code) }}
+                    </option>
+                  }
+                </select>
+                <app-field-errors [errors]="periodErrors()" field="planId" />
+              </label>
+              <label>
+                السعر بالجنيه
+                <input
+                  id="period-price"
+                  inputmode="decimal"
+                  [value]="period().price"
+                  (input)="setPeriod('price', $any($event.target).value)"
+                />
+                <app-field-errors [errors]="periodErrors()" field="pricePiasters" />
+              </label>
+              <label for="period-start">
+                من
+                <app-date-input
+                  inputId="period-start"
+                  [value]="period().startsOn"
+                  (valueChange)="setPeriod('startsOn', $event)"
+                />
+                <app-field-errors [errors]="periodErrors()" field="startsOn" />
+              </label>
+              <label for="period-end">
+                إلى
+                <app-date-input
+                  inputId="period-end"
+                  [value]="period().endsOn"
+                  [min]="period().startsOn || null"
+                  (valueChange)="setPeriod('endsOn', $event)"
+                />
+                <app-field-errors [errors]="periodErrors()" field="endsOn" />
+              </label>
+              <label class="wide">
+                ملاحظات
+                <input
+                  id="period-notes"
+                  [value]="period().notes"
+                  maxlength="500"
+                  (input)="setPeriod('notes', $any($event.target).value)"
+                />
+              </label>
+            </div>
+            <div class="actions">
+              <button type="submit" [disabled]="busy()">
+                {{ editing() === null ? 'إضافة الفترة' : 'حفظ التعديل' }}
+              </button>
+              @if (editing() !== null) {
+                <button type="button" class="secondary" (click)="cancelEdit()">إلغاء</button>
+              }
+            </div>
+          </form>
+        }
       </section>
 
       <section class="card" aria-labelledby="centre-payments-title">
@@ -217,7 +223,9 @@ interface PaymentForm {
               <th scope="col">الطريقة</th>
               <th scope="col">المرجع</th>
               <th scope="col">سجّلها</th>
-              <th scope="col"><span class="visually-hidden">إجراءات</span></th>
+              @if (!readOnly()) {
+                <th scope="col"><span class="visually-hidden">إجراءات</span></th>
+              }
             </tr>
           </thead>
           <tbody>
@@ -228,77 +236,83 @@ interface PaymentForm {
                 <td class="phone-meta">{{ methodNames[p.method] }}</td>
                 <td class="phone-meta" dir="auto">{{ p.reference ?? '—' }}</td>
                 <td class="phone-meta">{{ p.recordedByName }}</td>
-                <td class="row-actions">
-                  <button type="button" class="link danger" (click)="removePayment(p)">حذف</button>
-                </td>
+                @if (!readOnly()) {
+                  <td class="row-actions">
+                    <button type="button" class="link danger" (click)="removePayment(p)">
+                      حذف
+                    </button>
+                  </td>
+                }
               </tr>
             } @empty {
               <tr class="empty">
-                <td colspan="6">لم يدفع السنتر شيئًا بعد.</td>
+                <td [attr.colspan]="readOnly() ? 5 : 6">لم يدفع السنتر شيئًا بعد.</td>
               </tr>
             }
           </tbody>
         </table>
 
-        <form class="centre-payment-form" (submit)="$event.preventDefault(); savePayment()">
-          <h3>تسجيل دفعة</h3>
-          <div class="form-grid">
-            <label>
-              المبلغ بالجنيه
-              <input
-                id="centre-payment-amount"
-                inputmode="decimal"
-                [value]="payment().amount"
-                (input)="setPayment('amount', $any($event.target).value)"
-              />
-              <app-field-errors [errors]="paymentErrors()" field="amountPiasters" />
-            </label>
-            <label for="centre-payment-date">
-              التاريخ
-              <app-date-input
-                inputId="centre-payment-date"
-                [value]="payment().paidOn"
-                [max]="today"
-                (valueChange)="setPayment('paidOn', $event)"
-              />
-              <app-field-errors [errors]="paymentErrors()" field="paidOn" />
-            </label>
-            <label>
-              طريقة الدفع
-              <select id="centre-payment-method" (change)="setMethod($any($event.target).value)">
-                @for (m of methods; track m) {
-                  <option [value]="m" [selected]="payment().method === m">
-                    {{ methodNames[m] }}
-                  </option>
-                }
-              </select>
-            </label>
-            @if (payment().method !== 1) {
+        @if (!readOnly()) {
+          <form class="centre-payment-form" (submit)="$event.preventDefault(); savePayment()">
+            <h3>تسجيل دفعة</h3>
+            <div class="form-grid">
               <label>
-                رقم العملية أو المرجع
+                المبلغ بالجنيه
                 <input
-                  id="centre-payment-reference"
-                  dir="auto"
-                  maxlength="100"
-                  [value]="payment().reference"
-                  (input)="setPayment('reference', $any($event.target).value)"
+                  id="centre-payment-amount"
+                  inputmode="decimal"
+                  [value]="payment().amount"
+                  (input)="setPayment('amount', $any($event.target).value)"
+                />
+                <app-field-errors [errors]="paymentErrors()" field="amountPiasters" />
+              </label>
+              <label for="centre-payment-date">
+                التاريخ
+                <app-date-input
+                  inputId="centre-payment-date"
+                  [value]="payment().paidOn"
+                  [max]="today"
+                  (valueChange)="setPayment('paidOn', $event)"
+                />
+                <app-field-errors [errors]="paymentErrors()" field="paidOn" />
+              </label>
+              <label>
+                طريقة الدفع
+                <select id="centre-payment-method" (change)="setMethod($any($event.target).value)">
+                  @for (m of methods; track m) {
+                    <option [value]="m" [selected]="payment().method === m">
+                      {{ methodNames[m] }}
+                    </option>
+                  }
+                </select>
+              </label>
+              @if (payment().method !== 1) {
+                <label>
+                  رقم العملية أو المرجع
+                  <input
+                    id="centre-payment-reference"
+                    dir="auto"
+                    maxlength="100"
+                    [value]="payment().reference"
+                    (input)="setPayment('reference', $any($event.target).value)"
+                  />
+                </label>
+              }
+              <label class="wide">
+                ملاحظات
+                <input
+                  id="centre-payment-notes"
+                  maxlength="500"
+                  [value]="payment().notes"
+                  (input)="setPayment('notes', $any($event.target).value)"
                 />
               </label>
-            }
-            <label class="wide">
-              ملاحظات
-              <input
-                id="centre-payment-notes"
-                maxlength="500"
-                [value]="payment().notes"
-                (input)="setPayment('notes', $any($event.target).value)"
-              />
-            </label>
-          </div>
-          <div class="actions">
-            <button type="submit" [disabled]="busy()">تسجيل الدفعة</button>
-          </div>
-        </form>
+            </div>
+            <div class="actions">
+              <button type="submit" [disabled]="busy()">تسجيل الدفعة</button>
+            </div>
+          </form>
+        }
       </section>
     } @else if (!error()) {
       <p class="muted">جاري التحميل…</p>
@@ -307,6 +321,8 @@ interface PaymentForm {
 })
 export class CentreBillingComponent implements OnInit {
   readonly centreId = input.required<number>();
+  /** A view-only platform account: the periods and payments show, without the forms or actions. */
+  readonly readOnly = input(false);
 
   private readonly api = inject(PlatformApi);
   private readonly confirm = inject(ConfirmService);

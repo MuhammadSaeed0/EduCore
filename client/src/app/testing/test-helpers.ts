@@ -3,7 +3,7 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { expect, vi } from 'vitest';
-import { AuthService, CurrentUser } from '../core/auth.service';
+import { AuthService, CurrentUser, PlatformLevel } from '../core/auth.service';
 import { PermissionKey, frontDesk, permissionList } from '../core/permissions';
 
 /**
@@ -11,12 +11,30 @@ import { PermissionKey, frontDesk, permissionList } from '../core/permissions';
  * the front-desk permissions unless others are given; a manager has them all; a teacher none.
  */
 export async function signInAs(
-  role: 'Manager' | 'Employee' | 'Teacher' | 'PlatformOperator' | 'PlatformSuperAdmin',
+  /**
+   * `PlatformSuperAdmin` is the platform's owner, `PlatformFull` another account with full access,
+   * `PlatformOperator` an operator (centres and billing) and `PlatformViewer` a view-only account.
+   */
+  role:
+    | 'Manager'
+    | 'Employee'
+    | 'Teacher'
+    | 'PlatformOperator'
+    | 'PlatformSuperAdmin'
+    | 'PlatformFull'
+    | 'PlatformViewer',
   permissions?: readonly PermissionKey[],
   /** For a manager: how far their say reaches; the centre's owner unless given. */
   managerLevel: 'owner' | 'master' | 'manager' = 'owner',
 ): Promise<CurrentUser> {
-  const platform = role === 'PlatformOperator' || role === 'PlatformSuperAdmin';
+  const platformLevels: Record<string, PlatformLevel> = {
+    PlatformSuperAdmin: 'owner',
+    PlatformFull: 'full',
+    PlatformOperator: 'centres',
+    PlatformViewer: 'viewer',
+  };
+  const platformLevel = platformLevels[role] ?? null;
+  const platform = platformLevel !== null;
   const user: CurrentUser = {
     id: 1,
     fullName:
@@ -31,9 +49,11 @@ export async function signInAs(
     phone: '01000000001',
     roles: !platform
       ? [role]
-      : role === 'PlatformSuperAdmin'
+      : platformLevel === 'owner' || platformLevel === 'full'
         ? ['PlatformAdmin', 'PlatformSuperAdmin']
-        : ['PlatformAdmin'],
+        : platformLevel === 'viewer'
+          ? ['PlatformAdmin', 'PlatformViewer']
+          : ['PlatformAdmin'],
     isPlatformAdmin: platform,
     permissions: [
       ...(permissions ??
@@ -44,6 +64,7 @@ export async function signInAs(
             : [])),
     ],
     managerLevel: role === 'Manager' ? managerLevel : null,
+    platformLevel,
   };
   const session = firstValueFrom(TestBed.inject(AuthService).session());
   TestBed.inject(HttpTestingController)

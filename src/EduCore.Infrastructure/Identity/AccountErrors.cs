@@ -9,6 +9,7 @@ internal static class AccountErrors
     {
         "invalid_full_name" => ("fullName", ErrorCodes.Required),
         "email_or_phone_required" => ("email", ErrorCodes.Required),
+        "email_required" => ("email", ErrorCodes.Required),
         "invalid_email" => ("email", ErrorCodes.InvalidEmail),
         "duplicate_email" => ("email", ErrorCodes.Duplicate),
         "invalid_phone" => ("phone", ErrorCodes.InvalidPhone),

@@ -4,6 +4,7 @@ import {
   guestGuard,
   managerGuard,
   permissionGuard,
+  platformEditorGuard,
   platformSuperAdminGuard,
   teacherMatch,
 } from './core/auth.guard';
@@ -37,6 +38,7 @@ export const routes: Routes = [
       },
       {
         path: 'centres/new',
+        canActivate: [platformEditorGuard],
         loadComponent: () =>
           import('./features/platform/centre-new.page').then((m) => m.PlatformCentreNewPage),
       },
@@ -59,6 +61,13 @@ export const routes: Routes = [
         canDeactivate: [unsavedChangesGuard],
         loadComponent: () =>
           import('./features/platform/platform-settings.page').then((m) => m.PlatformSettingsPage),
+      },
+      {
+        path: 'accounts',
+        canActivate: [platformSuperAdminGuard],
+        canDeactivate: [unsavedChangesGuard],
+        loadComponent: () =>
+          import('./features/platform/accounts.page').then((m) => m.PlatformAccountsPage),
       },
       { path: 'password', loadComponent: passwordPage },
       // Any other address: a "not found" screen that keeps the address. Last on this site.

@@ -5,6 +5,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, map } from 'rxjs';
 import { PlatformApi } from '../../core/api/platform.api';
+import { AuthService } from '../../core/auth.service';
 import {
   PlatformCentre,
   PlatformDomain,
@@ -71,16 +72,23 @@ function readTab(value: string | null): CentreTab {
           {{ c.name }}
           <span class="badge" [attr.data-status]="c.status">{{ statusNames[c.status] }}</span>
         </h1>
-        <div class="actions">
-          @if (c.status === 1) {
-            <button type="button" class="danger" [disabled]="busy()" (click)="suspend(c)">
-              إيقاف السنتر
-            </button>
-          } @else {
-            <button type="button" [disabled]="busy()" (click)="activate(c)">تفعيل السنتر</button>
-          }
-        </div>
+        @if (!readOnly()) {
+          <div class="actions">
+            @if (c.status === 1) {
+              <button type="button" class="danger" [disabled]="busy()" (click)="suspend(c)">
+                إيقاف السنتر
+              </button>
+            } @else {
+              <button type="button" [disabled]="busy()" (click)="activate(c)">تفعيل السنتر</button>
+            }
+          </div>
+        }
       </div>
+      @if (readOnly()) {
+        <p class="status read-only-note" role="note">
+          حسابك للمشاهدة فقط: ترى كل بيانات السنتر، ولا تستطيع تغيير شيء فيها.
+        </p>
+      }
       @if (actionError(); as message) {
         <p class="status error" role="alert">{{ message }}</p>
       }
@@ -137,9 +145,11 @@ function readTab(value: string | null): CentreTab {
                     <app-field-errors [errors]="detailErrors()" field="address" />
                   </div>
                 </div>
-                <div class="actions">
-                  <button type="submit" [disabled]="busy()">حفظ البيانات</button>
-                </div>
+                @if (!readOnly()) {
+                  <div class="actions">
+                    <button type="submit" [disabled]="busy()">حفظ البيانات</button>
+                  </div>
+                }
               </form>
             </section>
           }
@@ -151,7 +161,11 @@ function readTab(value: string | null): CentreTab {
               </p>
               <div class="field">
                 <label for="centre-plan">تغيير الخطة</label>
-                <select id="centre-plan" (change)="selectedPlan.set(+$any($event.target).value)">
+                <select
+                  id="centre-plan"
+                  [disabled]="readOnly()"
+                  (change)="selectedPlan.set(+$any($event.target).value)"
+                >
                   @for (p of plans(); track p.id) {
                     <option [value]="p.id" [selected]="p.id === selectedPlan()">
                       {{ plan(p.code) }}
@@ -162,15 +176,17 @@ function readTab(value: string | null): CentreTab {
               <p class="muted">
                 اختيارات السنتر للمميزات تبقى محفوظة؛ المميزات خارج الخطة الجديدة تتوقف تلقائيًا.
               </p>
-              <div class="actions">
-                <button
-                  type="button"
-                  [disabled]="busy() || selectedPlan() === c.planId"
-                  (click)="changePlan(c, selectedPlan()!)"
-                >
-                  حفظ الخطة
-                </button>
-              </div>
+              @if (!readOnly()) {
+                <div class="actions">
+                  <button
+                    type="button"
+                    [disabled]="busy() || selectedPlan() === c.planId"
+                    (click)="changePlan(c, selectedPlan()!)"
+                  >
+                    حفظ الخطة
+                  </button>
+                </div>
+              }
             </section>
           }
           @case ('domains') {
@@ -193,7 +209,7 @@ function readTab(value: string | null): CentreTab {
                         }
                       </td>
                       <td class="row-actions">
-                        @if (!d.isPrimary) {
+                        @if (!d.isPrimary && !readOnly()) {
                           <button
                             type="button"
                             class="secondary"
@@ -216,21 +232,23 @@ function readTab(value: string | null): CentreTab {
                   }
                 </tbody>
               </table>
-              <form class="inline-form" [formGroup]="domain" (ngSubmit)="addDomain(c)" novalidate>
-                <div class="field">
-                  <label for="new-domain">نطاق جديد</label>
-                  <input
-                    id="new-domain"
-                    formControlName="hostName"
-                    maxlength="253"
-                    dir="ltr"
-                    autocomplete="off"
-                    placeholder="www.alnoor.com"
-                  />
-                  <app-field-errors [errors]="domainErrors()" field="hostName" />
-                </div>
-                <button type="submit" [disabled]="busy()">إضافة</button>
-              </form>
+              @if (!readOnly()) {
+                <form class="inline-form" [formGroup]="domain" (ngSubmit)="addDomain(c)" novalidate>
+                  <div class="field">
+                    <label for="new-domain">نطاق جديد</label>
+                    <input
+                      id="new-domain"
+                      formControlName="hostName"
+                      maxlength="253"
+                      dir="ltr"
+                      autocomplete="off"
+                      placeholder="www.alnoor.com"
+                    />
+                    <app-field-errors [errors]="domainErrors()" field="hostName" />
+                  </div>
+                  <button type="submit" [disabled]="busy()">إضافة</button>
+                </form>
+              }
             </section>
           }
           @case ('managers') {
@@ -257,40 +275,42 @@ function readTab(value: string | null): CentreTab {
                       <td dir="ltr">{{ m.email ?? m.phone }}</td>
                       <td>{{ m.isActive ? 'نشط' : 'موقوف' }}</td>
                       <td class="row-actions">
-                        <button
-                          type="button"
-                          class="secondary"
-                          [disabled]="busy()"
-                          (click)="editManager(m)"
-                        >
-                          تعديل
-                        </button>
-                        <button
-                          type="button"
-                          class="secondary"
-                          [disabled]="busy()"
-                          (click)="toggleManager(c, m)"
-                        >
-                          {{ m.isActive ? 'إيقاف' : 'تفعيل' }}
-                        </button>
-                        @if (!m.isOwner && m.isActive) {
+                        @if (!readOnly()) {
                           <button
                             type="button"
-                            class="secondary make-owner"
+                            class="secondary"
                             [disabled]="busy()"
-                            (click)="makeOwner(c, m)"
+                            (click)="editManager(m)"
                           >
-                            اجعله المدير الماستر الأساسي
+                            تعديل
+                          </button>
+                          <button
+                            type="button"
+                            class="secondary"
+                            [disabled]="busy()"
+                            (click)="toggleManager(c, m)"
+                          >
+                            {{ m.isActive ? 'إيقاف' : 'تفعيل' }}
+                          </button>
+                          @if (!m.isOwner && m.isActive) {
+                            <button
+                              type="button"
+                              class="secondary make-owner"
+                              [disabled]="busy()"
+                              (click)="makeOwner(c, m)"
+                            >
+                              اجعله المدير الماستر الأساسي
+                            </button>
+                          }
+                          <button
+                            type="button"
+                            class="danger"
+                            [disabled]="busy()"
+                            (click)="deleteManager(c, m)"
+                          >
+                            حذف
                           </button>
                         }
-                        <button
-                          type="button"
-                          class="danger"
-                          [disabled]="busy()"
-                          (click)="deleteManager(c, m)"
-                        >
-                          حذف
-                        </button>
                       </td>
                     </tr>
                   } @empty {
@@ -309,119 +329,127 @@ function readTab(value: string | null): CentreTab {
               }
 
               @if (editing(); as m) {
-                <form
-                  class="edit-manager"
-                  [formGroup]="managerEdit"
-                  (ngSubmit)="saveManager(c, m)"
-                  novalidate
-                >
-                  <h3>تعديل بيانات {{ m.fullName }}</h3>
+                @if (!readOnly()) {
+                  <form
+                    class="edit-manager"
+                    [formGroup]="managerEdit"
+                    (ngSubmit)="saveManager(c, m)"
+                    novalidate
+                  >
+                    <h3>تعديل بيانات {{ m.fullName }}</h3>
+                    <div class="form-grid">
+                      <div class="field">
+                        <label for="edit-manager-name">الاسم</label>
+                        <input id="edit-manager-name" formControlName="fullName" maxlength="150" />
+                        <app-field-errors [errors]="editErrors()" field="fullName" />
+                      </div>
+                      <div class="field">
+                        <label for="edit-manager-email">البريد الإلكتروني</label>
+                        <input
+                          id="edit-manager-email"
+                          formControlName="email"
+                          dir="ltr"
+                          autocomplete="off"
+                        />
+                        <app-field-errors [errors]="editErrors()" field="email" />
+                      </div>
+                      <div class="field">
+                        <label for="edit-manager-phone">الموبايل</label>
+                        <input
+                          id="edit-manager-phone"
+                          formControlName="phone"
+                          dir="ltr"
+                          inputmode="tel"
+                        />
+                        <app-field-errors [errors]="editErrors()" field="phone" />
+                      </div>
+                      <div class="field">
+                        <label for="edit-manager-password">كلمة مرور مؤقتة جديدة</label>
+                        <input
+                          id="edit-manager-password"
+                          type="password"
+                          formControlName="password"
+                          dir="ltr"
+                          autocomplete="new-password"
+                        />
+                        <app-field-errors [errors]="editErrors()" field="password" />
+                      </div>
+                    </div>
+                    <p class="muted">
+                      اترك كلمة المرور فارغة لتبقى كما هي. لو غيّرتها تنتهي جلسات المدير المفتوحة
+                      خلال دقيقتين.
+                    </p>
+                    <div class="actions">
+                      <button type="submit" [disabled]="busy()">حفظ التعديل</button>
+                      <button type="button" class="secondary" (click)="editing.set(null)">
+                        رجوع
+                      </button>
+                    </div>
+                  </form>
+                }
+              }
+
+              @if (!readOnly()) {
+                <form [formGroup]="manager" (ngSubmit)="addManager(c)" novalidate>
+                  <h3>إضافة مدير</h3>
                   <div class="form-grid">
                     <div class="field">
-                      <label for="edit-manager-name">الاسم</label>
-                      <input id="edit-manager-name" formControlName="fullName" maxlength="150" />
-                      <app-field-errors [errors]="editErrors()" field="fullName" />
+                      <label for="manager-name">الاسم</label>
+                      <input id="manager-name" formControlName="fullName" maxlength="150" />
+                      <app-field-errors [errors]="managerErrors()" field="fullName" />
                     </div>
                     <div class="field">
-                      <label for="edit-manager-email">البريد الإلكتروني</label>
+                      <label for="manager-email">البريد الإلكتروني</label>
                       <input
-                        id="edit-manager-email"
+                        id="manager-email"
                         formControlName="email"
                         dir="ltr"
                         autocomplete="off"
                       />
-                      <app-field-errors [errors]="editErrors()" field="email" />
+                      <app-field-errors [errors]="managerErrors()" field="email" />
                     </div>
                     <div class="field">
-                      <label for="edit-manager-phone">الموبايل</label>
-                      <input
-                        id="edit-manager-phone"
-                        formControlName="phone"
-                        dir="ltr"
-                        inputmode="tel"
-                      />
-                      <app-field-errors [errors]="editErrors()" field="phone" />
+                      <label for="manager-phone">الموبايل</label>
+                      <input id="manager-phone" formControlName="phone" dir="ltr" inputmode="tel" />
+                      <app-field-errors [errors]="managerErrors()" field="phone" />
                     </div>
                     <div class="field">
-                      <label for="edit-manager-password">كلمة مرور مؤقتة جديدة</label>
+                      <label for="manager-password">كلمة مرور مؤقتة</label>
                       <input
-                        id="edit-manager-password"
+                        id="manager-password"
                         type="password"
                         formControlName="password"
                         dir="ltr"
                         autocomplete="new-password"
                       />
-                      <app-field-errors [errors]="editErrors()" field="password" />
+                      <app-field-errors [errors]="managerErrors()" field="password" />
                     </div>
                   </div>
                   <p class="muted">
-                    اترك كلمة المرور فارغة لتبقى كما هي. لو غيّرتها تنتهي جلسات المدير المفتوحة خلال
-                    دقيقتين.
+                    أرسل كلمة المرور المؤقتة للمدير بطريقة آمنة، واطلب منه تغييرها بعد أول دخول.
                   </p>
                   <div class="actions">
-                    <button type="submit" [disabled]="busy()">حفظ التعديل</button>
-                    <button type="button" class="secondary" (click)="editing.set(null)">
-                      رجوع
-                    </button>
+                    <button type="submit" [disabled]="busy()">إضافة المدير</button>
                   </div>
                 </form>
               }
-
-              <form [formGroup]="manager" (ngSubmit)="addManager(c)" novalidate>
-                <h3>إضافة مدير</h3>
-                <div class="form-grid">
-                  <div class="field">
-                    <label for="manager-name">الاسم</label>
-                    <input id="manager-name" formControlName="fullName" maxlength="150" />
-                    <app-field-errors [errors]="managerErrors()" field="fullName" />
-                  </div>
-                  <div class="field">
-                    <label for="manager-email">البريد الإلكتروني</label>
-                    <input
-                      id="manager-email"
-                      formControlName="email"
-                      dir="ltr"
-                      autocomplete="off"
-                    />
-                    <app-field-errors [errors]="managerErrors()" field="email" />
-                  </div>
-                  <div class="field">
-                    <label for="manager-phone">الموبايل</label>
-                    <input id="manager-phone" formControlName="phone" dir="ltr" inputmode="tel" />
-                    <app-field-errors [errors]="managerErrors()" field="phone" />
-                  </div>
-                  <div class="field">
-                    <label for="manager-password">كلمة مرور مؤقتة</label>
-                    <input
-                      id="manager-password"
-                      type="password"
-                      formControlName="password"
-                      dir="ltr"
-                      autocomplete="new-password"
-                    />
-                    <app-field-errors [errors]="managerErrors()" field="password" />
-                  </div>
-                </div>
-                <p class="muted">
-                  أرسل كلمة المرور المؤقتة للمدير بطريقة آمنة، واطلب منه تغييرها بعد أول دخول.
-                </p>
-                <div class="actions">
-                  <button type="submit" [disabled]="busy()">إضافة المدير</button>
-                </div>
-              </form>
             </section>
           }
           @case ('billing') {
-            <app-centre-billing [centreId]="c.id" />
+            <app-centre-billing [centreId]="c.id" [readOnly]="readOnly()" />
           }
           @case ('features') {
-            <app-features-editor [centreId]="c.id" [planCode]="c.planCode" />
+            <app-features-editor
+              [centreId]="c.id"
+              [planCode]="c.planCode"
+              [readOnly]="readOnly()"
+            />
           }
           @case ('limits') {
-            <app-limits-editor [centreId]="c.id" />
+            <app-limits-editor [centreId]="c.id" [readOnly]="readOnly()" />
           }
           @case ('branding') {
-            <app-branding-editor [centreId]="c.id" [name]="c.name" />
+            <app-branding-editor [centreId]="c.id" [name]="c.name" [readOnly]="readOnly()" />
           }
           @case ('audit') {
             <section class="card" aria-labelledby="audit-title">
@@ -446,6 +474,11 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
   }
 
   private readonly api = inject(PlatformApi);
+  /**
+   * A view-only account: the page shows everything and offers no change. For the eye only: the API
+   * refuses its changes anyway (403 read_only).
+   */
+  protected readonly readOnly = inject(AuthService).isPlatformViewer;
   private readonly confirm = inject(ConfirmService);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly route = inject(ActivatedRoute);
@@ -487,6 +520,9 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
   });
 
   ngOnInit(): void {
+    if (this.readOnly()) {
+      this.details.disable();
+    }
     this.api.centre(this.id).subscribe({
       next: (centre) => this.show(centre),
       error: (error: unknown) => this.loadError.set(readApiFailure(error).general),

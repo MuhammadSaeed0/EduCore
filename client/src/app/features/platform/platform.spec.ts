@@ -14,7 +14,7 @@ import { BrandingSettings } from '../../core/api/branding.api';
 import { emptyTokens } from '../../core/branding';
 import { routes } from '../../app.routes';
 import { ConfirmService } from '../../shared/confirm';
-import { type } from '../../testing/test-helpers';
+import { signInAs, type } from '../../testing/test-helpers';
 import { PlatformCentreDetailPage } from './centre-detail.page';
 import { PlatformCentreNewPage } from './centre-new.page';
 import { PlatformCentresPage } from './centres.page';
@@ -249,6 +249,26 @@ describe('platform pages', () => {
     expect(harness.routeNativeElement!.querySelector('.backup-reminder')!.textContent).toContain(
       'لم تُؤخذ أي نسخة احتياطية للمنصة بعد',
     );
+  });
+
+  async function openCentres() {
+    const harness = await RouterTestingHarness.create('/centres');
+    http.expectOne('/api/platform/centres').flush([]);
+    http
+      .expectOne('/api/platform/backup')
+      .flush({ lastBackupAtUtc: null, lastBackupBy: null, overdue: false });
+    await harness.fixture.whenStable();
+    return harness.routeNativeElement!;
+  }
+
+  it('offers an operator a new centre', async () => {
+    await signInAs('PlatformOperator');
+    expect((await openCentres()).querySelector('a[href="/centres/new"]')).not.toBeNull();
+  });
+
+  it('offers a view-only account no new centre', async () => {
+    await signInAs('PlatformViewer');
+    expect((await openCentres()).querySelector('a[href="/centres/new"]')).toBeNull();
   });
 
   describe('new centre', () => {
@@ -769,6 +789,75 @@ describe('platform pages', () => {
       await harness.fixture.whenStable();
       expect(managersSection(el).querySelector('[role="alert"]')).toBeNull();
       expect(rows(managersSection(el))).toEqual([['لا يوجد مدير بعد.']]);
+    });
+
+    describe('for a view-only account', () => {
+      beforeEach(() => signInAs('PlatformViewer'));
+
+      it('shows the centre with a note, and no way to change its details, plan or status', async () => {
+        const { harness, el } = await openDetail();
+        expect(el.querySelector('.read-only-note')!.textContent).toContain('للمشاهدة فقط');
+        expect(button(el, 'إيقاف السنتر')).toBeUndefined();
+        const name = el.querySelector<HTMLInputElement>('#centre-name')!;
+        expect(name.value).toBe('سنتر النور');
+        for (const id of ['#centre-name', '#centre-phone', '#centre-address']) {
+          expect(el.querySelector<HTMLInputElement>(id)!.disabled).toBe(true);
+        }
+        expect(button(el, 'حفظ البيانات')).toBeUndefined();
+
+        tab(el, 'الخطة').click();
+        await harness.fixture.whenStable();
+        expect(el.querySelector<HTMLSelectElement>('#centre-plan')!.disabled).toBe(true);
+        expect(button(el, 'حفظ الخطة')).toBeUndefined();
+      });
+
+      it('lists the domains and the managers without their actions or forms', async () => {
+        const { harness, el } = await openDetail('domains');
+        expect(rows(domainsSection(el)).length).toBe(2);
+        expect(domainsSection(el).querySelector('button')).toBeNull();
+        expect(domainsSection(el).querySelector('form')).toBeNull();
+
+        tab(el, 'المديرون').click();
+        await harness.fixture.whenStable();
+        expect(rows(managersSection(el))[0][0]).toContain('أحمد');
+        expect(managersSection(el).querySelector('button')).toBeNull();
+        expect(managersSection(el).querySelector('form')).toBeNull();
+      });
+
+      it('shows the features and the limits as they are, with nothing to switch or save', async () => {
+        const { harness, el } = await openDetail('features');
+        const box = el.querySelector<HTMLInputElement>('tr[data-key="attendance"] input')!;
+        expect(box.checked).toBe(true);
+        expect(box.disabled).toBe(true);
+
+        tab(el, 'الحدود').click();
+        await harness.fixture.whenStable();
+        flushTab('limits');
+        await harness.fixture.whenStable();
+        const students = el.querySelector('tr[data-key="students"]')!;
+        expect(students.querySelector('input')).toBeNull();
+        expect(students.textContent).toContain('5');
+        expect(button(el, 'حفظ الحدود')).toBeUndefined();
+        expect(el.textContent).toContain('الحد يمنع إضافة عناصر جديدة فقط');
+      });
+
+      it('shows the look locked, its sections still open', async () => {
+        const { harness, el } = await openDetail('branding');
+        const lock = el.querySelector<HTMLFieldSetElement>('fieldset.branding-lock')!;
+        expect(lock.disabled).toBe(true);
+        expect(lock.contains(el.querySelector('#brand-primary'))).toBe(true);
+        expect(el.querySelector('.save-row')).toBeNull();
+
+        const fonts = Array.from(
+          el.querySelectorAll<HTMLButtonElement>('.branding-tabs [role="tab"]'),
+        ).find((t) => t.textContent!.trim() === 'الخطوط')!;
+        fonts.click();
+        await harness.fixture.whenStable();
+        expect(fonts.getAttribute('aria-selected')).toBe('true');
+        expect(el.querySelector<HTMLFieldSetElement>('fieldset.branding-lock')!.disabled).toBe(
+          true,
+        );
+      });
     });
   });
 });

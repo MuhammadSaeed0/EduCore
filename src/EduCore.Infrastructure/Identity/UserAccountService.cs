@@ -78,6 +78,32 @@ public sealed class UserAccountService(UserManager<ApplicationUser> users, EduCo
     }
 
     /// <summary>
+    /// Makes a platform super admin the platform's owner (<see cref="PlatformLevels.Owner"/>) when the
+    /// platform has none yet. False when the account is not a super admin or another one owns the platform.
+    /// </summary>
+    public async Task<bool> MakePlatformOwnerAsync(ApplicationUser user, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        if (!user.IsPlatformAdmin || !await users.IsInRoleAsync(user, Roles.PlatformSuperAdmin))
+        {
+            return false;
+        }
+
+        if (user.ManagerLevel == ManagerLevel.Owner)
+        {
+            return true;
+        }
+
+        if (await db.Users.AnyAsync(u => u.CentreId == null && u.ManagerLevel == ManagerLevel.Owner, cancellationToken))
+        {
+            return false;
+        }
+
+        user.ManagerLevel = ManagerLevel.Owner;
+        return (await users.UpdateAsync(user)).Succeeded;
+    }
+
+    /// <summary>
     /// Finds the user who may sign in with <paramref name="login"/> (an e-mail or a phone number)
     /// within <paramref name="centreId"/>; null means platform administrators only.
     /// </summary>

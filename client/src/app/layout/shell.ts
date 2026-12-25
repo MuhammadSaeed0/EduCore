@@ -5,7 +5,7 @@ import { CentreService } from '../core/centre.service';
 import { Feature } from '../core/features';
 import { Permission, PermissionKey } from '../core/permissions';
 import { ConfirmDialogComponent } from '../shared/confirm';
-import { roleName } from '../shared/format';
+import { platformLevelName, roleName } from '../shared/format';
 import { platformTitle } from '../core/site';
 import { centreInitial } from '../core/branding';
 import { IconComponent, IconName } from '../shared/icon';
@@ -22,7 +22,7 @@ interface NavItem {
   feature?: string | string[];
   /** Shown only to managers and to employees given this permission. */
   permission?: PermissionKey;
-  /** Platform super admins only; other platform admins see it disabled with the reason. */
+  /** Platform accounts with full access only; the others see it disabled with the reason. */
   superAdminOnly?: boolean;
 }
 
@@ -36,6 +36,14 @@ const platformNavItems: NavItem[] = [
     exact: false,
   },
   {
+    path: '/accounts',
+    icon: 'staff',
+    label: 'حسابات المنصة',
+    managerOnly: false,
+    exact: false,
+    superAdminOnly: true,
+  },
+  {
     path: '/platform-settings',
     icon: 'settings',
     label: 'إعدادات المنصة',
@@ -45,8 +53,8 @@ const platformNavItems: NavItem[] = [
   },
 ];
 
-/** Why an operator cannot open the platform's settings. */
-const superAdminReason = 'متاحة لمالك المنصة فقط';
+/** Why an operator or a view-only account cannot open the platform's settings and accounts. */
+const superAdminReason = 'تحتاج صلاحية كاملة';
 
 const navItems: NavItem[] = [
   { path: '/', icon: 'home', label: 'الرئيسية', managerOnly: false, exact: true },
@@ -233,7 +241,9 @@ const teacherNavItems: NavItem[] = [
           @if (auth.user(); as user) {
             <span class="who">
               <span class="who-name">{{ user.fullName }}</span>
-              <small>{{ roles(user.roles) }}</small>
+              <small>{{
+                user.platformLevel ? platformLevelName(user.platformLevel) : roles(user.roles)
+              }}</small>
             </span>
           }
           <a routerLink="/password" class="button quiet" title="تغيير كلمة المرور"
@@ -262,6 +272,7 @@ export class ShellComponent {
 
   protected readonly platformTitle = platformTitle;
   protected readonly superAdminReason = superAdminReason;
+  protected readonly platformLevelName = platformLevelName;
 
   protected title(): string {
     return (this.centres.isPlatform() ? platformTitle : this.centres.centre()?.name) ?? '';

@@ -256,19 +256,35 @@ describe('ShellComponent', () => {
     expect(el.querySelector('.brand small')!.textContent).toBe('نظام إدارة السنتر');
   });
 
-  it('links the platform owner to the platform settings', async () => {
+  it('links the platform owner to the platform accounts and settings', async () => {
     TestBed.inject(CentreService).centre.set(null);
     usePlatform();
     await signInAs('PlatformSuperAdmin');
     const el = await render();
-    const link = Array.from(el.querySelectorAll('nav a')).find(
-      (a) => a.textContent!.trim() === 'إعدادات المنصة',
-    )!;
-    expect(link.getAttribute('href')).toBe('/platform-settings');
+    const links = Array.from(el.querySelectorAll('nav a'));
+    const href = (label: string) =>
+      links.find((a) => a.textContent!.trim() === label)!.getAttribute('href');
+    expect(href('حسابات المنصة')).toBe('/accounts');
+    expect(href('إعدادات المنصة')).toBe('/platform-settings');
     expect(el.querySelector('.nav-disabled')).toBeNull();
+    expect(el.querySelector('.who small')!.textContent!.trim()).toBe('مالك المنصة');
   });
 
-  it('shows operators the platform settings disabled, with the reason', async () => {
+  it('gives a full-access account the same pages, named by its level', async () => {
+    TestBed.inject(CentreService).centre.set(null);
+    usePlatform();
+    await signInAs('PlatformFull');
+    const el = await render();
+    expect(Array.from(el.querySelectorAll('nav a')).map((a) => a.textContent!.trim())).toEqual([
+      'السناتر',
+      'اشتراكات السناتر',
+      'حسابات المنصة',
+      'إعدادات المنصة',
+    ]);
+    expect(el.querySelector('.who small')!.textContent!.trim()).toBe('صلاحية كاملة');
+  });
+
+  it('shows operators the accounts and settings disabled, with the reason', async () => {
     TestBed.inject(CentreService).centre.set(null);
     usePlatform();
     await signInAs('PlatformOperator');
@@ -277,10 +293,27 @@ describe('ShellComponent', () => {
       'السناتر',
       'اشتراكات السناتر',
     ]);
-    const disabled = el.querySelector('.nav-disabled')!;
-    expect(disabled.getAttribute('aria-disabled')).toBe('true');
-    expect(disabled.textContent).toContain('إعدادات المنصة');
-    expect(disabled.textContent).toContain('متاحة لمالك المنصة فقط');
+    const disabled = Array.from(el.querySelectorAll('.nav-disabled'));
+    expect(disabled.map((d) => d.getAttribute('aria-disabled'))).toEqual(['true', 'true']);
+    expect(disabled[0].textContent).toContain('حسابات المنصة');
+    expect(disabled[1].textContent).toContain('إعدادات المنصة');
+    for (const item of disabled) {
+      expect(item.textContent).toContain('تحتاج صلاحية كاملة');
+    }
+    expect(el.querySelector('.who small')!.textContent!.trim()).toBe('إدارة السناتر');
+  });
+
+  it('lets a view-only account open the centre pages and names it as view-only', async () => {
+    TestBed.inject(CentreService).centre.set(null);
+    usePlatform();
+    await signInAs('PlatformViewer');
+    const el = await render();
+    expect(Array.from(el.querySelectorAll('nav a')).map((a) => a.textContent!.trim())).toEqual([
+      'السناتر',
+      'اشتراكات السناتر',
+    ]);
+    expect(el.querySelectorAll('.nav-disabled').length).toBe(2);
+    expect(el.querySelector('.who small')!.textContent!.trim()).toBe('مشاهدة فقط');
   });
 
   it('never shows the platform settings on a centre site', async () => {

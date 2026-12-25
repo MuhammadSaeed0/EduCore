@@ -143,9 +143,24 @@ export function roleName(role: string): string {
         Employee: 'موظف',
         Teacher: 'مدرس',
         PlatformAdmin: 'مدير المنصة',
-        PlatformSuperAdmin: 'مالك المنصة',
+        PlatformSuperAdmin: 'صلاحية كاملة',
+        PlatformViewer: 'مشاهدة فقط',
       } as Record<string, string>
     )[role] ?? role
+  );
+}
+
+/** A platform account's level in Arabic (owner, full, centres or viewer). */
+export function platformLevelName(level: string): string {
+  return (
+    (
+      {
+        owner: 'مالك المنصة',
+        full: 'صلاحية كاملة',
+        centres: 'إدارة السناتر',
+        viewer: 'مشاهدة فقط',
+      } as Record<string, string>
+    )[level] ?? level
   );
 }
 

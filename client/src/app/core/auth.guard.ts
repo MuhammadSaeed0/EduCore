@@ -32,6 +32,21 @@ export const platformSuperAdminGuard: CanActivateFn = () => {
     );
 };
 
+/**
+ * Platform accounts that may change things: view-only accounts go back to the centres (e.g. from
+ * the new-centre form). A convenience only: the API refuses their changes anyway.
+ */
+export const platformEditorGuard: CanActivateFn = () => {
+  const router = inject(Router);
+  return inject(AuthService)
+    .session()
+    .pipe(
+      map((user) =>
+        user && !user.roles.includes('PlatformViewer') ? true : router.createUrlTree(['/centres']),
+      ),
+    );
+};
+
 /** Managers only. Employees are sent to the home page; the API refuses them anyway. */
 export const managerGuard: CanActivateFn = () => {
   const router = inject(Router);

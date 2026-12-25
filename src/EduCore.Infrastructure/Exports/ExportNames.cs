@@ -164,5 +164,10 @@ public static class ExportNames
         ["platform.billing_period_removed"] = "حذف فترة اشتراك",
         ["platform.billing_payment_added"] = "تسجيل دفعة من السنتر",
         ["platform.billing_payment_removed"] = "حذف دفعة من السنتر",
+        ["platform.account_added"] = "إضافة حساب منصة",
+        ["platform.account_updated"] = "تعديل حساب منصة",
+        ["platform.account_deactivated"] = "إيقاف حساب منصة",
+        ["platform.account_reactivated"] = "تفعيل حساب منصة",
+        ["platform.account_removed"] = "حذف حساب منصة",
     };
 }

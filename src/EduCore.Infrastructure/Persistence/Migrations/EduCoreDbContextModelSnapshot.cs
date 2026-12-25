@@ -1977,6 +1977,13 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                             ConcurrencyStamp = "educore-role-5",
                             Name = "Teacher",
                             NormalizedName = "TEACHER"
+                        },
+                        new
+                        {
+                            Id = 6,
+                            ConcurrencyStamp = "educore-role-6",
+                            Name = "PlatformViewer",
+                            NormalizedName = "PLATFORMVIEWER"
                         });
                 });
 

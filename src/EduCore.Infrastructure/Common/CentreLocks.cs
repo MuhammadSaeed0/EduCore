@@ -24,6 +24,9 @@ public sealed class CentreLocks(EduCoreDbContext db, ITenantContext tenant, Cent
     /// <summary>Taking the next receipt number; payments queue for it instead of racing.</summary>
     public const string Receipts = "receipts";
 
+    /// <summary>The platform's own accounts (see <see cref="RunPlatformAsync"/>).</summary>
+    public const string PlatformAccounts = "accounts";
+
     /// <summary>
     /// Runs <paramref name="work"/> in a new transaction holding the centre's lock. The tracked
     /// entities are cleared first, so the work loads what it needs. When the lock is not granted
@@ -46,6 +49,31 @@ public sealed class CentreLocks(EduCoreDbContext db, ITenantContext tenant, Cent
             db.ChangeTracker.Clear();
             await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
             if (!await AcquireAsync(resource, exclusive, transaction, cancellationToken))
+            {
+                return Result<T>.Conflict(busyField, ErrorCodes.Busy);
+            }
+
+            var result = await work(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return result;
+        });
+    }
+
+    /// <summary>
+    /// <see cref="RunAsync"/> for the platform's own records (its accounts), which belong to no
+    /// centre: one lock for the whole platform, taken exclusive.
+    /// </summary>
+    public Task<Result<T>> RunPlatformAsync<T>(
+        string name, string busyField, Func<CancellationToken, Task<Result<T>>> work, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        var resource = $"educore/platform/{name}";
+        var strategy = db.Database.CreateExecutionStrategy();
+        return strategy.ExecuteAsync(async () =>
+        {
+            db.ChangeTracker.Clear();
+            await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+            if (!await AcquireAsync(resource, exclusive: true, transaction, cancellationToken))
             {
                 return Result<T>.Conflict(busyField, ErrorCodes.Busy);
             }

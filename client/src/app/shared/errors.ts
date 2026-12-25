@@ -3,6 +3,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 /** Field name → error codes, as returned by the API (camelCase field names). */
 export type FieldErrors = Record<string, string[]>;
 
+/** A view-only platform account tried a change (403 `read_only`). */
+const readOnlyMessage = 'حسابك للمشاهدة فقط، فلا يمكنه تغيير أي شيء.';
+
 const messages: Record<string, string> = {
   required: 'هذا الحقل مطلوب.',
   too_long: 'النص أطول من المسموح.',
@@ -58,9 +61,22 @@ const messages: Record<string, string> = {
   not_owner: 'هذا التغيير للمدير الماستر الأساسي فقط.',
   is_owner: 'حساب المدير الماستر الأساسي لا يتغير من هنا.',
   is_employee: 'هذا الحساب حساب موظف، فاجعله مديرًا أولًا.',
+  not_full_admin: 'لم يعد لحسابك صلاحية كاملة على المنصة، فلا يمكنك تعديل حساباتها.',
+  read_only: readOnlyMessage,
   nothing_owed: 'لا يوجد على الطالب مبلغ مستحق حتى هذا الشهر.',
   no_absences: 'لا يوجد على الطالب غياب بدون عذر في هذا الشهر.',
   no_mobile: 'لا يوجد رقم موبايل لولي الأمر أو للطالب يصلح لواتساب.',
+};
+
+/**
+ * The same codes on the platform's accounts page, where the owner is the platform's and the records
+ * are the platform's (see {@link errorMessage}).
+ */
+export const platformAccountMessages: Readonly<Record<string, string>> = {
+  not_owner: 'منح الصلاحية الكاملة وتغيير حسابات الصلاحية الكاملة لمالك المنصة فقط.',
+  is_owner: 'حساب مالك المنصة لا يتغير من هنا.',
+  has_records:
+    'هذا الحساب سجّل عمليات محفوظة على المنصة، مثل تغيير مميزات سنتر أو تسجيل دفعة، فلا يمكن حذفه. يمكنك إيقافه بدلًا من ذلك.',
 };
 
 export function errorMessage(code: string): string {
@@ -97,6 +113,9 @@ export function readApiFailure(error: unknown): ApiFailure {
     case 0:
       return { fields: {}, general: 'تعذر الاتصال بالخادم. حاول مرة أخرى.' };
     case 403:
+      if (body?.code === 'read_only') {
+        return { fields: {}, general: readOnlyMessage };
+      }
       if (body?.code === 'permission_denied' && body.message) {
         // The server names the missing permission and who can give it.
         return { fields: {}, general: body.message };
@@ -120,9 +139,17 @@ export function readApiFailure(error: unknown): ApiFailure {
   }
 }
 
-/** One line for a failure shown outside a form (e.g. next to an action button). */
-export function failureText(error: unknown): string {
+/**
+ * One line for a failure shown outside a form (e.g. next to an action button). `overrides` words
+ * some codes for the page (see {@link platformAccountMessages}).
+ */
+export function failureText(
+  error: unknown,
+  overrides: Readonly<Record<string, string>> = {},
+): string {
   const failure = readApiFailure(error);
-  const fieldMessages = Object.values(failure.fields).flat().map(errorMessage);
+  const fieldMessages = Object.values(failure.fields)
+    .flat()
+    .map((code) => overrides[code] ?? errorMessage(code));
   return failure.general ?? fieldMessages.join(' ');
 }
