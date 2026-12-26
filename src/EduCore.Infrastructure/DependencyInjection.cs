@@ -81,6 +81,7 @@ public static class DependencyInjection
         services.AddScoped<Teaching.TeacherPortalService>();
         services.AddScoped<CentreManagerService>();
         services.AddScoped<BillingReportService>();
+        services.AddScoped<TrendService>();
         services.AddScoped<ReminderService>();
         services.AddScoped<ReminderQueueService>();
         services.AddScoped<AbsenceReportService>();

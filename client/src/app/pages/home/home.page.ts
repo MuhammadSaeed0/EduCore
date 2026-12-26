@@ -2,6 +2,7 @@ import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SetupChecklistComponent } from './setup-checklist';
+import { TrendChartComponent } from './trend-chart';
 import { CentreService } from '../../core/centre.service';
 import { Feature } from '../../core/features';
 import { GroupsApi } from '../../core/api/groups.api';
@@ -21,7 +22,8 @@ import { formatLongDate, formatMoney, formatMonth, formatTime } from '../../shar
  * Landing page after sign-in: the day, a few counts, quick links and today's groups. Managers of
  * a centre that is not set up yet first see what is missing (the setup checklist). Managers of a
  * centre with billing also see the money: received today, what is left of this month's charges and
- * what earlier months still owe, each linking to its page.
+ * what earlier months still owe, each linking to its page. The last six months close the page,
+ * for managers of a centre with billing or attendance.
  */
 @Component({
   selector: 'app-home-page',
@@ -31,6 +33,7 @@ import { formatLongDate, formatMoney, formatMonth, formatTime } from '../../shar
     IconComponent,
     SetupChecklistComponent,
     ThemePickerComponent,
+    TrendChartComponent,
   ],
   template: `
     <div class="page-header">
@@ -121,6 +124,10 @@ import { formatLongDate, formatMoney, formatMonth, formatTime } from '../../shar
       </table>
     </section>
 
+    @if (showTrend()) {
+      <app-trend-chart />
+    }
+
     @if (manager() && themes.canSwitch()) {
       <app-theme-picker />
     }
@@ -143,6 +150,10 @@ export class HomePage implements OnInit {
   /** The money totals need the finance reports permission, and only when the centre has billing. */
   protected readonly showMoney = computed(
     () => this.auth.can(Permission.financeReports) && this.billingOn(),
+  );
+  /** Managers only, like the server's answer, and only when there is something to draw. */
+  protected readonly showTrend = computed(
+    () => this.manager() && (this.billingOn() || this.attendanceOn()),
   );
   protected readonly receivedToday = signal<number | null>(null);
   protected readonly monthRemaining = signal<number | null>(null);

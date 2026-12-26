@@ -671,6 +671,14 @@ differs from the monthly report's "collected", which is about the month's charge
 Teacher payouts (below) dated in the month are subtracted too, on their own line.
 In the client: "المصروفات" (menu) and the "صافي الربح" tab under reports.
 
+`GET /api/reports/trend` (managers only, no parameters) is the last six months, oldest first and
+ending with the current one, for the chart at the foot of the managers' home page. Each month has
+the profit report's figures (`collectedPiasters` is cash received less refunds) and the attendance
+records (`present` out of `recorded`; excused counts as recorded). A month with nothing is zeros. A
+figure whose feature is off is `null` and leaves the net, so the net of a centre that switched
+payroll off after paying teachers differs from the profit report's. The chart is plain HTML and CSS;
+the same numbers are in a table for screen readers.
+
 ## Teacher payroll
 
 Full-plan feature `teacher_payroll`, off until the centre switches it on; managers only.

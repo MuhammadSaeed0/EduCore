@@ -4443,3 +4443,213 @@ fieldset.stacked {
 .actions.form-end {
   margin-block-start: 1rem;
 }
+
+/* ---- Home page: the last six months ------------------------------------ */
+
+/* Two series colours that stay apart for colour-blind readers on every design's card. */
+.trend {
+  --trend-in: #257de0;
+  --trend-out: #f47230;
+}
+
+.trend p {
+  margin: 0;
+}
+
+.trend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--font-size-sm);
+}
+
+.trend-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.trend-key {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 3px;
+}
+
+:is(.trend-key, .trend-bar).in {
+  background: var(--trend-in);
+}
+
+:is(.trend-key, .trend-bar).out {
+  background: var(--trend-out);
+}
+
+/* On a narrow phone the chart scrolls inside the card; the page never widens. The top padding
+   keeps the highest tick from being cut. */
+.trend-scroll {
+  overflow-x: auto;
+  padding-block-start: 0.6rem;
+}
+
+/* The first column holds the ticks and the row names; each month is a column over all rows. */
+.trend-chart {
+  display: grid;
+  grid-template-columns: max-content repeat(6, minmax(max-content, 1fr));
+  grid-template-rows: auto auto auto auto;
+  max-width: 60rem;
+}
+
+.trend-axis {
+  position: relative;
+  grid-row: 1;
+  grid-column: 1;
+  margin-inline-end: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.trend-tick {
+  position: absolute;
+  inset-inline-end: 0;
+  color: var(--text-muted);
+  line-height: 1;
+  transform: translateY(50%);
+}
+
+.trend-lines {
+  position: relative;
+  grid-row: 1;
+  grid-column: 2 / -1;
+}
+
+.trend-lines span {
+  position: absolute;
+  inset-inline: 0;
+  border-block-end: 1px solid var(--border);
+}
+
+.trend-lines span.zero {
+  border-color: var(--border-strong);
+}
+
+.trend-row-name {
+  grid-column: 1;
+  align-self: center;
+  margin-inline-end: 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.trend-row-name.net {
+  grid-row: 3;
+}
+
+.trend-row-name.rate {
+  grid-row: 4;
+}
+
+.trend-month {
+  position: relative;
+  display: grid;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+  border-radius: var(--radius-sm);
+  text-align: center;
+}
+
+.trend-month.active {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+.trend-month:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.trend-plot {
+  display: flex;
+  grid-row: 1;
+  justify-content: center;
+  gap: 2px;
+  height: 11rem;
+  padding-inline: 0.25rem;
+}
+
+.trend-slot {
+  position: relative;
+  flex: 0 1 1.25rem;
+}
+
+.trend-bar {
+  position: absolute;
+  inset-inline: 0;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+}
+
+.trend-bar.below {
+  border-radius: 0 0 4px 4px;
+}
+
+.trend-name {
+  grid-row: 2;
+  padding: 0.4rem 0.2rem 0.15rem;
+  font-size: var(--font-size-sm);
+}
+
+.trend-net {
+  grid-row: 3;
+  padding-inline: 0.2rem;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.trend-rate {
+  grid-row: 4;
+  padding-block-end: 0.25rem;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* Six months side by side on a phone: smaller figures, closer together. */
+@media (max-width: 48rem) {
+  .trend-chart :is(.trend-axis, .trend-row-name) {
+    margin-inline-end: 0.25rem;
+    font-size: 0.68rem;
+  }
+
+  .trend-chart :is(.trend-name, .trend-net, .trend-rate) {
+    padding-inline: 0.1rem;
+    font-size: 0.7rem;
+  }
+
+  .trend-plot {
+    padding-inline: 0.1rem;
+  }
+}
+
+/* The exact numbers of the month pointed at, in a line of its own so nothing covers the bars. */
+.trend-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.5rem;
+  margin: 0;
+  padding-block-start: 0.75rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.trend-details dt {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.trend-details dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.trend-details-month {
+  align-self: center;
+  min-width: 7rem;
+}

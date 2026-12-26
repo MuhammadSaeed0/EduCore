@@ -39,9 +39,11 @@ describe('home page', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  // The setup checklist asks for its own state; its spec covers it, so most tests leave it be.
+  // The setup checklist and the trend ask for their own numbers; their specs cover them, so most
+  // tests leave them be.
   afterEach(() => {
     http.match('/api/setup');
+    http.match('/api/reports/trend');
     http.verify();
   });
 
@@ -331,5 +333,23 @@ describe('home page', () => {
     await signInAs('Employee');
     expect((await renderHome()).querySelector('app-setup-checklist')).toBeNull();
     http.expectNone('/api/setup');
+  });
+
+  it('ends with the last six months for managers', async () => {
+    await signInAs('Manager');
+    expect((await renderHome()).querySelector('app-trend-chart')).not.toBeNull();
+    expect(http.match('/api/reports/trend').length).toBe(1);
+  });
+
+  it('never asks for the last six months for employees', async () => {
+    await signInAs('Employee');
+    expect((await renderHome()).querySelector('app-trend-chart')).toBeNull();
+    http.expectNone('/api/reports/trend');
+  });
+
+  it('leaves the last six months out when the centre has neither billing nor attendance', async () => {
+    useCentre(['exams']);
+    await signInAs('Manager');
+    expect((await renderHome()).querySelector('app-trend-chart')).toBeNull();
   });
 });
