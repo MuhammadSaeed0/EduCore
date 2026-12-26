@@ -1830,6 +1830,12 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                             Id = 2,
                             Code = "full",
                             Name = "Full"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            Code = "standard",
+                            Name = "Standard"
                         });
                 });
 
@@ -1854,6 +1860,11 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            PlanId = 3,
+                            FeatureKey = "attendance"
+                        },
+                        new
+                        {
                             PlanId = 2,
                             FeatureKey = "attendance"
                         },
@@ -1864,6 +1875,11 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            PlanId = 3,
+                            FeatureKey = "billing"
+                        },
+                        new
+                        {
                             PlanId = 2,
                             FeatureKey = "billing"
                         },
@@ -1874,6 +1890,11 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            PlanId = 3,
+                            FeatureKey = "monthly_report"
+                        },
+                        new
+                        {
                             PlanId = 2,
                             FeatureKey = "monthly_report"
                         },
@@ -1884,13 +1905,28 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
-                            PlanId = 2,
+                            PlanId = 3,
                             FeatureKey = "audit_log"
                         },
                         new
                         {
                             PlanId = 2,
+                            FeatureKey = "audit_log"
+                        },
+                        new
+                        {
+                            PlanId = 3,
                             FeatureKey = "exams"
+                        },
+                        new
+                        {
+                            PlanId = 2,
+                            FeatureKey = "exams"
+                        },
+                        new
+                        {
+                            PlanId = 3,
+                            FeatureKey = "expenses"
                         },
                         new
                         {
@@ -1910,6 +1946,11 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         new
                         {
                             PlanId = 1,
+                            FeatureKey = "theme_switcher"
+                        },
+                        new
+                        {
+                            PlanId = 3,
                             FeatureKey = "theme_switcher"
                         },
                         new

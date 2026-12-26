@@ -11,9 +11,12 @@ public class Plan
 
     public const int FullId = 2;
 
+    /// <summary>Between the two: added later, hence the id.</summary>
+    public const int StandardId = 3;
+
     public int Id { get; set; }
 
-    /// <summary>Stable identifier ("basic", "full"). Unique.</summary>
+    /// <summary>Stable identifier ("basic", "standard", "full"). Unique.</summary>
     public string Code { get; set; } = "";
 
     public string Name { get; set; } = "";

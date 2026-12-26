@@ -681,8 +681,8 @@ export interface MonthlyReport {
   teachers: MonthlyTeacherLine[];
 }
 
-/** 1 = basic, 2 = full. */
-export type FeatureTier = 1 | 2;
+/** The smallest plan with the feature: 1 = basic, 2 = full, 3 = standard. */
+export type FeatureTier = 1 | 2 | 3;
 
 export interface FeatureState {
   key: string;

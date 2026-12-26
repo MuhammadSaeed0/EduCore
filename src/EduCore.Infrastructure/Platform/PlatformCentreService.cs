@@ -79,9 +79,10 @@ public sealed partial class PlatformCentreService(
     AuditLog audit,
     PlatformBillingService billing)
 {
+    /// <summary>The plans, smallest first.</summary>
     public async Task<IReadOnlyList<PlanView>> PlansAsync(CancellationToken cancellationToken = default) =>
         await db.Plans.AsNoTracking()
-            .OrderBy(p => p.Id)
+            .OrderBy(p => p.Features.Count).ThenBy(p => p.Id)
             .Select(p => new PlanView(p.Id, p.Code, p.Name))
             .ToListAsync(cancellationToken);
 

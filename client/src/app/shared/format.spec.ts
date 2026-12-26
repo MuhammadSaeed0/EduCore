@@ -6,6 +6,7 @@ import {
   nextMonth,
   parseMoney,
   phoneSearchDigits,
+  planName,
   platformLevelName,
   roleName,
   toApiTime,
@@ -91,6 +92,14 @@ describe('format', () => {
     ]);
     expect(roleName('PlatformSuperAdmin')).toBe('صلاحية كاملة');
     expect(roleName('PlatformViewer')).toBe('مشاهدة فقط');
+  });
+
+  it('names the plans in Arabic', () => {
+    expect(['basic', 'standard', 'full'].map(planName)).toEqual([
+      'الأساسية',
+      'المتوسطة',
+      'الكاملة',
+    ]);
   });
 
   it('gives the next month, across the year end', () => {

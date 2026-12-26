@@ -19,7 +19,8 @@ internal sealed class PlanConfiguration : IEntityTypeConfiguration<Plan>
 
         builder.HasData(
             new Plan { Id = Plan.BasicId, Code = "basic", Name = "Basic" },
-            new Plan { Id = Plan.FullId, Code = "full", Name = "Full" });
+            new Plan { Id = Plan.FullId, Code = "full", Name = "Full" },
+            new Plan { Id = Plan.StandardId, Code = "standard", Name = "Standard" });
     }
 }
 
@@ -35,11 +36,17 @@ internal sealed class PlanFeatureConfiguration : IEntityTypeConfiguration<PlanFe
             .HasForeignKey(f => f.PlanId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Basic-tier features are in every plan; full-tier ones only in the full plan.
         builder.HasData(FeatureKeys.All.SelectMany(feature =>
-            (feature.Tier == FeatureTier.Basic ? new[] { Plan.BasicId, Plan.FullId } : [Plan.FullId])
-                .Select(planId => new PlanFeature { PlanId = planId, FeatureKey = feature.Key })));
+            PlansWith(feature.Tier).Select(planId => new PlanFeature { PlanId = planId, FeatureKey = feature.Key })));
     }
+
+    /// <summary>Each plan holds everything the smaller ones do.</summary>
+    private static int[] PlansWith(FeatureTier tier) => tier switch
+    {
+        FeatureTier.Basic => [Plan.BasicId, Plan.StandardId, Plan.FullId],
+        FeatureTier.Standard => [Plan.StandardId, Plan.FullId],
+        _ => [Plan.FullId],
+    };
 }
 
 internal sealed class CentreFeatureConfiguration : IEntityTypeConfiguration<CentreFeature>

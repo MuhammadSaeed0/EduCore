@@ -7,6 +7,9 @@ public enum FeatureTier
 
     /// <summary>Only in the full plan; off until the centre switches it on.</summary>
     Full = 2,
+
+    /// <summary>In the standard and full plans; off until the centre switches it on.</summary>
+    Standard = 3,
 }
 
 /// <param name="Key">Stable key stored in PlanFeatures and CentreFeatures.</param>
@@ -45,8 +48,8 @@ public static class FeatureKeys
         new(Billing, FeatureTier.Basic, OnByDefault: true, IsAvailable: true),
         new(MonthlyReport, FeatureTier.Basic, OnByDefault: true, IsAvailable: true),
         new(AuditLog, FeatureTier.Basic, OnByDefault: true, IsAvailable: true),
-        new(Exams, FeatureTier.Full, OnByDefault: false, IsAvailable: true),
-        new(Expenses, FeatureTier.Full, OnByDefault: false, IsAvailable: true),
+        new(Exams, FeatureTier.Standard, OnByDefault: false, IsAvailable: true),
+        new(Expenses, FeatureTier.Standard, OnByDefault: false, IsAvailable: true),
         new(TeacherPayroll, FeatureTier.Full, OnByDefault: false, IsAvailable: true),
         new(AdvancedBranding, FeatureTier.Full, OnByDefault: false, IsAvailable: true),
         new(ThemeSwitcher, FeatureTier.Basic, OnByDefault: false, IsAvailable: true, PlatformOnly: true),

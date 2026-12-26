@@ -140,7 +140,7 @@ public sealed class PlatformTests(ApiFixture fixture)
         Assert.Contains(centres, c => c.Slug == "suspended" && c.Status == CentreStatus.Suspended);
 
         var plans = await ReadAsync<List<PlanView>>(await admin.GetAsync("/api/platform/plans"));
-        Assert.Equal(["basic", "full"], plans.Select(p => p.Code));
+        Assert.Equal(["basic", "standard", "full"], plans.Select(p => p.Code));
 
         using var missing = await admin.GetAsync($"{Centres}/999999");
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
@@ -511,6 +511,42 @@ public sealed class PlatformTests(ApiFixture fixture)
     }
 
     // ---- A centre's features, switched by the platform ----------------------------------------
+
+    [Fact]
+    public async Task The_standard_plan_adds_exams_and_expenses_but_not_payroll_or_the_advanced_look()
+    {
+        using var admin = await AdminAsync();
+        var standard = (await ReadAsync<List<PlanView>>(await admin.GetAsync("/api/platform/plans"))).Single(p => p.Code == "standard");
+        var centre = await CreateCentreAsync(admin, NewSlug(), standard.Id);
+        Assert.Equal("standard", centre.PlanCode);
+        using var manager = await CentreManagerAsync(admin, centre);
+
+        var list = await ReadAsync<CentreFeatures>(await manager.GetAsync("/api/features"));
+        Assert.Equal([FeatureKeys.AdvancedBranding, FeatureKeys.TeacherPayroll], list.Features.Where(f => !f.InPlan).Select(f => f.Key).Order());
+        // What it adds starts off, like everything above the basic plan.
+        Assert.Equal([FeatureKeys.Attendance, FeatureKeys.AuditLog, FeatureKeys.Billing, FeatureKeys.MonthlyReport],
+            list.Features.Where(f => f.IsEnabled).Select(f => f.Key).Order());
+
+        foreach (var key in new[] { FeatureKeys.Exams, FeatureKeys.Expenses })
+        {
+            var on = await ReadAsync<FeatureState>(await manager.SendAsync(HttpMethod.Put, $"/api/features/{key}", new { enabled = true }));
+            Assert.True(on.IsEnabled);
+        }
+
+        // Neither the manager nor the platform can switch on what only the full plan has.
+        foreach (var key in new[] { FeatureKeys.TeacherPayroll, FeatureKeys.AdvancedBranding })
+        {
+            Assert.Equal(["not_in_plan"], await ErrorCodesAsync(
+                await manager.SendAsync(HttpMethod.Put, $"/api/features/{key}", new { enabled = true }), HttpStatusCode.Conflict, "key"));
+            Assert.Equal(["not_in_plan"], await ErrorCodesAsync(
+                await admin.SendAsync(HttpMethod.Put, $"{Centres}/{centre.Id}/features/{key}", new { enabled = true }), HttpStatusCode.Conflict, "key"));
+        }
+
+        using var exams = await manager.GetAsync("/api/exams");
+        Assert.Equal(HttpStatusCode.OK, exams.StatusCode);
+        using var payroll = await manager.GetAsync("/api/payroll");
+        Assert.Equal(HttpStatusCode.Forbidden, payroll.StatusCode);
+    }
 
     [Fact]
     public async Task Admins_see_and_switch_a_centres_features_within_its_plan()

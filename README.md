@@ -118,11 +118,11 @@ Billing rules that the database itself enforces:
 
 ## Plans and features
 
-Each centre has a plan (`Plans`: `basic`, `full`). Feature keys are defined in code
+Each centre has a plan (`Plans`: `basic`, `standard`, `full`, each holding all of the one before). Feature keys are defined in code
 (`FeatureKeys`); which plan includes which key is data (`PlanFeatures`). A centre manager may
 switch a feature of the plan on or off (`CentreFeatures`, `PUT /api/features/{key}`). A feature
 is on only when the centre is active, its plan includes the key, and the centre has not switched
-it off; full-plan features start off. Switching on a key outside the plan answers
+it off; features above the basic plan start off. Switching on a key outside the plan answers
 `409 not_in_plan`.
 
 | Key | Tier | Covers |
@@ -131,7 +131,8 @@ it off; full-plan features start off. Switching on a key outside the plan answer
 | `billing` | basic | charges, payments, receipts, balances, overdue report |
 | `monthly_report` | basic | the monthly report (also needs `billing`) |
 | `audit_log` | basic | the centre's view of its audit trail (`/audit`); entries are recorded either way and the platform admin still sees them |
-| `exams`, `expenses`, `teacher_payroll` | full | exams and results, expenses and profit, teacher payroll |
+| `exams`, `expenses` | standard | exams and results, expenses and profit |
+| `teacher_payroll` | full | teacher payroll |
 | `advanced_branding` | full | top navigation layout and a sign-in picture |
 | `theme_switcher` | basic | each user may pick, for their own browser, among the designs the platform allows (platform only, off by default) |
 
@@ -694,7 +695,7 @@ by default) answers `409 busy` without doing anything.
 
 ## Expenses and profit
 
-Full-plan feature `expenses`, off until the centre switches it on; managers only (employees get
+Feature `expenses` of the standard and full plans, off until the centre switches it on; managers only (employees get
 403 even with it on). `POST /api/expenses` records an expense: category (rent `1`, staff
 salaries `2`, utilities `3`, supplies `4`, marketing `5`, maintenance `6`, other `99`), amount in
 piasters (up to 1,000,000 EGP), date (today in Egypt by default, never in the future) and a
@@ -817,7 +818,7 @@ Teachers and the platform site have no bell.
 
 ## Exams
 
-Full-plan feature `exams`, off until the centre switches it on. Managers and employees set exams
+Feature `exams` of the standard and full plans, off until the centre switches it on. Managers and employees set exams
 and enter marks; only managers delete an exam.
 
 - **Exams** (`GET /api/exams?groupId`, `POST /api/exams`, `PUT/DELETE /api/exams/{id}`): one per

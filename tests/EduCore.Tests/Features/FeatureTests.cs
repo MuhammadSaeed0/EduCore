@@ -109,7 +109,7 @@ public sealed class FeatureTests(ApiFixture fixture)
         Assert.Equal("full", full.PlanCode);
         Assert.All(full.Features, f => Assert.True(f.InPlan));
         Assert.All(full.Features.Where(f => f.Tier == FeatureTier.Basic && !f.PlatformOnly), f => Assert.True(f.IsEnabled));
-        Assert.All(full.Features.Where(f => f.Tier == FeatureTier.Full), f => Assert.False(f.IsEnabled));
+        Assert.All(full.Features.Where(f => f.Tier != FeatureTier.Basic), f => Assert.False(f.IsEnabled));
 
         // The design switcher is in every plan but off until the platform switches it on.
         var switcher = full.Features.Single(f => f.Key == FeatureKeys.ThemeSwitcher);
@@ -120,7 +120,7 @@ public sealed class FeatureTests(ApiFixture fixture)
         using var mostakbal = await MostakbalManagerAsync();
         var basic = await ReadAsync<CentreFeatures>(await mostakbal.GetAsync("/api/features"));
         Assert.Equal("basic", basic.PlanCode);
-        Assert.All(basic.Features.Where(f => f.Tier == FeatureTier.Full), f => Assert.False(f.InPlan));
+        Assert.All(basic.Features.Where(f => f.Tier != FeatureTier.Basic), f => Assert.False(f.InPlan));
 
         var centre = await ReadAsync<CentreInfoResponse>(await alnoor.GetAsync("/api/centre"));
         Assert.Equal([FeatureKeys.Attendance, FeatureKeys.AuditLog, FeatureKeys.Billing, FeatureKeys.MonthlyReport], centre.Features.Order());
