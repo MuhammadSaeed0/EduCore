@@ -330,7 +330,7 @@ public sealed partial class ReminderService(
     public static bool IsReviewed(string? own, DateTime? reviewedAtUtc) => own is not null || reviewedAtUtc is not null;
 
     /// <summary>Line ends as "\n", without spaces at the ends of lines or of the whole text.</summary>
-    private static string Normalize(string? text) =>
+    internal static string Normalize(string? text) =>
         string.Join('\n', (text ?? "").Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n').Select(l => l.TrimEnd())).Trim();
 
     [GeneratedRegex("^01[0125][0-9]{8}$")]

@@ -120,6 +120,10 @@ public static class AuditActions
     public const string BillingPeriodRemoved = "platform.billing_period_removed";
     public const string BillingPaymentAdded = "platform.billing_payment_added";
     public const string BillingPaymentRemoved = "platform.billing_payment_removed";
+    public const string BillingReminderSent = "platform.billing_reminder_sent";
+
+    /// <summary>What receipts and renewal reminders say (no centre): recorded in the platform's trail.</summary>
+    public const string BillingSettingsSet = "platform.billing_settings_set";
 
     /// <summary>The areas the trail can be filtered by.</summary>
     public static IReadOnlySet<string> Areas { get; } =

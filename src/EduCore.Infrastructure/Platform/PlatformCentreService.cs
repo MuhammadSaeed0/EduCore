@@ -16,7 +16,8 @@ public sealed record PlanView(int Id, string Code, string Name);
 
 /// <summary>
 /// One centre in the platform's list. <see cref="Limits"/> has every limit kind in registry order
-/// with what the centre uses of it, the same figures as its limits tab.
+/// with what the centre uses of it, the same figures as its limits tab. <see cref="Subscription"/>
+/// is where it stands with the platform, the same state as the billing page.
 /// </summary>
 public sealed record CentreSummary(
     int Id,
@@ -27,7 +28,8 @@ public sealed record CentreSummary(
     string PlanName,
     string? PrimaryHostName,
     IReadOnlyList<CentreLimitUsage> Limits,
-    DateTime? LastActivityUtc);
+    DateTime? LastActivityUtc,
+    CentreStanding Subscription);
 
 public sealed record DomainView(int Id, string HostName, bool IsPrimary);
 
@@ -74,7 +76,8 @@ public sealed partial class PlatformCentreService(
     PlatformHosts platformHosts,
     UserAccountService accounts,
     IServiceScopeFactory scopeFactory,
-    AuditLog audit)
+    AuditLog audit,
+    PlatformBillingService billing)
 {
     public async Task<IReadOnlyList<PlanView>> PlansAsync(CancellationToken cancellationToken = default) =>
         await db.Plans.AsNoTracking()

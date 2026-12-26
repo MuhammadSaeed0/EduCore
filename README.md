@@ -218,6 +218,9 @@ controller's `[PlatformOnly]` filter checks again. On a platform host, centre AP
 | `POST centres/{id}/managers`, `POST …/managers/{userId}/password` | a manager account with a temporary password; reset one (see [Temporary passwords](#temporary-passwords)) |
 | `GET centres/{id}/features`, `PUT centres/{id}/features/{key}` | the centre's features, switched on or off for it within its plan (same rules as the manager's switch, recorded as a platform action) |
 | `GET centres/{id}/limits`, `PUT centres/{id}/limits` | the centre's limits with current usage; set a value or unlimited per key (see [Centre limits](#centre-limits)) |
+| `GET billing`, `GET centres/{id}/billing`, `POST/PUT/DELETE …/billing/periods`, `POST/DELETE …/billing/payments` | what the platform bills each centre: periods, payments, what is owed (see [Centre subscriptions](#centre-subscriptions)) |
+| `GET centres/{id}/billing/payments/{paymentId}`, `POST centres/{id}/billing/reminder` | a payment's receipt; the WhatsApp renewal reminder |
+| `GET billing/settings`, `PUT billing/settings` | the name on receipts and the reminder's wording (`PlatformSuperAdmin` only) |
 | `GET branding`, `PUT branding`, `PUT/DELETE branding/{logo\|login-image}` | the platform site's own look (`PlatformSuperAdmin` only, see [Platform settings](#platform-settings)) |
 | `GET branding/view`, `GET branding/{logo\|login-image}` | the platform's look as the site applies it; anonymous, platform hosts only |
 | `GET accounts`, `POST accounts`, `PUT accounts/{id}`, `PUT accounts/{id}/active`, `POST accounts/{id}/password`, `DELETE accounts/{id}` | the platform's own accounts (`PlatformAccountsController`, full access only, see [Platform roles](#platform-roles)) |
@@ -271,6 +274,39 @@ locks the forms for them too, but that is only for the eye.
 Roles are read from the sign-in cookie. A new level, a deactivation or a new password changes the
 account's security stamp, so its open sessions end at the next stamp check (two minutes) and it
 signs in again with what it now has.
+
+## Centre subscriptions
+
+What each centre pays the platform (`PlatformBillingService`): subscription periods that never
+overlap (`409 overlaps`), and payments. Payments are not tied to periods; what is owed is every period
+started so far less every payment. Nothing here suspends a centre: a subscription that ends only
+shows. Centres have no way to any of it, and their own trail leaves out the `platform.billing_*`
+actions.
+
+- **State** (`CoverOf`, one place): none, active, ending within 14 days, expired, or not started.
+  The billing page, the subscription tab and the centres list (`subscription` in `GET centres`)
+  all read it. The centres list shows a badge only for "ending" and "expired", linking to the
+  centre's subscription tab.
+- **Renewal** (`renewal` in `GET centres/{id}/billing`): the last period again, same plan, price
+  and length, from the day after the last recorded period ends. A length of whole months stays
+  whole months; any other length is repeated in days. "تجديد" in the billing list
+  (`/centres/{id}?tab=billing&renew=1`) and on the tab puts it in the new-period form, where one
+  click saves it or any value can be changed first. For a centre that expired long ago the start
+  offered is therefore in the past.
+- **Receipt** (`/centres/{id}/payments/{paymentId}`, one A4 page): the payment's id is its number.
+  The periods it covers are worked out when it is opened, the centre's payments paying its periods
+  oldest first; anything beyond them reads "paid ahead". So changing older periods or payments can
+  change what a reprint says. It has the platform's logo and receipt footer, and the issuer's name
+  from the settings ("إدارة المنصة" until one is written). The payment's notes are not printed.
+- **Reminder**: opens WhatsApp with the message typed in, to the centre's active owner, or else
+  another active manager with a mobile (`409 no_manager_mobile`), never to the centre's own number.
+  `409 no_subscription` without a period. Recorded as `platform.billing_reminder_sent`; whether it
+  was sent is up to the person.
+- **Settings** (`PlatformBillingSettings`, one row, on `/platform-settings`): the issuer's name and
+  the reminder's wording with its placeholders; a blank wording goes back to the default. Recorded
+  as `platform.billing_settings_set`.
+
+View-only platform accounts see all of it, receipts included, and get none of the buttons.
 
 ## Centre limits
 

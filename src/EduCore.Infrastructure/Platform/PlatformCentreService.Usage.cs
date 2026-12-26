@@ -14,7 +14,8 @@ public sealed partial class PlatformCentreService
 
     /// <summary>
     /// Every centre with its plan, primary domain, what it uses of each limit, its limits and its
-    /// own latest action (platform actions on it do not count), in one query.
+    /// own latest action (platform actions on it do not count), in one query, and where its
+    /// subscription stands, in a second one.
     /// <para>
     /// The platform host resolves no centre, so the tenant filter would match nothing here: this
     /// is the one reviewed place that sets it aside (listed in TenantIsolationDataTests). It
@@ -60,6 +61,8 @@ public sealed partial class PlatformCentreService
             })
             .ToListAsync(cancellationToken);
 
+        var standings = await billing.StandingsAsync(cancellationToken);
+        var none = new CentreStanding(SubscriptionState.None, null);
         return rows.Select(r =>
         {
             var usage = new Dictionary<string, int>
@@ -82,7 +85,7 @@ public sealed partial class PlatformCentreService
             var limits = LimitKeys.All
                 .Select(d => new CentreLimitUsage(d.Key, d.Name, usage[d.Key], caps.TryGetValue(d.Key, out var cap) ? cap : null))
                 .ToList();
-            return new CentreSummary(r.Id, r.Slug, r.Name, r.Status, r.PlanCode, r.PlanName, r.Host, limits, r.LastActivityUtc);
+            return new CentreSummary(r.Id, r.Slug, r.Name, r.Status, r.PlanCode, r.PlanName, r.Host, limits, r.LastActivityUtc, standings.GetValueOrDefault(r.Id, none));
         }).ToList();
     }
 }

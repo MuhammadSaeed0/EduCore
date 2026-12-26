@@ -58,6 +58,11 @@ export const routes: Routes = [
           import('./features/platform/centre-detail.page').then((m) => m.PlatformCentreDetailPage),
       },
       {
+        path: 'centres/:id/payments/:paymentId',
+        loadComponent: () =>
+          import('./features/platform/centre-receipt.page').then((m) => m.CentreReceiptPage),
+      },
+      {
         path: 'billing',
         loadComponent: () =>
           import('./features/platform/billing.page').then((m) => m.PlatformBillingPage),

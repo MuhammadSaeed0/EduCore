@@ -33,6 +33,9 @@ public sealed class CentreLocks(EduCoreDbContext db, ITenantContext tenant, Cent
     /// <summary>The offline copy's key, codes and file (see <see cref="RunPlatformAsync"/>).</summary>
     public const string OfflineCopies = "offline";
 
+    /// <summary>What the platform writes on receipts and renewal reminders (see <see cref="RunPlatformAsync"/>).</summary>
+    public const string BillingSettings = "billing-settings";
+
     /// <summary>
     /// Runs <paramref name="work"/> in a new transaction holding the centre's lock. The tracked
     /// entities are cleared first, so the work loads what it needs. When the lock is not granted

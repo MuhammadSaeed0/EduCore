@@ -137,6 +137,7 @@ describe('platform billing', () => {
         'انتهى منذ 3 أيام',
         'مدفوع مقدمًا 200 ج.م',
         '01/12/2026 · 500 ج.م',
+        'تجديد',
       ],
       [
         'سنتر المستقبل ينتهي خلال 14 يومًا',
@@ -145,9 +146,18 @@ describe('platform billing', () => {
         'باقي 10 أيام',
         '1,000 ج.م',
         'لا يوجد',
+        'تجديد',
       ],
-      ['سنتر النور', 'الأساسية', '01/02/2027', 'باقي 40 يومًا', '0 ج.م', '01/12/2026 · 500 ج.م'],
-      ['سنتر جديد بدون اشتراك', 'الأساسية', '—', '—', '0 ج.م', 'لا يوجد'],
+      [
+        'سنتر النور',
+        'الأساسية',
+        '01/02/2027',
+        'باقي 40 يومًا',
+        '0 ج.م',
+        '01/12/2026 · 500 ج.م',
+        'تجديد',
+      ],
+      ['سنتر جديد بدون اشتراك', 'الأساسية', '—', '—', '0 ج.م', 'لا يوجد', ''],
     ]);
     expect(el.querySelector('tr[data-centre="3"] .pill')!.classList).toContain('negative');
     expect(el.querySelector('tr[data-centre="2"] .pill')!.classList).toContain('warning');
@@ -176,6 +186,15 @@ describe('platform billing', () => {
         coveredUntil: '2027-01-01',
         owedPiasters: 30000,
       }),
+      renewal: {
+        planId: 1,
+        planCode: 'basic',
+        pricePiasters: 50000,
+        startsOn: '2027-01-02',
+        endsOn: '2027-02-01',
+        months: 1,
+        days: 31,
+      },
       periods: [
         {
           id: 7,
@@ -250,7 +269,8 @@ describe('platform billing', () => {
         '500 ج.م',
         'شهري',
       ]);
-      expect(rows(el.querySelector('table.centre-payments')!)[0].length).toBe(5);
+      // The receipt is theirs to open too.
+      expect(rows(el.querySelector('table.centre-payments')!)[0].slice(5)).toEqual(['إيصال']);
       expect(el.querySelector('form')).toBeNull();
       expect(el.querySelector('button')).toBeNull();
     });

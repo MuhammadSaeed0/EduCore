@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BillingOverview, CentreBillingRow, SubscriptionState } from '../../core/api/models';
 import { PlatformApi } from '../../core/api/platform.api';
+import { AuthService } from '../../core/auth.service';
 import { CardLabelsDirective } from '../../shared/card-labels';
 import { readApiFailure } from '../../shared/errors';
 import { countOf, formatDate, formatMoney, planName } from '../../shared/format';
@@ -17,7 +18,7 @@ export const subscriptionBadges: Record<SubscriptionState, { text: string; tone:
   };
 
 /** "10 أيام باقية", "باقي يوم واحد", "انتهى منذ 3 أيام", "ينتهي اليوم". */
-export function daysLeftText(row: CentreBillingRow): string {
+export function daysLeftText(row: Pick<CentreBillingRow, 'daysLeft'>): string {
   const days = row.daysLeft;
   if (days === null) {
     return '—';
@@ -92,6 +93,9 @@ type Filter = 'all' | 'attention' | 'expired' | 'none';
           <th scope="col">الأيام</th>
           <th scope="col">المستحق</th>
           <th scope="col">آخر دفعة</th>
+          @if (!readOnly()) {
+            <th scope="col"><span class="visually-hidden">إجراءات</span></th>
+          }
         </tr>
       </thead>
       <tbody>
@@ -118,10 +122,23 @@ type Filter = 'all' | 'attention' | 'expired' | 'none';
                 لا يوجد
               }
             </td>
+            @if (!readOnly()) {
+              <td [class.row-actions]="r.state !== 0">
+                @if (r.state !== 0) {
+                  <a
+                    class="button renew"
+                    [routerLink]="['/centres', r.centreId]"
+                    [queryParams]="{ tab: 'billing', renew: 1 }"
+                    [attr.aria-label]="'تجديد اشتراك ' + r.name"
+                    >تجديد</a
+                  >
+                }
+              </td>
+            }
           </tr>
         } @empty {
           <tr class="empty">
-            <td colspan="6">
+            <td [attr.colspan]="readOnly() ? 6 : 7">
               {{ overview() === null ? 'جاري التحميل…' : 'لا توجد سناتر بهذا الوصف.' }}
             </td>
           </tr>
@@ -132,6 +149,8 @@ type Filter = 'all' | 'attention' | 'expired' | 'none';
 })
 export class PlatformBillingPage implements OnInit {
   private readonly api = inject(PlatformApi);
+  /** A view-only account is offered no renewal; the API refuses its changes anyway. */
+  protected readonly readOnly = inject(AuthService).isPlatformViewer;
 
   protected readonly overview = signal<BillingOverview | null>(null);
   protected readonly error = signal<string | null>(null);

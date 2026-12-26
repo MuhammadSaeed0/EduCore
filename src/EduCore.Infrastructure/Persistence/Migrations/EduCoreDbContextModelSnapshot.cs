@@ -1829,6 +1829,30 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EduCore.Domain.PlatformBilling.PlatformBillingSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<string>("IssuerName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("ReminderTemplate")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PlatformBillingSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_PlatformBillingSettings_Single", "[Id] = 1");
+                        });
+                });
+
             modelBuilder.Entity("EduCore.Domain.Students.Enrollment", b =>
                 {
                     b.Property<int>("Id")

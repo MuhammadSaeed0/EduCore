@@ -449,7 +449,12 @@ function readTab(value: string | null): CentreTab {
             </section>
           }
           @case ('billing') {
-            <app-centre-billing [centreId]="c.id" [readOnly]="readOnly()" />
+            <app-centre-billing
+              [centreId]="c.id"
+              [readOnly]="readOnly()"
+              [renew]="renew()"
+              (renewOpened)="renewOpened()"
+            />
           }
           @case ('features') {
             <app-features-editor
@@ -506,6 +511,12 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
     { initialValue: readTab(this.route.snapshot.queryParamMap.get('tab')) },
   );
 
+  /** `?renew=1`, from the billing list: open the renewal with the subscription tab. */
+  protected readonly renew = toSignal(
+    this.route.queryParamMap.pipe(map((params) => params.get('renew') === '1')),
+    { initialValue: this.route.snapshot.queryParamMap.get('renew') === '1' },
+  );
+
   protected readonly centre = signal<PlatformCentre | null>(null);
   protected readonly plans = signal<PlatformPlan[]>([]);
   protected readonly busy = signal(false);
@@ -550,6 +561,16 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
 
   protected plan(code: string): string {
     return planName(code);
+  }
+
+  /** Out of the address once open, so a reload or another tab does not open it again. */
+  protected renewOpened(): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { renew: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   saveDetails(c: PlatformCentre): void {

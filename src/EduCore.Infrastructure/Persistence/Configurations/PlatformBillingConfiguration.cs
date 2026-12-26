@@ -49,3 +49,15 @@ internal sealed class CentrePaymentConfiguration : IEntityTypeConfiguration<Cent
         builder.HasIndex(p => p.PaidOn);
     }
 }
+
+internal sealed class PlatformBillingSettingsConfiguration : IEntityTypeConfiguration<PlatformBillingSettings>
+{
+    public void Configure(EntityTypeBuilder<PlatformBillingSettings> builder)
+    {
+        builder.ToTable("PlatformBillingSettings", t => t.HasCheckConstraint("CK_PlatformBillingSettings_Single", $"[Id] = {PlatformBillingSettings.SingleId}"));
+        builder.Property(s => s.Id).ValueGeneratedNever();
+        builder.Property(s => s.IssuerName).HasMaxLength(PlatformBillingSettings.IssuerNameMaxLength);
+        builder.Property(s => s.ReminderTemplate).HasMaxLength(PlatformBillingSettings.ReminderTemplateMaxLength);
+        builder.Property(s => s.UpdatedAtUtc).HasColumnType("datetime2(0)");
+    }
+}

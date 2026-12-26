@@ -198,6 +198,12 @@ public static class ErrorCodes
     /// <summary>Neither the guardian nor the student has a mobile number WhatsApp can reach.</summary>
     public const string NoMobile = "no_mobile";
 
+    /// <summary>No active manager of the centre has a mobile WhatsApp can reach.</summary>
+    public const string NoManagerMobile = "no_manager_mobile";
+
+    /// <summary>The centre has no subscription period yet, so there is nothing to renew.</summary>
+    public const string NoSubscription = "no_subscription";
+
     /// <summary>The private key is not the one customers' offline copies trust.</summary>
     public const string WrongKey = "wrong_key";
 

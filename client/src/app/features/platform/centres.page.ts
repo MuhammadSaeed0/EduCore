@@ -7,6 +7,7 @@ import { AuthService } from '../../core/auth.service';
 import { CentreLimitUsage, PlatformCentreSummary } from '../../core/api/models';
 import { readApiFailure } from '../../shared/errors';
 import { centreStatusNames, formatDateTime, planName } from '../../shared/format';
+import { daysLeftText } from './billing.page';
 
 /** A limit with a cap that the centre has used 90% of or more (a cap of 0 counts as reached). */
 export function isNearLimit(limit: CentreLimitUsage): boolean {
@@ -16,7 +17,8 @@ export function isNearLimit(limit: CentreLimitUsage): boolean {
 /**
  * All centres on the platform: plan, status, primary domain, how many active students, groups
  * and accounts each has against its limits, and its latest own action. A centre at 90% or more
- * of any limit is marked, with the limits named.
+ * of any limit is marked, with the limits named, and so is one whose subscription ends within 14
+ * days or has expired.
  */
 @Component({
   selector: 'app-platform-centres-page',
@@ -70,6 +72,15 @@ export function isNearLimit(limit: CentreLimitUsage): boolean {
               <a [routerLink]="['/centres', c.id]">{{ c.name }}</a>
               @if (names.length) {
                 <span class="pill warning near-note">قارب الحد: {{ names.join('، ') }}</span>
+              }
+              @if (c.subscription.state === 2 || c.subscription.state === 3) {
+                <a
+                  class="pill subscription-note"
+                  [class]="c.subscription.state === 3 ? 'negative' : 'warning'"
+                  [routerLink]="['/centres', c.id]"
+                  [queryParams]="{ tab: 'billing' }"
+                  >الاشتراك: {{ daysLeft(c) }}</a
+                >
               }
             </td>
             <td class="phone-head" [attr.data-status]="c.status">{{ statusNames[c.status] }}</td>
@@ -127,6 +138,10 @@ export class PlatformCentresPage implements OnInit {
         this.error.set(readApiFailure(error).general);
       },
     });
+  }
+
+  protected daysLeft(c: PlatformCentreSummary): string {
+    return daysLeftText(c.subscription);
   }
 
   protected plan(code: string): string {

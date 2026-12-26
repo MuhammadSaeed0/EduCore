@@ -123,6 +123,7 @@ describe('platform pages', () => {
         primaryHostName: 'alnoor.com',
         limits: limitsOf({ students: [24, 50], groups: [6, null], staff: [3, 5] }),
         lastActivityUtc: '2026-12-14T08:05:00Z',
+        subscription: { state: 1, daysLeft: 40 },
       },
       {
         id: 6,
@@ -134,6 +135,7 @@ describe('platform pages', () => {
         primaryHostName: null,
         limits: limitsOf(),
         lastActivityUtc: null,
+        subscription: { state: 1, daysLeft: 40 },
       },
     ];
     http.expectOne('/api/platform/centres').flush(list);
@@ -197,6 +199,7 @@ describe('platform pages', () => {
       primaryHostName: null,
       limits,
       lastActivityUtc: null,
+      subscription: { state: 1, daysLeft: 40 },
     });
     http.expectOne('/api/platform/centres').flush([
       // 45 of 50 is 90%; payments are not a column, yet are named.

@@ -3,8 +3,11 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   BillingOverview,
+  BillingSettings,
+  BillingSettingsInput,
   CentreBilling,
   CentrePlatformPaymentInput,
+  CentreReceipt,
   CentreStatus,
   NewPlatformCentre,
   NewPlatformManager,
@@ -14,6 +17,7 @@ import {
   PlatformManager,
   PlatformManagerInput,
   PlatformPlan,
+  RenewalReminder,
   SubscriptionPeriodInput,
   TemporaryPassword,
 } from './models';
@@ -144,5 +148,26 @@ export class PlatformApi {
     return this.http.delete<CentreBilling>(
       `${this.base}/centres/${id}/billing/payments/${paymentId}`,
     );
+  }
+
+  centreReceipt(id: number, paymentId: number): Observable<CentreReceipt> {
+    return this.http.get<CentreReceipt>(`${this.base}/centres/${id}/billing/payments/${paymentId}`);
+  }
+
+  /**
+   * Prepares the renewal reminder for the centre's manager and records it. Refused (409) with
+   * `no_subscription` or `no_manager_mobile`.
+   */
+  remindToRenew(id: number): Observable<RenewalReminder> {
+    return this.http.post<RenewalReminder>(`${this.base}/centres/${id}/billing/reminder`, null);
+  }
+
+  /** Super admins only, like saving them. */
+  billingSettings(): Observable<BillingSettings> {
+    return this.http.get<BillingSettings>(`${this.base}/billing/settings`);
+  }
+
+  setBillingSettings(input: BillingSettingsInput): Observable<BillingSettings> {
+    return this.http.put<BillingSettings>(`${this.base}/billing/settings`, input);
   }
 }

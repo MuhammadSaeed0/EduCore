@@ -74,7 +74,9 @@ public sealed record CentrePaymentView(
     string? Notes,
     string RecordedByName);
 
-public sealed record CentreBilling(CentreBillingRow Summary, IReadOnlyList<SubscriptionView> Periods, IReadOnlyList<CentrePaymentView> Payments);
+/// <param name="Renewal">The next period to offer; null while the centre has none to repeat.</param>
+public sealed record CentreBilling(
+    CentreBillingRow Summary, RenewalOffer? Renewal, IReadOnlyList<SubscriptionView> Periods, IReadOnlyList<CentrePaymentView> Payments);
 
 public sealed record SubscriptionInput(int? PlanId, int? PricePiasters, DateOnly? StartsOn, DateOnly? EndsOn, string? Notes);
 
@@ -85,7 +87,7 @@ public sealed record CentrePaymentInput(int? AmountPiasters, DateOnly? PaidOn, P
 /// Platform administration only; nothing here is ever shown to a centre, and nothing is
 /// suspended automatically. Every change is recorded in the centre's platform trail.
 /// </summary>
-public sealed class PlatformBillingService(EduCoreDbContext db, CentreClock clock, AuditLog audit)
+public sealed partial class PlatformBillingService(EduCoreDbContext db, CentreClock clock, AuditLog audit, CentreLocks locks)
 {
     /// <summary>A period ending within this many days is flagged.</summary>
     public const int EndingSoonDays = 14;
@@ -99,6 +101,9 @@ public sealed class PlatformBillingService(EduCoreDbContext db, CentreClock cloc
     private sealed record PeriodData(int CentreId, int Id, int PlanId, string PlanCode, int PricePiasters, DateOnly StartsOn, DateOnly EndsOn, string? Notes);
 
     private sealed record PaymentData(int CentreId, int AmountPiasters, DateOnly PaidOn);
+
+    /// <summary>What the centre's periods cover today. <see cref="Anchor"/> is the period in force, or else the nearest.</summary>
+    private sealed record Cover(SubscriptionState State, PeriodData? Anchor, DateOnly? Until, int? DaysLeft);
 
     public async Task<BillingOverview> OverviewAsync(CancellationToken cancellationToken = default)
     {
@@ -143,6 +148,7 @@ public sealed class PlatformBillingService(EduCoreDbContext db, CentreClock cloc
             [.. payments.Select(p => new PaymentData(centreId, p.AmountPiasters, p.PaidOn))], clock.Today);
         return Result<CentreBilling>.Ok(new CentreBilling(
             summary,
+            RenewalOf(periods),
             [.. periods.OrderByDescending(p => p.StartsOn).Select(p => new SubscriptionView(p.Id, p.PlanId, p.PlanCode, p.PricePiasters, p.StartsOn, p.EndsOn, p.Notes))],
             payments));
     }
@@ -252,10 +258,8 @@ public sealed class PlatformBillingService(EduCoreDbContext db, CentreClock cloc
         return await ForCentreAsync(centreId, cancellationToken);
     }
 
-    /// <summary>Where a centre stands today, from its periods and payments.</summary>
-    private static CentreBillingRow Row(
-        int id, string slug, string name, CentreStatus status, string planCode,
-        IReadOnlyList<PeriodData> periods, IReadOnlyList<PaymentData> payments, DateOnly today)
+    /// <summary>The state every page shows (billing page, subscription tab, centres list), from the periods alone.</summary>
+    private static Cover CoverOf(IReadOnlyList<PeriodData> periods, DateOnly today)
     {
         var ordered = periods.OrderBy(p => p.StartsOn).ToList();
         var current = ordered.LastOrDefault(p => p.StartsOn <= today && p.EndsOn >= today);
@@ -284,13 +288,21 @@ public sealed class PlatformBillingService(EduCoreDbContext db, CentreClock cloc
             : current is not null ? (daysLeft <= EndingSoonDays ? SubscriptionState.EndingSoon : SubscriptionState.Active)
             : next is not null ? SubscriptionState.Upcoming
             : SubscriptionState.Expired;
+        return new Cover(state, anchor, until, daysLeft);
+    }
 
-        var started = ordered.Where(p => p.StartsOn <= today).Sum(p => (long)p.PricePiasters);
+    /// <summary>Where a centre stands today, from its periods and payments.</summary>
+    private static CentreBillingRow Row(
+        int id, string slug, string name, CentreStatus status, string planCode,
+        IReadOnlyList<PeriodData> periods, IReadOnlyList<PaymentData> payments, DateOnly today)
+    {
+        var cover = CoverOf(periods, today);
+        var started = periods.Where(p => p.StartsOn <= today).Sum(p => (long)p.PricePiasters);
         var paid = payments.Sum(p => (long)p.AmountPiasters);
         var last = payments.OrderByDescending(p => p.PaidOn).FirstOrDefault();
         return new CentreBillingRow(
-            id, slug, name, status, planCode, state,
-            anchor?.PlanCode, anchor?.PricePiasters, until, daysLeft,
+            id, slug, name, status, planCode, cover.State,
+            cover.Anchor?.PlanCode, cover.Anchor?.PricePiasters, cover.Until, cover.DaysLeft,
             (int)Math.Clamp(started - paid, int.MinValue, int.MaxValue),
             last?.PaidOn, last?.AmountPiasters);
     }

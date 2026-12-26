@@ -607,6 +607,8 @@ export interface PlatformCentreSummary {
   limits: CentreLimitUsage[];
   /** The centre's own latest recorded action (not the platform's); null when none yet. */
   lastActivityUtc: string | null;
+  /** Where the centre stands with the platform today. */
+  subscription: { state: SubscriptionState; daysLeft: number | null };
 }
 
 /** What a centre uses of one limit; `value` is null while unlimited. */
@@ -912,8 +914,22 @@ export interface CentrePlatformPayment {
   recordedByName: string;
 }
 
+/** The period that would renew a centre: the last one again, from the day after it ends. */
+export interface RenewalOffer {
+  planId: number;
+  planCode: string;
+  pricePiasters: number;
+  startsOn: string;
+  endsOn: string;
+  /** The length in whole months; null when it is not, and `days` is then the length. */
+  months: number | null;
+  days: number;
+}
+
 export interface CentreBilling {
   summary: CentreBillingRow;
+  /** Null until the centre has a period. */
+  renewal: RenewalOffer | null;
   periods: SubscriptionPeriod[];
   payments: CentrePlatformPayment[];
 }
@@ -932,4 +948,50 @@ export interface CentrePlatformPaymentInput {
   method: PaymentMethod;
   reference: string | null;
   notes: string | null;
+}
+
+/** What a centre is given for a payment it made to the platform. */
+export interface CentreReceipt {
+  number: number;
+  issuerName: string | null;
+  centreName: string;
+  centrePhone: string | null;
+  centreAddress: string | null;
+  amountPiasters: number;
+  paidOn: string;
+  method: PaymentMethod;
+  reference: string | null;
+  recordedByName: string;
+  /** The periods the payment went to, oldest first, and how much of it. */
+  periods: {
+    planCode: string;
+    startsOn: string;
+    endsOn: string;
+    pricePiasters: number;
+    amountPiasters: number;
+  }[];
+  /** What is left of it once every recorded period is paid. */
+  aheadPiasters: number;
+}
+
+/** A renewal reminder ready to open in WhatsApp. */
+export interface RenewalReminder {
+  phone: string;
+  text: string;
+  managerName: string;
+}
+
+export interface BillingSettingsInput {
+  issuerName: string | null;
+  /** Blank goes back to the default wording. */
+  template: string;
+}
+
+/** The name on centres' receipts and the wording of the renewal reminder. */
+export interface BillingSettings {
+  issuerName: string | null;
+  template: string;
+  isDefault: boolean;
+  defaultTemplate: string;
+  placeholders: string[];
 }

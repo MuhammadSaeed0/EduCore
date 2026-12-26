@@ -39,7 +39,28 @@ public sealed class PlatformBillingController(PlatformBillingService billing) : 
     public async Task<ActionResult<CentreBilling>> AddPayment(int id, CentrePaymentInput request, CancellationToken cancellationToken) =>
         FromResult(await billing.AddPaymentAsync(id, request, CurrentActor(), cancellationToken), created: true);
 
+    /// <summary>The payment's receipt, to print for the centre.</summary>
+    [HttpGet("centres/{id:int}/billing/payments/{paymentId:int}")]
+    public async Task<ActionResult<CentreReceipt>> Receipt(int id, int paymentId, CancellationToken cancellationToken) =>
+        FromResult(await billing.ReceiptAsync(id, paymentId, cancellationToken));
+
     [HttpDelete("centres/{id:int}/billing/payments/{paymentId:int}")]
     public async Task<ActionResult<CentreBilling>> RemovePayment(int id, int paymentId, CancellationToken cancellationToken) =>
         FromResult(await billing.RemovePaymentAsync(id, paymentId, cancellationToken));
+
+    /// <summary>The renewal reminder for the centre's manager, recorded as opened in WhatsApp.</summary>
+    [HttpPost("centres/{id:int}/billing/reminder")]
+    public async Task<ActionResult<RenewalReminder>> Remind(int id, CancellationToken cancellationToken) =>
+        FromResult(await billing.RemindAsync(id, cancellationToken));
+
+    // ---- What receipts and reminders say: platform super admins, like the platform's other settings ----
+
+    [HttpGet("billing/settings")]
+    [Authorize(Roles = Roles.PlatformSuperAdmin)]
+    public Task<BillingSettingsView> Settings(CancellationToken cancellationToken) => billing.SettingsAsync(cancellationToken);
+
+    [HttpPut("billing/settings")]
+    [Authorize(Roles = Roles.PlatformSuperAdmin)]
+    public async Task<ActionResult<BillingSettingsView>> SetSettings(BillingSettingsInput request, CancellationToken cancellationToken) =>
+        FromResult(await billing.SetSettingsAsync(request, cancellationToken));
 }

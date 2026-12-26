@@ -165,6 +165,8 @@ public static class ExportNames
         ["platform.billing_period_removed"] = "حذف فترة اشتراك",
         ["platform.billing_payment_added"] = "تسجيل دفعة من السنتر",
         ["platform.billing_payment_removed"] = "حذف دفعة من السنتر",
+        ["platform.billing_reminder_sent"] = "تذكير بتجديد الاشتراك",
+        ["platform.billing_settings_set"] = "تعديل بيانات إيصالات السناتر ورسالة التجديد",
         ["platform.account_added"] = "إضافة حساب منصة",
         ["platform.account_updated"] = "تعديل حساب منصة",
         ["platform.account_password_set"] = "إعادة تعيين كلمة مرور حساب منصة",

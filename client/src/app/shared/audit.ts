@@ -111,6 +111,8 @@ export const actionNames: Record<string, string> = {
   'platform.billing_period_removed': 'حذف فترة اشتراك',
   'platform.billing_payment_added': 'تسجيل دفعة من السنتر',
   'platform.billing_payment_removed': 'حذف دفعة من السنتر',
+  'platform.billing_reminder_sent': 'تذكير بتجديد الاشتراك',
+  'platform.billing_settings_set': 'تعديل بيانات إيصالات السناتر ورسالة التجديد',
   'platform.account_added': 'إضافة حساب منصة',
   'platform.account_updated': 'تعديل حساب منصة',
   'platform.account_deactivated': 'إيقاف حساب منصة',
@@ -412,6 +414,10 @@ function describe(item: AuditItem): string {
       ]
         .filter(Boolean)
         .join('، ');
+    case 'platform.billing_reminder_sent':
+      return `${text(d['fullName'])}، مغطى حتى ${formatDate(text(d['coveredUntil']) || null)}`;
+    case 'platform.billing_settings_set':
+      return text(d['issuerName']);
     case 'platform.offline_code_made':
       return text(d['name']);
     case 'platform.offline_codes_imported':

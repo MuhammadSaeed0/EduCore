@@ -1360,8 +1360,16 @@ table.data tr.archived td {
 }
 
 /* The gap follows a button, so one that wraps to a second line still starts at the edge. */
-.row-actions > :is(button, .button):not(:last-child) {
+.row-actions > :is(button, .button, .link):not(:last-child) {
   margin-inline-end: 0.75rem;
+}
+
+/* A link among a row's actions looks like the text buttons beside it. */
+table.data td.row-actions a.link {
+  align-self: center;
+  color: var(--link);
+  font-weight: 400;
+  text-decoration: underline;
 }
 
 /* Accounts: a row's buttons share lines instead of squeezing the name and the login, and an
@@ -2225,6 +2233,11 @@ tr.inline-edit td {
 
   .receipt.thermal {
     border: 0;
+  }
+
+  /* As wide as the page: a hair inside it, or the edge cuts the frame. */
+  .centre-receipt {
+    margin-inline: 1px;
   }
 
   .layout,
@@ -3130,7 +3143,7 @@ table.data td {
 
 /* The platform's list of centres: a centre at 90% or more of a limit names it under the centre,
    and the figure that is close is marked too. */
-.centres-list .near-note {
+.centres-list :is(.near-note, .subscription-note) {
   display: block;
   width: fit-content;
   margin-top: 0.25rem;
@@ -3332,7 +3345,7 @@ table.import-table tr.import-bad td {
     white-space: normal;
   }
 
-  table.cards-on-phone td.row-actions > :is(button, .button):not(:last-child) {
+  table.cards-on-phone td.row-actions > :is(button, .button, .link):not(:last-child) {
     margin-inline-end: 0;
   }
 }

@@ -1,9 +1,23 @@
-import { Component, OnInit, WritableSignal, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  OnInit,
+  WritableSignal,
+  afterNextRender,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { RouterLink } from '@angular/router';
 import {
   CentreBilling,
   CentrePlatformPayment,
   PaymentMethod,
   PlatformPlan,
+  RenewalOffer,
   SubscriptionPeriod,
 } from '../../core/api/models';
 import { PlatformApi } from '../../core/api/platform.api';
@@ -22,6 +36,7 @@ import {
   paymentMethods,
   planName,
 } from '../../shared/format';
+import { openWhatsApp } from '../../shared/whatsapp-reminder';
 import { daysLeftText, owedText, subscriptionBadges } from './billing.page';
 
 /** "yyyy-MM-dd" moved by whole days. */
@@ -31,13 +46,20 @@ export function addDays(day: string, days: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** The last day of a month-long period starting on `day` (the 5th → the 4th of next month). */
-export function monthEnd(day: string): string {
+/** The last day of a period of whole months from `day` (a month from the 5th → the next 4th). */
+export function monthEnd(day: string, months = 1): string {
   const [y, m, d] = day.split('-').map(Number);
-  const next = new Date(Date.UTC(y, m, 1));
-  const lastOfNext = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const next = new Date(Date.UTC(y, m - 1 + months, 1));
+  const lastOfNext = new Date(Date.UTC(y, m + months, 0)).getUTCDate();
   next.setUTCDate(Math.min(d, lastOfNext));
   return addDays(next.toISOString().slice(0, 10), -1);
+}
+
+/** The last day of a period from `day` as long as the renewal; a month without one. */
+export function periodEnd(day: string, renewal: Pick<RenewalOffer, 'months' | 'days'> | null) {
+  return renewal && renewal.months === null
+    ? addDays(day, renewal.days - 1)
+    : monthEnd(day, renewal?.months ?? 1);
 }
 
 interface PeriodForm {
@@ -58,12 +80,13 @@ interface PaymentForm {
 
 /**
  * The centre page's subscription tab (platform site): where the centre stands, its periods and
- * what it has paid, with forms to add, change or remove them. Every change goes in the centre's
- * platform trail; nothing here suspends a centre.
+ * what it has paid, with forms to add, change or remove them, its renewal in one click and a
+ * WhatsApp reminder about it. Every change goes in the centre's platform trail; nothing here
+ * suspends a centre.
  */
 @Component({
   selector: 'app-centre-billing',
-  imports: [CardLabelsDirective, DateInput, FieldErrorsComponent],
+  imports: [CardLabelsDirective, DateInput, FieldErrorsComponent, RouterLink],
   template: `
     @if (error(); as message) {
       <p class="status error" role="alert">{{ message }}</p>
@@ -107,6 +130,25 @@ interface PaymentForm {
           </dd>
         </dl>
         <p class="muted">لا يتم إيقاف أي سنتر تلقائيًا عند انتهاء اشتراكه.</p>
+        @if (b.renewal && !readOnly()) {
+          <div class="actions">
+            <button type="button" [disabled]="busy()" (click)="openRenewal()">تجديد</button>
+            <button
+              type="button"
+              class="secondary remind"
+              [disabled]="reminding()"
+              (click)="remind()"
+            >
+              تذكير على واتساب
+            </button>
+          </div>
+        }
+        @if (done(); as message) {
+          <p #doneNote class="status billing-done" role="status" tabindex="-1">{{ message }}</p>
+        }
+        @if (remindError(); as message) {
+          <p class="status error" role="alert">{{ message }}</p>
+        }
       </section>
 
       <section class="card" aria-labelledby="periods-title">
@@ -149,7 +191,15 @@ interface PaymentForm {
 
         @if (!readOnly()) {
           <form class="period-form" (submit)="$event.preventDefault(); savePeriod()">
-            <h3>{{ editing() === null ? 'فترة جديدة' : 'تعديل الفترة' }}</h3>
+            <h3 #periodTitle tabindex="-1">
+              @if (editing() !== null) {
+                تعديل الفترة
+              } @else if (renewing()) {
+                تجديد الاشتراك
+              } @else {
+                فترة جديدة
+              }
+            </h3>
             <div class="form-grid">
               <label>
                 الخطة
@@ -203,9 +253,15 @@ interface PaymentForm {
             </div>
             <div class="actions">
               <button type="submit" [disabled]="busy()">
-                {{ editing() === null ? 'إضافة الفترة' : 'حفظ التعديل' }}
+                @if (editing() !== null) {
+                  حفظ التعديل
+                } @else if (renewing()) {
+                  حفظ التجديد
+                } @else {
+                  إضافة الفترة
+                }
               </button>
-              @if (editing() !== null) {
+              @if (editing() !== null || renewing()) {
                 <button type="button" class="secondary" (click)="cancelEdit()">إلغاء</button>
               }
             </div>
@@ -223,9 +279,7 @@ interface PaymentForm {
               <th scope="col">الطريقة</th>
               <th scope="col">المرجع</th>
               <th scope="col">سجّلها</th>
-              @if (!readOnly()) {
-                <th scope="col"><span class="visually-hidden">إجراءات</span></th>
-              }
+              <th scope="col"><span class="visually-hidden">إجراءات</span></th>
             </tr>
           </thead>
           <tbody>
@@ -236,17 +290,20 @@ interface PaymentForm {
                 <td class="phone-meta">{{ methodNames[p.method] }}</td>
                 <td class="phone-meta" dir="auto">{{ p.reference ?? '—' }}</td>
                 <td class="phone-meta">{{ p.recordedByName }}</td>
-                @if (!readOnly()) {
-                  <td class="row-actions">
+                <td class="row-actions">
+                  <a class="link" [routerLink]="['/centres', centreId(), 'payments', p.id]"
+                    >إيصال</a
+                  >
+                  @if (!readOnly()) {
                     <button type="button" class="link danger" (click)="removePayment(p)">
                       حذف
                     </button>
-                  </td>
-                }
+                  }
+                </td>
               </tr>
             } @empty {
               <tr class="empty">
-                <td [attr.colspan]="readOnly() ? 5 : 6">لم يدفع السنتر شيئًا بعد.</td>
+                <td colspan="6">لم يدفع السنتر شيئًا بعد.</td>
               </tr>
             }
           </tbody>
@@ -323,7 +380,14 @@ export class CentreBillingComponent implements OnInit {
   readonly centreId = input.required<number>();
   /** A view-only platform account: the periods and payments show, without the forms or actions. */
   readonly readOnly = input(false);
+  /** Open the renewal as soon as the billing is loaded. */
+  readonly renew = input(false);
+  /** The renewal asked for by {@link renew} is open. */
+  readonly renewOpened = output<void>();
 
+  private readonly injector = inject(Injector);
+  private readonly periodTitle = viewChild<ElementRef<HTMLElement>>('periodTitle');
+  private readonly doneNote = viewChild<ElementRef<HTMLElement>>('doneNote');
   private readonly api = inject(PlatformApi);
   private readonly confirm = inject(ConfirmService);
   protected readonly today = inject(Clock).today();
@@ -333,6 +397,11 @@ export class CentreBillingComponent implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly busy = signal(false);
   protected readonly editing = signal<number | null>(null);
+  /** The new-period form was opened as a renewal. */
+  protected readonly renewing = signal(false);
+  protected readonly reminding = signal(false);
+  protected readonly remindError = signal<string | null>(null);
+  protected readonly done = signal<string | null>(null);
   protected readonly period = signal<PeriodForm>(this.newPeriod(null));
   protected readonly payment = signal<PaymentForm>(this.newPayment());
   protected readonly periodErrors = signal<FieldErrors>({});
@@ -352,7 +421,13 @@ export class CentreBillingComponent implements OnInit {
       },
     });
     this.api.centreBilling(this.centreId()).subscribe({
-      next: (billing) => this.loaded(billing),
+      next: (billing) => {
+        this.loaded(billing);
+        if (this.renew() && billing.renewal && !this.readOnly()) {
+          this.openRenewal();
+          this.renewOpened.emit();
+        }
+      },
       error: (error: unknown) => this.error.set(readApiFailure(error).general),
     });
   }
@@ -360,9 +435,9 @@ export class CentreBillingComponent implements OnInit {
   protected setPeriod<K extends keyof PeriodForm>(key: K, value: PeriodForm[K]): void {
     this.period.update((form) => {
       const next = { ...form, [key]: value };
-      // A new start moves a month-long end along with it, while adding.
+      // A new start moves the end along with it, by the length of the last period, while adding.
       if (key === 'startsOn' && this.editing() === null && value) {
-        next.endsOn = monthEnd(value as string);
+        next.endsOn = periodEnd(value as string, this.billing()?.renewal ?? null);
       }
       return next;
     });
@@ -376,8 +451,33 @@ export class CentreBillingComponent implements OnInit {
     this.setPayment('method', Number(value) as PaymentMethod);
   }
 
+  /** Puts the next period in the form, in place of an edit, and goes to it. */
+  protected openRenewal(): void {
+    this.cancelEdit();
+    this.renewing.set(true);
+    this.done.set(null);
+    this.goTo(this.periodTitle);
+  }
+
+  protected remind(): void {
+    this.reminding.set(true);
+    this.remindError.set(null);
+    this.done.set(null);
+    openWhatsApp(this.api.remindToRenew(this.centreId())).subscribe({
+      next: (reminder) => {
+        this.reminding.set(false);
+        this.done.set(`فُتحت رسالة التجديد للمدير ${reminder.managerName}.`);
+      },
+      error: (error: unknown) => {
+        this.reminding.set(false);
+        this.remindError.set(failureText(error));
+      },
+    });
+  }
+
   protected edit(p: SubscriptionPeriod): void {
     this.editing.set(p.id);
+    this.renewing.set(false);
     this.periodErrors.set({});
     this.period.set({
       planId: p.planId,
@@ -390,6 +490,7 @@ export class CentreBillingComponent implements OnInit {
 
   protected cancelEdit(): void {
     this.editing.set(null);
+    this.renewing.set(false);
     this.periodErrors.set({});
     this.period.set(this.newPeriod(this.billing()));
   }
@@ -410,10 +511,19 @@ export class CentreBillingComponent implements OnInit {
     };
     const id = this.centreId();
     const editing = this.editing();
+    const renewing = this.renewing();
     this.save(
       editing === null ? this.api.addPeriod(id, input) : this.api.updatePeriod(id, editing, input),
       this.periodErrors,
-      () => this.editing.set(null),
+      () => {
+        this.editing.set(null);
+        this.renewing.set(false);
+        if (renewing) {
+          // Away from the button, which would now add the period after this one.
+          this.done.set(`تم تجديد الاشتراك حتى ${formatDate(input.endsOn)}.`);
+          this.goTo(this.doneNote);
+        }
+      },
     );
   }
 
@@ -490,6 +600,8 @@ export class CentreBillingComponent implements OnInit {
   ): void {
     this.busy.set(true);
     this.error.set(null);
+    this.done.set(null);
+    this.remindError.set(null);
     errors?.set({});
     request.subscribe({
       next: (billing) => {
@@ -509,7 +621,18 @@ export class CentreBillingComponent implements OnInit {
     });
   }
 
-  /** Shows the centre's billing; a new period is offered from the day after the last one. */
+  private goTo(target: () => ElementRef<HTMLElement> | undefined): void {
+    afterNextRender(
+      () => {
+        const el = target()?.nativeElement;
+        el?.scrollIntoView({ block: 'center' });
+        el?.focus({ preventScroll: true });
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** Shows the centre's billing; a new period is offered as the renewal of the last one. */
   private loaded(billing: CentreBilling): void {
     this.billing.set(billing);
     if (this.editing() === null) {
@@ -518,13 +641,12 @@ export class CentreBillingComponent implements OnInit {
   }
 
   private newPeriod(billing: CentreBilling | null): PeriodForm {
-    const last = billing?.periods[0];
-    const startsOn = last ? addDays(last.endsOn, 1) : this.today;
+    const renewal = billing?.renewal;
     return {
-      planId: last?.planId ?? this.defaultPlan(billing),
-      price: last ? moneyInput(last.pricePiasters) : '',
-      startsOn,
-      endsOn: monthEnd(startsOn),
+      planId: renewal?.planId ?? this.defaultPlan(billing),
+      price: renewal ? moneyInput(renewal.pricePiasters) : '',
+      startsOn: renewal?.startsOn ?? this.today,
+      endsOn: renewal?.endsOn ?? monthEnd(this.today),
       notes: '',
     };
   }

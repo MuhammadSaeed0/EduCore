@@ -84,6 +84,8 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
 
     public DbSet<Domain.PlatformBilling.CentrePayment> CentrePayments => Set<Domain.PlatformBilling.CentrePayment>();
 
+    public DbSet<Domain.PlatformBilling.PlatformBillingSettings> PlatformBillingSettings => Set<Domain.PlatformBilling.PlatformBillingSettings>();
+
     public DbSet<Domain.OfflineCopies.OfflineSigningKey> OfflineSigningKeys => Set<Domain.OfflineCopies.OfflineSigningKey>();
 
     public DbSet<Domain.OfflineCopies.OfflineCode> OfflineCodes => Set<Domain.OfflineCopies.OfflineCode>();
