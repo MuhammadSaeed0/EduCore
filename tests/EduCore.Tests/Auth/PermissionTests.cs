@@ -59,6 +59,8 @@ public sealed class PermissionTests(ApiFixture fixture)
             new(HttpMethod.Put, $"/api/students/{Missing}", new { }),
             new(HttpMethod.Post, $"/api/groups/{data.GroupId}/enrollments", new { studentId = Missing }),
             new(HttpMethod.Post, $"/api/groups/{data.GroupId}/enrollments/{Missing}/end"),
+            new(HttpMethod.Post, $"/api/groups/{Missing}/waiting", new { studentId = Missing }),
+            new(HttpMethod.Delete, $"/api/groups/{Missing}/waiting/{Missing}"),
         ],
         ["groups"] =
         [

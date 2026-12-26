@@ -117,6 +117,12 @@ public static class ErrorCodes
     public const string Duplicate = "duplicate";
     public const string AlreadyEnrolled = "already_enrolled";
     public const string AlreadyEnded = "already_ended";
+
+    /// <summary>Every seat of the group is taken.</summary>
+    public const string GroupFull = "group_full";
+
+    /// <summary>The group has a seat free and nobody waiting: the student can simply be enrolled.</summary>
+    public const string HasSeats = "has_seats";
     public const string InvalidTimes = "invalid_times";
     public const string TooMany = "too_many";
 

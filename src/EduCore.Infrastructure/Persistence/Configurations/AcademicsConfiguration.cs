@@ -49,9 +49,13 @@ internal sealed class GroupConfiguration : IEntityTypeConfiguration<Group>
         builder.Property(g => g.Name).HasMaxLength(Group.NameMaxLength).IsRequired();
         builder.Property(g => g.CreatedAtUtc).HasColumnType("datetime2(0)");
         builder.Property(g => g.UpdatedAtUtc).HasColumnType("datetime2(0)");
-        builder.ToTable(t => t.HasCheckConstraint(
-            "CK_Groups_MonthlyFee",
-            $"[MonthlyFeePiasters] >= 0 AND [MonthlyFeePiasters] <= {Group.MaxMonthlyFeePiasters}"));
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint(
+                "CK_Groups_MonthlyFee",
+                $"[MonthlyFeePiasters] >= 0 AND [MonthlyFeePiasters] <= {Group.MaxMonthlyFeePiasters}");
+            t.HasCheckConstraint("CK_Groups_Capacity", $"[Capacity] BETWEEN 1 AND {Group.MaxCapacity}");
+        });
 
         // Composite keys: the subject, grade and teacher must belong to the group's own centre.
         builder.HasOne(g => g.Subject).WithMany()

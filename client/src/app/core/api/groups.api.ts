@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { Enrollment, Group, GroupFilter, GroupInput } from './models';
+import { Enrollment, Group, GroupFilter, GroupInput, WaitingEntry } from './models';
 import { AuthService } from '../auth.service';
 
 @Injectable({ providedIn: 'root' })
@@ -51,6 +51,20 @@ export class GroupsApi {
   /** Enrolls a student; enrolledOn ("yyyy-MM-dd") defaults to today on the server. */
   enroll(id: number, studentId: number, enrolledOn: string | null = null): Observable<Enrollment> {
     return this.http.post<Enrollment>(`/api/groups/${id}/enrollments`, { studentId, enrolledOn });
+  }
+
+  /** Who waits for a seat in the group, first in line first. */
+  waiting(id: number): Observable<WaitingEntry[]> {
+    return this.http.get<WaitingEntry[]>(`/api/groups/${id}/waiting`);
+  }
+
+  /** Adds a student to the waiting list of a full group. */
+  wait(id: number, studentId: number, note: string | null): Observable<WaitingEntry> {
+    return this.http.post<WaitingEntry>(`/api/groups/${id}/waiting`, { studentId, note });
+  }
+
+  stopWaiting(id: number, entryId: number): Observable<WaitingEntry> {
+    return this.http.delete<WaitingEntry>(`/api/groups/${id}/waiting/${entryId}`);
   }
 
   /** Ends an enrollment; leftOn ("yyyy-MM-dd") defaults to today on the server. */

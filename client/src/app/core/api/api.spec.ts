@@ -64,6 +64,7 @@ describe('API services', () => {
       gradeId: 1,
       teacherId: 1,
       monthlyFeePiasters: 100,
+      capacity: null,
       schedules: [],
     };
     TestBed.inject(GroupsApi).update(8, group).subscribe();

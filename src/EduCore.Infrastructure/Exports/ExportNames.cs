@@ -115,6 +115,8 @@ public static class ExportNames
         ["students.group_restored"] = "استعادة مجموعة",
         ["students.enrolled"] = "تسجيل طالب في مجموعة",
         ["students.enrollment_ended"] = "إنهاء اشتراك طالب في مجموعة",
+        ["students.waiting_added"] = "إضافة لقائمة الانتظار",
+        ["students.waiting_removed"] = "حذف من قائمة الانتظار",
         ["students.attendance_saved"] = "تسجيل الحضور",
         ["students.attendance_scanned"] = "حضور بالكارت",
         ["students.session_cancelled"] = "إلغاء حصة",

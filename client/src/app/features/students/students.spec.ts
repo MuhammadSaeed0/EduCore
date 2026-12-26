@@ -819,6 +819,28 @@ describe('student pages', () => {
       expect(el.querySelector('.status.error')!.textContent).toContain('مسجل بالفعل');
     });
 
+    it('offers the waiting list of a full group', async () => {
+      const { harness, el } = await openDetail('Employee');
+      choose(el.querySelector<HTMLSelectElement>('#enroll-group')!, 'فيزياء أولى · منى حسن');
+      await harness.fixture.whenStable();
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      http
+        .expectOne('/api/groups/6/enrollments')
+        .flush({ errors: { groupId: ['group_full'] } }, { status: 409, statusText: 'Conflict' });
+      await harness.fixture.whenStable();
+
+      const dialog = el.querySelector('app-join-waiting dialog')!;
+      expect(dialog.textContent).toContain('فيزياء أولى');
+      dialog.querySelector('form')!.dispatchEvent(new Event('submit'));
+      const added = http.expectOne('/api/groups/6/waiting');
+      expect(added.request.body).toEqual({ studentId: 7, note: null });
+      added.flush({});
+      await harness.fixture.whenStable();
+      expect(el.querySelector('section[aria-labelledby="groups-title"] .status')!.textContent).toBe(
+        'أُضيف إلى قائمة انتظار فيزياء أولى.',
+      );
+    });
+
     it('ends an enrollment after confirming in place', async () => {
       const { harness, el } = await openDetail('Employee');
       const row = el.querySelector('tbody tr')!;

@@ -1,5 +1,5 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { Permission } from '../../core/permissions';
@@ -13,9 +13,12 @@ import { ConfirmService } from '../../shared/confirm';
 import { EndEnrollmentComponent } from '../../shared/end-enrollment';
 import { failureText, readApiFailure } from '../../shared/errors';
 import { formatDate, formatMoney } from '../../shared/format';
+import { JoinWaitingDialog, refusedAsFull } from '../../shared/join-waiting';
+import { Seats } from '../../shared/seats';
 import { StudentPickerComponent } from '../../shared/student-picker';
 import { SessionChangesComponent } from '../sessions/session-changes';
 import { scheduleText } from './schedule-text';
+import { WaitingList } from './waiting-list';
 
 /** One group: its details, schedule, enrolled students and recent attendance. */
 @Component({
@@ -26,6 +29,9 @@ import { scheduleText } from './schedule-text';
     StudentPickerComponent,
     EndEnrollmentComponent,
     SessionChangesComponent,
+    Seats,
+    WaitingList,
+    JoinWaitingDialog,
   ],
   template: `
     <p><a routerLink="/groups">العودة إلى المجموعات</a></p>
@@ -65,7 +71,7 @@ import { scheduleText } from './schedule-text';
           <dt>المواعيد</dt>
           <dd>{{ schedule(g) || 'لم تحدد بعد' }}</dd>
           <dt>عدد الطلاب الحاليين</dt>
-          <dd>{{ g.activeStudents }}</dd>
+          <dd><app-seats [group]="g" /></dd>
         </dl>
       </section>
 
@@ -123,6 +129,14 @@ import { scheduleText } from './schedule-text';
           </tbody>
         </table>
       </section>
+
+      <app-waiting-list
+        [group]="g"
+        [busy]="busy()"
+        (enroll)="enroll({ id: $event.studentId, fullName: $event.studentName })"
+        (removed)="refresh()"
+      />
+      <app-join-waiting (joined)="refresh()" />
 
       <app-session-changes [group]="g" />
 
@@ -193,6 +207,8 @@ export class GroupDetailPage implements OnInit {
   private readonly centres = inject(CentreService);
   private readonly id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
 
+  private readonly joinWaiting = viewChild(JoinWaitingDialog);
+
   protected readonly attendanceOn = computed(() => this.centres.hasFeature(Feature.attendance));
   protected readonly group = signal<Group | null>(null);
   protected readonly enrollments = signal<Enrollment[]>([]);
@@ -226,8 +242,24 @@ export class GroupDetailPage implements OnInit {
     });
   }
 
-  enroll(student: StudentListItem): void {
-    this.change(this.api.enroll(this.id, student.id));
+  enroll(student: Pick<StudentListItem, 'id' | 'fullName'>): void {
+    this.change(this.api.enroll(this.id, student.id), (error) => {
+      if (!refusedAsFull(error)) {
+        return false;
+      }
+      this.joinWaiting()?.show({
+        groupId: this.id,
+        groupName: this.group()?.name ?? '',
+        studentId: student.id,
+        studentName: student.fullName,
+      });
+      return true;
+    });
+  }
+
+  protected refresh(): void {
+    this.loadGroup();
+    this.loadEnrollments();
   }
 
   end(enrollment: Enrollment, leftOn: string | null): void {
@@ -268,8 +300,14 @@ export class GroupDetailPage implements OnInit {
     return formatDate(value);
   }
 
-  /** Sends an enrollment change, then refreshes the list and the student count. */
-  private change(request: ReturnType<GroupsApi['enroll']>): void {
+  /**
+   * Sends an enrollment change, then refreshes the list and the student count. A failure that
+   * `handled` deals with is not shown as an error.
+   */
+  private change(
+    request: ReturnType<GroupsApi['enroll']>,
+    handled: (error: unknown) => boolean = () => false,
+  ): void {
     if (this.busy()) {
       return;
     }
@@ -278,12 +316,13 @@ export class GroupDetailPage implements OnInit {
     request.subscribe({
       next: () => {
         this.busy.set(false);
-        this.loadGroup();
-        this.loadEnrollments();
+        this.refresh();
       },
       error: (error: unknown) => {
         this.busy.set(false);
-        this.actionError.set(failureText(error));
+        if (!handled(error)) {
+          this.actionError.set(failureText(error));
+        }
       },
     });
   }

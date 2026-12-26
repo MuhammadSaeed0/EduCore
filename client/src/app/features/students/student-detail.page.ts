@@ -1,6 +1,6 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
 import { Clock } from '../../shared/clock';
-import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
@@ -30,6 +30,8 @@ import {
   formatMoney,
   formatMonth,
 } from '../../shared/format';
+import { JoinWaitingDialog, refusedAsFull } from '../../shared/join-waiting';
+import { isFull } from '../../shared/seats';
 import { siblingDiscountValue } from '../../shared/sibling-discount';
 import { DateInput } from '../../shared/date-input';
 import { ReportLinksComponent } from './report-links';
@@ -43,6 +45,7 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
     DateInput,
     RouterLink,
     EndEnrollmentComponent,
+    JoinWaitingDialog,
     ReportLinksComponent,
     WhatsAppReminderComponent,
   ],
@@ -114,7 +117,9 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
               >
                 <option value="">اختر المجموعة</option>
                 @for (group of availableGroups(); track group.id) {
-                  <option [value]="group.id">{{ group.name }} · {{ group.teacherName }}</option>
+                  <option [value]="group.id">
+                    {{ group.name }} · {{ group.teacherName }}{{ full(group) ? ' · مكتملة' : '' }}
+                  </option>
                 }
               </select>
             </div>
@@ -133,6 +138,10 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
           @if (actionError(); as message) {
             <p class="status error" role="alert">{{ message }}</p>
           }
+          @if (waitingFor(); as groupName) {
+            <p class="status" role="status">أُضيف إلى قائمة انتظار {{ groupName }}.</p>
+          }
+          <app-join-waiting (joined)="onWaiting()" />
         }
 
         <table appCardLabels class="data">
@@ -473,6 +482,10 @@ export class StudentDetailPage implements OnInit {
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly actionError = signal<string | null>(null);
+  /** The full group the student was just put on the waiting list of. */
+  protected readonly waitingFor = signal<string | null>(null);
+  private readonly joinWaiting = viewChild(JoinWaitingDialog);
+  protected readonly full = isFull;
   protected readonly discountError = signal<string | null>(null);
 
   /** Active groups the student is not currently in. */
@@ -501,6 +514,7 @@ export class StudentDetailPage implements OnInit {
     this.balance.set(null);
     this.error.set(null);
     this.actionError.set(null);
+    this.waitingFor.set(null);
     this.discountError.set(null);
     this.groupId.set(null);
     this.enrollDate.set(this.today);
@@ -546,10 +560,31 @@ export class StudentDetailPage implements OnInit {
     if (groupId === null || this.busy()) {
       return;
     }
-    this.run(this.groupsApi.enroll(groupId, student.id, this.enrollDate() || null), () => {
+    const done = () => {
       this.groupId.set(null);
       this.enrollDate.set(this.today);
-    });
+    };
+    this.run(
+      this.groupsApi.enroll(groupId, student.id, this.enrollDate() || null),
+      done,
+      (error) => {
+        if (!refusedAsFull(error)) {
+          return false;
+        }
+        this.joinWaiting()?.show({
+          groupId,
+          groupName: this.groups().find((g) => g.id === groupId)?.name ?? '',
+          studentId: student.id,
+          studentName: student.fullName,
+        });
+        return true;
+      },
+    );
+  }
+
+  protected onWaiting(): void {
+    this.waitingFor.set(this.groups().find((g) => g.id === this.groupId())?.name ?? null);
+    this.groupId.set(null);
   }
 
   end(enrollment: StudentEnrollment, leftOn: string | null): void {
@@ -615,9 +650,15 @@ export class StudentDetailPage implements OnInit {
     return formatDate(value);
   }
 
-  private run(request: ReturnType<GroupsApi['enroll']>, done?: () => void): void {
+  /** Sends an enrollment change; a failure that `handled` deals with is not shown as an error. */
+  private run(
+    request: ReturnType<GroupsApi['enroll']>,
+    done?: () => void,
+    handled: (error: unknown) => boolean = () => false,
+  ): void {
     this.busy.set(true);
     this.actionError.set(null);
+    this.waitingFor.set(null);
     request.subscribe({
       next: () => {
         this.busy.set(false);
@@ -626,7 +667,9 @@ export class StudentDetailPage implements OnInit {
       },
       error: (error: unknown) => {
         this.busy.set(false);
-        this.actionError.set(failureText(error));
+        if (!handled(error)) {
+          this.actionError.set(failureText(error));
+        }
       },
     });
   }

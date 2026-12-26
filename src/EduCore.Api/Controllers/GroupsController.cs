@@ -11,14 +11,16 @@ public sealed record EnrollRequest(int StudentId, DateOnly? EnrolledOn);
 
 public sealed record EndEnrollmentRequest(DateOnly? LeftOn);
 
+public sealed record WaitRequest(int StudentId, string? Note);
+
 /// <summary>
-/// The centre's groups and their enrollments. Staff read and manage enrollments;
+/// The centre's groups, their enrollments and waiting lists. Staff read and manage enrollments;
 /// managers create, change and archive groups.
 /// </summary>
 [ApiController]
 [Route("api/groups")]
 [Authorize(Roles = Roles.Staff)]
-public sealed class GroupsController(GroupService groups, EnrollmentService enrollments) : EduCoreControllerBase
+public sealed class GroupsController(GroupService groups, EnrollmentService enrollments, WaitingListService waiting) : EduCoreControllerBase
 {
     [HttpGet]
     public Task<IReadOnlyList<GroupView>> List(
@@ -65,4 +67,18 @@ public sealed class GroupsController(GroupService groups, EnrollmentService enro
     public async Task<ActionResult<EnrollmentView>> EndEnrollment(
         int id, int enrollmentId, EndEnrollmentRequest? request, CancellationToken cancellationToken) =>
         FromResult(await enrollments.EndAsync(id, enrollmentId, request?.LeftOn, cancellationToken));
+
+    [HttpGet("{id:int}/waiting")]
+    public async Task<ActionResult<IReadOnlyList<WaitingEntryView>>> Waiting(int id, CancellationToken cancellationToken) =>
+        FromResult(await waiting.ListAsync(id, cancellationToken));
+
+    [HttpPost("{id:int}/waiting")]
+    [RequirePermission(StaffRights.Students)]
+    public async Task<ActionResult<WaitingEntryView>> Wait(int id, WaitRequest request, CancellationToken cancellationToken) =>
+        FromResult(await waiting.AddAsync(id, request?.StudentId ?? 0, request?.Note, CurrentActor(), cancellationToken), created: true);
+
+    [HttpDelete("{id:int}/waiting/{entryId:int}")]
+    [RequirePermission(StaffRights.Students)]
+    public async Task<ActionResult<WaitingEntryView>> StopWaiting(int id, int entryId, CancellationToken cancellationToken) =>
+        FromResult(await waiting.RemoveAsync(id, entryId, cancellationToken));
 }

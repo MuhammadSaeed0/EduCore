@@ -53,6 +53,8 @@ public static class AuditActions
     public const string GroupRestored = "students.group_restored";
     public const string Enrolled = "students.enrolled";
     public const string EnrollmentEnded = "students.enrollment_ended";
+    public const string WaitingAdded = "students.waiting_added";
+    public const string WaitingRemoved = "students.waiting_removed";
     public const string AttendanceSaved = "students.attendance_saved";
     public const string AttendanceScanned = "students.attendance_scanned";
     public const string SessionCancelled = "students.session_cancelled";

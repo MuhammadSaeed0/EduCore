@@ -15,7 +15,8 @@ public sealed record GroupInput(
     int GradeId,
     int TeacherId,
     int MonthlyFeePiasters,
-    IReadOnlyList<ScheduleInput>? Schedules);
+    IReadOnlyList<ScheduleInput>? Schedules,
+    int? Capacity = null);
 
 public sealed record ScheduleView(DayOfWeek Day, TimeOnly StartTime, TimeOnly EndTime);
 
@@ -31,7 +32,9 @@ public sealed record GroupView(
     int MonthlyFeePiasters,
     bool IsActive,
     int ActiveStudents,
-    IReadOnlyList<ScheduleView> Schedules);
+    IReadOnlyList<ScheduleView> Schedules,
+    int? Capacity,
+    int Waiting);
 
 public sealed record GroupFilter(int? SubjectId = null, int? GradeId = null, int? TeacherId = null, bool IncludeArchived = false);
 
@@ -86,6 +89,11 @@ public sealed class GroupService(EduCoreDbContext db, AuditLog audit, LimitServi
             errors.Add("monthlyFee", ErrorCodes.OutOfRange);
         }
 
+        if (input.Capacity is < 1 or > Group.MaxCapacity)
+        {
+            errors.Add("capacity", ErrorCodes.OutOfRange);
+        }
+
         var schedules = input.Schedules ?? [];
         if (schedules.Count > Group.MaxSchedules)
         {
@@ -135,10 +143,11 @@ public sealed class GroupService(EduCoreDbContext db, AuditLog audit, LimitServi
                     GradeId = input.GradeId,
                     TeacherId = input.TeacherId,
                     MonthlyFeePiasters = input.MonthlyFeePiasters,
+                    Capacity = input.Capacity,
                     Schedules = SchedulesOf(schedules),
                 },
                 AuditActions.GroupCreated, "group", g => g.Id,
-                g => new { g.Name, names.Teacher, names.Subject, names.Grade, g.MonthlyFeePiasters },
+                g => new { g.Name, names.Teacher, names.Subject, names.Grade, g.MonthlyFeePiasters, g.Capacity },
                 cancellationToken);
             db.ChangeTracker.Clear();
             return await GetAsync(created.Id, cancellationToken);
@@ -149,6 +158,7 @@ public sealed class GroupService(EduCoreDbContext db, AuditLog audit, LimitServi
         group.GradeId = input.GradeId;
         group.TeacherId = input.TeacherId;
         group.MonthlyFeePiasters = input.MonthlyFeePiasters;
+        group.Capacity = input.Capacity;
 
         // The schedule is replaced as a whole.
         db.GroupSchedules.RemoveRange(group.Schedules);
@@ -212,5 +222,7 @@ public sealed class GroupService(EduCoreDbContext db, AuditLog audit, LimitServi
             g.Schedules
                 .OrderBy(s => s.Day).ThenBy(s => s.StartTime)
                 .Select(s => new ScheduleView(s.Day, s.StartTime, s.EndTime))
-                .ToList()));
+                .ToList(),
+            g.Capacity,
+            db.WaitingEntries.Count(w => w.GroupId == g.Id)));
 }

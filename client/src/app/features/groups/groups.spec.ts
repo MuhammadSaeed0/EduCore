@@ -109,6 +109,28 @@ describe('groups pages', () => {
       expect(el.textContent).not.toContain('مجموعة جديدة');
     });
 
+    it('shows the seats of a group with a limit, and marks a full one', async () => {
+      await signInAs('Employee');
+      const { harness, el } = await open('/groups');
+      get('/api/subjects').flush(subjects);
+      get('/api/grades').flush(grades);
+      get('/api/teachers').flush(teachers);
+      get('/api/groups').flush([
+        { ...group, activeStudents: 18, capacity: 20 },
+        { ...group, id: 6, activeStudents: 21, capacity: 20 },
+      ]);
+      await harness.fixture.whenStable();
+      const seats = Array.from(el.querySelectorAll('tbody td:last-child'));
+      expect(seats.map((td) => td.querySelector('bdi')!.textContent)).toEqual([
+        '18 / 20',
+        '21 / 20',
+      ]);
+      expect(seats.map((td) => td.querySelector('.pill')?.textContent)).toEqual([
+        undefined,
+        'مكتملة',
+      ]);
+    });
+
     it('offers a new group to managers', async () => {
       const { el } = await openList('Manager');
       expect(el.querySelector('a.button')!.textContent).toContain('مجموعة جديدة');
@@ -186,8 +208,31 @@ describe('groups pages', () => {
         gradeId: 10,
         teacherId: 20,
         monthlyFeePiasters: 27550,
+        capacity: null,
         schedules: [{ day: 6, startTime: '16:00:00', endTime: '18:00:00' }],
       });
+      create.flush({ ...group, id: 9 });
+      expect(navigate).toHaveBeenCalledWith(['/groups', 9]);
+    });
+
+    it('sends the number of seats, and refuses one that is not a sensible number', async () => {
+      const { harness, el } = await openForm('/groups/new');
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      await fillValid(el);
+      const seats = el.querySelector<HTMLInputElement>('#group-capacity')!;
+      for (const wrong of ['0', '1001', '2.5', 'كتير']) {
+        type(seats, wrong);
+        submit(el);
+        await harness.fixture.whenStable();
+        expect(fieldErrors(el)).toEqual([
+          'اكتب عددًا صحيحًا من 1 إلى 1000، أو اترك الخانة فارغة لو العدد مفتوح.',
+        ]);
+      }
+
+      type(seats, ' ٢٠ ');
+      submit(el);
+      const create = http.expectOne((r) => r.method === 'POST' && r.url === '/api/groups');
+      expect(create.request.body.capacity).toBe(20);
       create.flush({ ...group, id: 9 });
       expect(navigate).toHaveBeenCalledWith(['/groups', 9]);
     });

@@ -23,6 +23,26 @@ describe('audit lines for attendance cards', () => {
     expect(describeAudit(scanned)).toContain('سارة محمود في رياضيات مساء');
   });
 
+  it('describes joining a waiting list, and an enrolment that came from it', () => {
+    const waited = item('students.waiting_added', {
+      studentName: 'كريم سعيد',
+      group: 'رياضيات مساء',
+      note: 'السبت',
+    });
+    expect(auditActionName(waited.action)).toBe('إضافة لقائمة الانتظار');
+    expect(describeAudit(waited)).toBe('كريم سعيد في رياضيات مساء: السبت');
+    expect(
+      describeAudit(
+        item('students.enrolled', {
+          studentName: 'كريم سعيد',
+          group: 'رياضيات مساء',
+          enrolledOn: '2026-12-22',
+          fromWaitingList: true,
+        }),
+      ),
+    ).toBe('كريم سعيد في رياضيات مساء من يوم 22/12/2026، من قائمة الانتظار');
+  });
+
   it('describes a cancelled session and a make-up', () => {
     const details = { group: 'رياضيات مساء', date: '2026-12-22', makeUp: false, reason: 'إجازة' };
     const cancelled = item('students.session_cancelled', details);

@@ -20,6 +20,7 @@ import {
   parseMoney,
   toApiTime,
   toInputTime,
+  toWesternDigits,
   weekOrder,
 } from '../../shared/format';
 
@@ -36,6 +37,7 @@ interface Option {
 }
 
 const maxSchedules = 14;
+const maxCapacity = 1000;
 
 /** Create or edit a group (managers). */
 @Component({
@@ -101,6 +103,18 @@ const maxSchedules = 14;
             autocomplete="off"
           />
           <app-field-errors [errors]="errors()" field="monthlyFee" />
+        </div>
+
+        <div class="field">
+          <label for="group-capacity">أقصى عدد للطلاب (اختياري)</label>
+          <input
+            id="group-capacity"
+            formControlName="capacity"
+            inputmode="numeric"
+            dir="ltr"
+            autocomplete="off"
+          />
+          <app-field-errors [errors]="errors()" field="capacity" />
         </div>
       </div>
 
@@ -176,6 +190,7 @@ export class GroupFormPage implements OnInit {
     gradeId: this.fb.control<number | null>(null),
     teacherId: this.fb.control<number | null>(null),
     fee: '',
+    capacity: '',
     schedules: this.schedules,
   });
 
@@ -254,6 +269,11 @@ export class GroupFormPage implements OnInit {
     if (fee === null) {
       local['monthlyFee'] = [value.fee.trim() ? 'invalid_amount' : 'required'];
     }
+    const seats = toWesternDigits(value.capacity.trim());
+    const capacity = seats ? Number(seats) : null;
+    if (capacity !== null && !(/^\d+$/.test(seats) && capacity >= 1 && capacity <= maxCapacity)) {
+      local['capacity'] = ['invalid_capacity'];
+    }
     if (value.schedules.some((s) => !s.start || !s.end || s.end <= s.start)) {
       local['schedules'] = ['invalid_times'];
     }
@@ -269,6 +289,7 @@ export class GroupFormPage implements OnInit {
       gradeId: value.gradeId!,
       teacherId: value.teacherId!,
       monthlyFeePiasters: fee!,
+      capacity,
       schedules: value.schedules.map((s) => ({
         day: s.day as DayOfWeek,
         startTime: toApiTime(s.start),
@@ -303,6 +324,7 @@ export class GroupFormPage implements OnInit {
       gradeId: group.gradeId,
       teacherId: group.teacherId,
       fee: moneyInput(group.monthlyFeePiasters),
+      capacity: group.capacity == null ? '' : String(group.capacity),
     });
     this.schedules.clear();
     for (const s of group.schedules) {

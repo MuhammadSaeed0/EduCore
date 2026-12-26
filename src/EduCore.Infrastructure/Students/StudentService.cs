@@ -346,6 +346,8 @@ public sealed class StudentService(EduCoreDbContext db, CentreClock clock, Audit
             {
                 enrollment.LeftOn = enrollment.EnrolledOn > today ? enrollment.EnrolledOn : today;
             }
+
+            db.WaitingEntries.RemoveRange(await db.WaitingEntries.Where(w => w.StudentId == id).ToListAsync(cancellationToken));
         }
 
         await db.SaveChangesAsync(cancellationToken);

@@ -53,6 +53,24 @@ export interface Group {
   isActive: boolean;
   activeStudents: number;
   schedules: Schedule[];
+  /** How many students it takes; null for no limit, absent for a teacher. */
+  capacity?: number | null;
+  /** How many students wait for a seat; absent for a teacher. */
+  waiting?: number;
+}
+
+/** A student waiting for a seat in a full group; the list is in the order they came. */
+export interface WaitingEntry {
+  id: number;
+  studentId: number;
+  studentName: string;
+  note: string | null;
+  createdAtUtc: string;
+  createdByName: string;
+  /** The WhatsApp number of the family, null when there is none. */
+  phone: string | null;
+  /** The message telling the family that a seat is free. */
+  text: string;
 }
 
 export interface GroupInput {
@@ -61,6 +79,7 @@ export interface GroupInput {
   gradeId: number;
   teacherId: number;
   monthlyFeePiasters: number;
+  capacity: number | null;
   schedules: Schedule[];
 }
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using EduCore.Infrastructure.Limits;
 using EduCore.Domain.Students;
 using EduCore.Infrastructure.Auditing;
@@ -9,8 +10,11 @@ namespace EduCore.Infrastructure.Students;
 
 public sealed record EnrollmentView(int Id, int StudentId, string StudentName, string? StudentPhone, DateOnly EnrolledOn, DateOnly? LeftOn);
 
-public sealed class EnrollmentService(EduCoreDbContext db, CentreClock clock, AuditLog audit, LimitService limits)
+public sealed class EnrollmentService(EduCoreDbContext db, CentreClock clock, CentreLocks locks, AuditLog audit, LimitService limits)
 {
+    /// <summary>Held while a seat of the group is given, and while its waiting list changes.</summary>
+    internal static string SeatsLock(int groupId) => string.Create(CultureInfo.InvariantCulture, $"seats-{groupId}");
+
     public async Task<Result<IReadOnlyList<EnrollmentView>>> ListForGroupAsync(int groupId, bool includeEnded, CancellationToken cancellationToken = default)
     {
         if (!await db.Groups.AnyAsync(g => g.Id == groupId, cancellationToken))
@@ -26,16 +30,40 @@ public sealed class EnrollmentService(EduCoreDbContext db, CentreClock clock, Au
         return Result<IReadOnlyList<EnrollmentView>>.Ok(items);
     }
 
+    /// <summary>
+    /// Enrolls a student, who leaves the group's waiting list if they were on it. One enrolment
+    /// into a group at a time, so two people cannot both give away its last seat.
+    /// </summary>
     public async Task<Result<EnrollmentView>> EnrollAsync(int groupId, int studentId, DateOnly? enrolledOn, CancellationToken cancellationToken = default)
     {
-        var groupActive = await db.Groups.Where(g => g.Id == groupId).Select(g => (bool?)g.IsActive).FirstOrDefaultAsync(cancellationToken);
-        if (groupActive is null)
+        try
+        {
+            return await locks.RunAsync(SeatsLock(groupId), exclusive: true, "groupId",
+                ct => EnrollInTurnAsync(groupId, studentId, enrolledOn, ct), cancellationToken);
+        }
+        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex))
+        {
+            return Result<EnrollmentView>.Conflict("studentId", ErrorCodes.AlreadyEnrolled);
+        }
+    }
+
+    private async Task<Result<EnrollmentView>> EnrollInTurnAsync(int groupId, int studentId, DateOnly? enrolledOn, CancellationToken cancellationToken)
+    {
+        var group = await db.Groups.AsNoTracking().Where(g => g.Id == groupId)
+            .Select(g => new
+            {
+                g.Name,
+                g.IsActive,
+                Full = g.Capacity != null && db.Enrollments.Count(e => e.GroupId == g.Id && e.LeftOn == null) >= g.Capacity,
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (group is null)
         {
             return Result<EnrollmentView>.NotFound();
         }
 
         var errors = new ValidationErrors();
-        if (groupActive == false)
+        if (!group.IsActive)
         {
             errors.Add("groupId", ErrorCodes.Archived);
         }
@@ -64,29 +92,36 @@ public sealed class EnrollmentService(EduCoreDbContext db, CentreClock clock, Au
             return Result<EnrollmentView>.Conflict("studentId", ErrorCodes.AlreadyEnrolled);
         }
 
+        if (group.Full)
+        {
+            return Result<EnrollmentView>.Conflict("groupId", ErrorCodes.GroupFull);
+        }
+
         if (await limits.RefusalAsync(LimitKeys.Enrollments, 1, cancellationToken) is { } refusal)
         {
             return Result<EnrollmentView>.LimitReached(refusal);
         }
 
-        var day = enrolledOn ?? clock.Today;
-        var groupName = await db.Groups.Where(g => g.Id == groupId).Select(g => g.Name).FirstAsync(cancellationToken);
-        Enrollment enrollment;
-        try
+        var enrollment = new Enrollment { GroupId = groupId, StudentId = studentId, EnrolledOn = enrolledOn ?? clock.Today };
+        db.Enrollments.Add(enrollment);
+        var waiting = await db.WaitingEntries.FirstOrDefaultAsync(w => w.GroupId == groupId && w.StudentId == studentId, cancellationToken);
+        if (waiting is not null)
         {
-            enrollment = await audit.AddAsync(
-                () => new Enrollment { GroupId = groupId, StudentId = studentId, EnrolledOn = day },
-                AuditActions.Enrolled, "enrollment", e => e.Id,
-                e => new { StudentName = student!.FullName, Group = groupName, e.EnrolledOn },
-                cancellationToken);
-        }
-        catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex))
-        {
-            return Result<EnrollmentView>.Conflict("studentId", ErrorCodes.AlreadyEnrolled);
+            db.WaitingEntries.Remove(waiting);
         }
 
+        // Saved first for the id its audit entry names; both are in the lock's transaction.
+        await db.SaveChangesAsync(cancellationToken);
+        audit.Record(AuditActions.Enrolled, "enrollment", enrollment.Id, new
+        {
+            StudentName = student!.FullName,
+            Group = group.Name,
+            enrollment.EnrolledOn,
+            FromWaitingList = waiting is null ? (bool?)null : true,
+        });
+        await db.SaveChangesAsync(cancellationToken);
         return Result<EnrollmentView>.Ok(new EnrollmentView(
-            enrollment.Id, studentId, student!.FullName, student.Phone, enrollment.EnrolledOn, null));
+            enrollment.Id, studentId, student.FullName, student.Phone, enrollment.EnrolledOn, null));
     }
 
     public async Task<Result<EnrollmentView>> EndAsync(int groupId, int enrollmentId, DateOnly? leftOn, CancellationToken cancellationToken = default)

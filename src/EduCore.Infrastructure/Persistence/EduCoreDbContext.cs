@@ -67,6 +67,7 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
     public DbSet<GroupSession> GroupSessions => Set<GroupSession>();
 
     public DbSet<SessionChange> SessionChanges => Set<SessionChange>();
+    public DbSet<WaitingEntry> WaitingEntries => Set<WaitingEntry>();
 
     public DbSet<AttendanceRecord> AttendanceRecords => Set<AttendanceRecord>();
 

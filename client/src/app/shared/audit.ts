@@ -63,6 +63,8 @@ export const actionNames: Record<string, string> = {
   'students.group_restored': 'استعادة مجموعة',
   'students.enrolled': 'تسجيل طالب في مجموعة',
   'students.enrollment_ended': 'إنهاء اشتراك طالب في مجموعة',
+  'students.waiting_added': 'إضافة لقائمة الانتظار',
+  'students.waiting_removed': 'حذف من قائمة الانتظار',
   'students.attendance_saved': 'تسجيل الحضور',
   'students.attendance_scanned': 'حضور بالكارت',
   'students.session_cancelled': 'إلغاء حصة',
@@ -353,7 +355,10 @@ function describe(item: AuditItem): string {
     case 'students.group_created':
       return `${text(d['name'])}، ${text(d['subject'])}، ${text(d['grade'])}، مع ${text(d['teacher'])}، ${money(d['monthlyFeePiasters'])} شهريًا`;
     case 'students.enrolled':
-      return `${text(d['studentName'])} في ${text(d['group'])} من يوم ${formatDate(text(d['enrolledOn']))}`;
+      return `${text(d['studentName'])} في ${text(d['group'])} من يوم ${formatDate(text(d['enrolledOn']))}${d['fromWaitingList'] ? '، من قائمة الانتظار' : ''}`;
+    case 'students.waiting_added':
+    case 'students.waiting_removed':
+      return `${text(d['studentName'])} في ${text(d['group'])}${d['note'] ? `: ${text(d['note'])}` : ''}`;
     case 'students.attendance_saved':
       return `${text(d['group'])}، يوم ${formatDate(text(d['date']))}: حضر ${text(d['present'])} وغاب ${text(d['absent'])} وبعذر ${text(d['excused'])}`;
     case 'students.attendance_scanned':

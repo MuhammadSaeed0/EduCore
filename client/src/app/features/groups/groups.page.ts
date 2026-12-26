@@ -10,12 +10,13 @@ import { Grade, Group, GroupFilter, Subject, Teacher } from '../../core/api/mode
 import { TeachersApi } from '../../core/api/teachers.api';
 import { readApiFailure } from '../../shared/errors';
 import { formatMoney } from '../../shared/format';
+import { Seats } from '../../shared/seats';
 import { scheduleText } from './schedule-text';
 
 /** Groups of the centre, filtered by subject, grade and teacher. */
 @Component({
   selector: 'app-groups-page',
-  imports: [CardLabelsDirective, RouterLink],
+  imports: [CardLabelsDirective, RouterLink, Seats],
   template: `
     <div class="page-header">
       <h1>المجموعات</h1>
@@ -97,7 +98,7 @@ import { scheduleText } from './schedule-text';
             <td>{{ group.teacherName }}</td>
             <td>{{ schedule(group) }}</td>
             <td>{{ money(group.monthlyFeePiasters) }}</td>
-            <td>{{ group.activeStudents }}</td>
+            <td><app-seats [group]="group" /></td>
           </tr>
         } @empty {
           <tr>

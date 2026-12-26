@@ -397,7 +397,7 @@ throws on any update or delete of one.
 | `payments` | `created`, `voided`, `refunded` (receipt number, amount, reason; for a refund also its date, method and month) |
 | `charges` | `generated` (month, how many), `discount_set` (charge, amount, reason), `sibling_discount_set` (the rule), `sibling_discount_student_set` (student, taken out or back in) |
 | `books` | `month_closed` (month), `month_reopened` (month, reason) |
-| `students` | student and group archived / restored (only when the state changes), enrollment ended, `report_link_created` and `report_link_revoked` (month), `session_cancelled`, `session_make_up_added` and `session_change_undone` (group, date, times, reason) |
+| `students` | student and group archived / restored (only when the state changes), enrollment ended, `report_link_created` and `report_link_revoked` (month), `session_cancelled`, `session_make_up_added` and `session_change_undone` (group, date, times, reason), `waiting_added` and `waiting_removed` (student, group, note) |
 | `settings` | `feature_set`, `password_changed`, branding, staff accounts (`staff_added`, `staff_role_set`, `staff_deactivated`, `staff_reactivated`, `staff_password_set`) |
 | `platform` | centre created / updated, status, plan, domains, manager added, `manager_password_set`, `limit_set` (key, old, new); with no centre: `account_*` (`account_password_set` among them), `offline_key_set`, `offline_key_removed`, `offline_code_made` (customer, device, last day), `offline_codes_imported` (how many), `offline_package_set` (file name) |
 
@@ -735,6 +735,23 @@ cancelled date). Attendance itself stays in `GroupSessions`.
   `cancelledSessions` and `makeUpSessions` for the month.
 - The messages are one per family (one number), telling the cancellation and its make-up together;
   staff open and send them one by one in WhatsApp. Nothing is stored about which were opened.
+
+## Group seats and waiting lists
+
+`Groups.Capacity` is how many students a group takes (1 to 1000, null for no limit). It may be set
+below the students already there: nobody is removed, and nobody joins until there is room.
+
+- Seats taken are the enrolments with no leaving date. `POST /api/groups/{id}/enrollments` into a
+  full group is refused with 409 `group_full`. Enrolling holds the group's `seats-{groupId}` lock,
+  so two requests cannot both take the last seat.
+- `GET /api/groups/{id}/waiting` (all staff) lists who waits, first come first, each with the
+  WhatsApp message saying that a seat is free. `POST` (`studentId`, `note`) and
+  `DELETE .../{entryId}` need the students permission. A student joins the list when the group is
+  full or somebody is already waiting; otherwise the answer is `has_seats`.
+- An entry goes when the student is enrolled in the group (in the same transaction), archived, or
+  taken off by hand. The order is not enforced: staff may enrol somebody else into a free seat.
+- In the client the group page offers "تسجيل" and "واتساب" for the first in line once a seat is
+  free, and enrolling into a full group, there or on the student's page, offers the list instead.
 
 ## Exams
 
