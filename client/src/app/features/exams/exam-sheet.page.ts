@@ -151,14 +151,16 @@ interface Mark {
                     />
                   </td>
                   <td>
-                    <input
-                      type="checkbox"
-                      class="absent"
-                      [attr.aria-label]="'غياب ' + row.studentName"
-                      [disabled]="!canEdit()"
-                      [checked]="marks()[row.studentId]?.absent"
-                      (change)="setAbsent(row.studentId, $any($event.target).checked)"
-                    />
+                    <label class="tick">
+                      <input
+                        type="checkbox"
+                        class="absent"
+                        [attr.aria-label]="'غياب ' + row.studentName"
+                        [disabled]="!canEdit()"
+                        [checked]="marks()[row.studentId]?.absent"
+                        (change)="setAbsent(row.studentId, $any($event.target).checked)"
+                      />
+                    </label>
                   </td>
                 </tr>
               }

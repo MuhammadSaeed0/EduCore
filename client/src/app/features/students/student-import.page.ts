@@ -200,13 +200,15 @@ function fileFailure(error: unknown): string {
           <thead>
             <tr>
               <th scope="col" class="import-pick">
-                <input
-                  type="checkbox"
-                  aria-label="تحديد كل السطور المعروضة اللي ينفع تتستورد"
-                  [checked]="allShownPicked()"
-                  [disabled]="shownPickable().length === 0"
-                  (change)="pickShown($any($event.target).checked)"
-                />
+                <label class="tick">
+                  <input
+                    type="checkbox"
+                    aria-label="تحديد كل السطور المعروضة اللي ينفع تتستورد"
+                    [checked]="allShownPicked()"
+                    [disabled]="shownPickable().length === 0"
+                    (change)="pickShown($any($event.target).checked)"
+                  />
+                </label>
               </th>
               <th scope="col">السطر</th>
               <th scope="col">الطالب</th>
@@ -219,13 +221,15 @@ function fileFailure(error: unknown): string {
             @for (row of shown(); track row.row) {
               <tr [class.import-bad]="hasErrors(row)">
                 <td class="import-pick">
-                  <input
-                    type="checkbox"
-                    [attr.aria-label]="'استيراد ' + (row.fullName || 'سطر ' + row.row)"
-                    [checked]="picked().has(row.row)"
-                    [disabled]="hasErrors(row)"
-                    (change)="pick(row.row, $any($event.target).checked)"
-                  />
+                  <label class="tick">
+                    <input
+                      type="checkbox"
+                      [attr.aria-label]="'استيراد ' + (row.fullName || 'سطر ' + row.row)"
+                      [checked]="picked().has(row.row)"
+                      [disabled]="hasErrors(row)"
+                      (change)="pick(row.row, $any($event.target).checked)"
+                    />
+                  </label>
                 </td>
                 <td class="phone-meta" data-label="السطر">{{ row.row }}</td>
                 <td class="phone-head" data-label="الطالب">
