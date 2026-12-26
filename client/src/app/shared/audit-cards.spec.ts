@@ -22,4 +22,21 @@ describe('audit lines for attendance cards', () => {
     expect(auditActionName(scanned.action)).toBe('حضور بالكارت');
     expect(describeAudit(scanned)).toContain('سارة محمود في رياضيات مساء');
   });
+
+  it('describes a cancelled session and a make-up', () => {
+    const details = { group: 'رياضيات مساء', date: '2026-12-22', makeUp: false, reason: 'إجازة' };
+    const cancelled = item('students.session_cancelled', details);
+    expect(auditActionName(cancelled.action)).toBe('إلغاء حصة');
+    expect(describeAudit(cancelled)).toBe('رياضيات مساء، حصة ملغية يوم 22/12/2026: إجازة');
+    const makeUp = item('students.session_make_up_added', {
+      ...details,
+      makeUp: true,
+      startTime: '17:00:00',
+      endTime: '18:30:00',
+      reason: null,
+    });
+    expect(describeAudit(makeUp)).toBe(
+      'رياضيات مساء، حصة تعويضية يوم 22/12/2026 من 5:00\u00a0م إلى 6:30\u00a0م',
+    );
+  });
 });

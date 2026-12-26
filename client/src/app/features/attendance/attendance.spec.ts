@@ -4,7 +4,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Group, SessionSheet } from '../../core/api/models';
+import { Group, SessionChange, SessionSheet } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
 import { ConfirmService } from '../../shared/confirm';
 import { unsavedChangesGuard } from '../../shared/unsaved-changes';
@@ -66,8 +66,13 @@ describe('attendance page', () => {
 
   afterEach(() => http.verify());
 
-  async function open(date: string, value: SessionSheet | null, groupValue: Group = group) {
-    await signInAs('Employee');
+  async function open(
+    date: string,
+    value: SessionSheet | null,
+    groupValue: Group = group,
+    role: 'Employee' | 'Manager' = 'Employee',
+  ) {
+    await signInAs(role);
     const harness = await RouterTestingHarness.create(`/groups/5/attendance/${date}`);
     http.expectOne('/api/groups/5').flush(groupValue);
     if (value) {
@@ -433,6 +438,97 @@ describe('attendance page', () => {
     it('does not note a day that already has a recorded sheet', async () => {
       const { el } = await openScheduled('2026-12-10', sheet('2026-12-10', true));
       expect(el.querySelector('.off-schedule')).toBeNull();
+    });
+  });
+
+  describe('cancelled and make-up sessions', () => {
+    // 2026-12-12 is a Saturday.
+    const saturdays: Group = {
+      ...group,
+      schedules: [{ day: 6, startTime: '16:00:00', endTime: '17:30:00' }],
+    };
+    const cancellation: SessionChange = {
+      id: 1,
+      groupId: 5,
+      groupName: 'رياضيات أولى',
+      date: '2026-12-12',
+      kind: 1,
+      reason: 'المدرس مسافر',
+      startTime: null,
+      endTime: null,
+      replacesDate: null,
+      createdByName: 'منى',
+    };
+    const makeUp: SessionChange = {
+      ...cancellation,
+      id: 2,
+      date: '2026-12-13',
+      kind: 2,
+      reason: null,
+      startTime: '17:00:00',
+      endTime: '18:30:00',
+      replacesDate: '2026-12-12',
+    };
+
+    it('shows a cancelled day instead of the sheet, and can take it back', async () => {
+      const { harness, el } = await open(
+        '2026-12-12',
+        { ...sheet('2026-12-12'), cancellation },
+        saturdays,
+        'Manager',
+      );
+      expect(el.querySelector('.session-cancelled')!.textContent).toContain('المدرس مسافر');
+      expect(el.querySelector('table.attendance')).toBeNull();
+      expect(button(el, 'حفظ الحضور')).toBeUndefined();
+
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      button(el, 'التراجع عن الإلغاء').click();
+      await Promise.resolve();
+      http
+        .expectOne({ method: 'DELETE', url: '/api/groups/5/session-changes/1' })
+        .flush(cancellation);
+      http.expectOne('/api/groups/5/sessions/2026-12-12').flush(sheet('2026-12-12'));
+      await harness.fixture.whenStable();
+      expect(el.querySelector('table.attendance')).not.toBeNull();
+    });
+
+    it('only says it is cancelled to those who cannot change groups', async () => {
+      const { el } = await open('2026-12-12', { ...sheet('2026-12-12'), cancellation }, saturdays);
+      expect(el.querySelector('.session-cancelled')).not.toBeNull();
+      expect(button(el, 'التراجع عن الإلغاء')).toBeUndefined();
+    });
+
+    it('takes attendance in a make-up, on its own day or a cancelled one', async () => {
+      const { el } = await open('2026-12-13', { ...sheet('2026-12-13'), makeUp }, saturdays);
+      expect(el.querySelector('.off-schedule')).toBeNull();
+      const note = el.querySelector('.session-make-up')!;
+      expect(note.textContent).toContain('5:00\u00a0م');
+      expect(note.textContent).toContain('12/12/2026');
+      expect(button(el, 'حفظ الحضور')).toBeDefined();
+    });
+
+    it('cancels the day’s session from the sheet while nothing is recorded', async () => {
+      const { harness, el } = await open('2026-12-12', sheet('2026-12-12'), saturdays, 'Manager');
+      button(el, 'إلغاء هذه الحصة').click();
+      await harness.fixture.whenStable();
+      expect(el.querySelector<HTMLInputElement>('#cancel-date')!.value).toBe('12/12/2026');
+      type(el.querySelector('#cancel-reason')!, 'المدرس مسافر');
+      el.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+      http.expectOne('/api/groups/5/session-changes/cancel').flush(cancellation);
+      http
+        .expectOne('/api/groups/5/sessions/2026-12-12')
+        .flush({ ...sheet('2026-12-12'), cancellation });
+      await harness.fixture.whenStable();
+      expect(el.querySelector('.session-cancelled')).not.toBeNull();
+    });
+
+    it('does not offer to cancel a recorded day or one outside the schedule', async () => {
+      const recorded = await open('2026-12-12', sheet('2026-12-12', true), saturdays, 'Manager');
+      expect(button(recorded.el, 'إلغاء هذه الحصة')).toBeUndefined();
+      await recorded.harness.navigateByUrl('/groups/5/attendance/2026-12-10');
+      http.expectOne('/api/groups/5/sessions/2026-12-10').flush(sheet('2026-12-10'));
+      await recorded.harness.fixture.whenStable();
+      expect(button(recorded.el, 'إلغاء هذه الحصة')).toBeUndefined();
     });
   });
 

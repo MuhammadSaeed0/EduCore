@@ -156,6 +156,11 @@ public sealed class TenantIsolationDataTests(ApiFixture fixture)
                 [("@other", fixture.Mostakbal.GroupId)]
             ),
             (
+                "INSERT INTO SessionChanges (CentreId, GroupId, Date, Kind, Reason, CreatedByName, CreatedAtUtc) " +
+                "VALUES (@centre, @other, '2020-01-01', 1, N'x', N'x', '2020-01-01')",
+                [("@other", fixture.Mostakbal.GroupId)]
+            ),
+            (
                 "INSERT INTO ReportLinks (CentreId, StudentId, Month, TokenHash, CreatedAtUtc, CreatedByName, ExpiresAtUtc) " +
                 "VALUES (@centre, @other, '2020-01-01', 0x01, '2020-01-01', N'x', '2020-01-31')",
                 [("@other", fixture.Mostakbal.StudentId)]

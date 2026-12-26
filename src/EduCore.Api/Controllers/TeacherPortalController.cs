@@ -20,13 +20,28 @@ namespace EduCore.Api.Controllers;
 [ApiController]
 [Route("api/teacher")]
 [Authorize(Roles = Roles.Teacher)]
-public sealed class TeacherPortalController(TeacherScope scope, TeacherPortalService portal, CentreClock clock) : EduCoreControllerBase
+public sealed class TeacherPortalController(TeacherScope scope, TeacherPortalService portal, SessionChangeService changes, CentreClock clock) : EduCoreControllerBase
 {
     [HttpGet("groups")]
     public async Task<ActionResult<IReadOnlyList<TeacherGroupView>>> Groups(CancellationToken cancellationToken) =>
         await scope.CurrentAsync(cancellationToken) is { } me
             ? Ok(await portal.GroupsAsync(me, cancellationToken))
             : NoTeacher();
+
+    /// <summary>Cancelled and make-up sessions of the teacher's own groups.</summary>
+    [HttpGet("session-changes")]
+    public async Task<ActionResult<IReadOnlyList<SessionChangeView>>> SessionChanges(
+        [FromQuery] string? from, [FromQuery] string? to, CancellationToken cancellationToken)
+    {
+        if (await scope.CurrentAsync(cancellationToken) is not { } me)
+        {
+            return NoTeacher();
+        }
+
+        return ReadPeriod(from, to, out var start, out var end) is { } invalid
+            ? invalid
+            : Ok(await changes.ListAsync(start, end, teacherId: me.TeacherId, cancellationToken: cancellationToken));
+    }
 
     [HttpGet("groups/{id:int}")]
     public async Task<ActionResult<TeacherGroupView>> Group(int id, CancellationToken cancellationToken) =>

@@ -66,6 +66,10 @@ public sealed class PermissionTests(ApiFixture fixture)
             new(HttpMethod.Put, $"/api/groups/{Missing}", new { }),
             new(HttpMethod.Post, $"/api/groups/{Missing}/archive"),
             new(HttpMethod.Post, $"/api/groups/{Missing}/restore"),
+            new(HttpMethod.Post, $"/api/groups/{Missing}/session-changes/cancel", new { }),
+            new(HttpMethod.Post, $"/api/groups/{Missing}/session-changes/make-up", new { }),
+            new(HttpMethod.Delete, $"/api/groups/{Missing}/session-changes/{Missing}"),
+            new(HttpMethod.Get, $"/api/groups/{Missing}/session-changes/{Missing}/messages"),
         ],
         ["expenses"] =
         [

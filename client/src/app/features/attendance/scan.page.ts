@@ -9,12 +9,15 @@ import {
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { catchError, forkJoin, of } from 'rxjs';
 import { AttendanceApi } from '../../core/api/attendance.api';
 import { GroupsApi } from '../../core/api/groups.api';
-import { Group, ScanOutcome, ScanResult } from '../../core/api/models';
-import { Clock, weekdayOf } from '../../shared/clock';
+import { Group, ScanOutcome, ScanResult, SessionChange } from '../../core/api/models';
+import { SessionChangesApi } from '../../core/api/session-changes.api';
+import { Clock } from '../../shared/clock';
 import { failureText, readApiFailure } from '../../shared/errors';
 import { IconComponent } from '../../shared/icon';
+import { sessionsOn } from '../../shared/session-changes';
 
 /** The same card read again within this time is a double read, not a second scan. */
 export const repeatWindowMs = 4000;
@@ -60,12 +63,10 @@ export function orderForToday(
   groups: Group[],
   today: string,
   nowMinutes: number,
+  changes: readonly SessionChange[] = [],
 ): { ordered: TodayGroup[]; current: Group | null } {
-  const day = weekdayOf(today);
   const rows = groups.map((group): TodayGroup => {
-    const slot = group.schedules
-      .filter((s) => s.day === day)
-      .sort((a, b) => minutes(a.startTime) - minutes(b.startTime))[0];
+    const slot = sessionsOn(group, today, changes).find((s) => !s.cancelled);
     return { group, startsAt: slot?.startTime ?? null, endsAt: slot?.endTime ?? null };
   });
   const meeting = rows
@@ -199,6 +200,7 @@ interface Shown {
 export class ScanPage implements OnInit, OnDestroy {
   private readonly api = inject(AttendanceApi);
   private readonly groupsApi = inject(GroupsApi);
+  private readonly changesApi = inject(SessionChangesApi);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   protected readonly today = inject(Clock).today();
@@ -226,13 +228,18 @@ export class ScanPage implements OnInit, OnDestroy {
   private audio: AudioContext | null = null;
 
   ngOnInit(): void {
-    this.groupsApi.list().subscribe({
-      next: (groups) => {
+    forkJoin({
+      groups: this.groupsApi.list(),
+      // Only the order of the list depends on these: without them it follows the schedule.
+      changes: this.changesApi.list(this.today, this.today).pipe(catchError(() => of([]))),
+    }).subscribe({
+      next: ({ groups, changes }) => {
         const now = new Date();
         const { ordered, current } = orderForToday(
           groups.filter((g) => g.isActive),
           this.today,
           now.getHours() * 60 + now.getMinutes(),
+          changes,
         );
         this.groups.set(ordered);
         const asked = Number(this.route.snapshot.queryParamMap.get('group'));

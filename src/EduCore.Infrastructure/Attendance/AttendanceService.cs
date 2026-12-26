@@ -18,7 +18,9 @@ public sealed record SessionView(
     DateOnly Date,
     bool Exists,
     string? Notes,
-    IReadOnlyList<AttendanceRow> Students);
+    IReadOnlyList<AttendanceRow> Students,
+    SessionChangeView? Cancellation,
+    SessionChangeView? MakeUp);
 
 public sealed record SessionSummary(int Id, DateOnly Date, int Present, int Absent, int Excused, string? Notes);
 
@@ -51,9 +53,11 @@ public sealed record ScanResult(ScanOutcome Outcome, int? StudentId, string? Stu
 
 /// <summary>
 /// Attendance per group and day. Only students who were in the group on that day
-/// (<see cref="Membership.OnDay"/>) can be recorded, and only up to today.
+/// (<see cref="Membership.OnDay"/>) can be recorded, and only up to today. Nothing is recorded on
+/// a cancelled day (see <see cref="SessionChangeService"/>).
 /// </summary>
-public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock, LimitService limits, AuditLog audit)
+public sealed class AttendanceService(
+    EduCoreDbContext db, CentreClock clock, LimitService limits, AuditLog audit, CentreLocks locks, SessionChangeService changes)
 {
     public const int MaxListed = 200;
 
@@ -94,33 +98,44 @@ public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock, Li
         var rows = students
             .Select(s => new AttendanceRow(s.Id, s.FullName, s.Phone, recorded.TryGetValue(s.Id, out var status) ? status : null))
             .ToList();
-        return Result<SessionView>.Ok(new SessionView(groupId, group.Name, date, session is not null, session?.Notes, rows));
+        var (cancellation, makeUp) = await changes.OnDayAsync(groupId, date, cancellationToken);
+        return Result<SessionView>.Ok(new SessionView(
+            groupId, group.Name, date, session is not null, session?.Notes, rows, cancellation, makeUp));
     }
 
     /// <summary>Creates or replaces the day's sheet: students left out of <paramref name="input"/> lose their record.</summary>
-    public async Task<Result<SessionView>> SaveSessionAsync(
+    public Task<Result<SessionView>> SaveSessionAsync(
         int groupId, DateOnly date, SessionInput input, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        for (var attempt = 1; ; attempt++)
-        {
-            var result = await TrySaveAsync(groupId, date, input, cancellationToken);
-            if (result is not null)
-            {
-                return result;
-            }
-
-            // Someone else saved the same day's sheet at the same moment: start again on top of theirs.
-            db.ChangeTracker.Clear();
-            if (attempt == 3)
-            {
-                return Result<SessionView>.Conflict("date", ErrorCodes.Busy);
-            }
-        }
+        // Someone else may save the same day's sheet at the same moment: start again on top of theirs.
+        return RecordAsync(groupId, "date", ct => TrySaveAsync(groupId, date, input, ct), cancellationToken);
     }
 
-    private async Task<Result<SessionView>?> TrySaveAsync(
+    /// <summary>
+    /// Records attendance while nobody can cancel the group's session. Two people recording at the
+    /// same moment may still collide on the sheet's keys; the later one starts again.
+    /// </summary>
+    private async Task<Result<T>> RecordAsync<T>(
+        int groupId, string field, Func<CancellationToken, Task<Result<T>>> work, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; attempt <= 3; attempt++)
+        {
+            try
+            {
+                return await locks.RunAsync(SessionChangeService.LockName(groupId), exclusive: false, field, work, cancellationToken);
+            }
+            catch (DbUpdateException exception) when (DbErrors.IsRace(exception))
+            {
+                db.ChangeTracker.Clear();
+            }
+        }
+
+        return Result<T>.Conflict(field, ErrorCodes.Busy);
+    }
+
+    private async Task<Result<SessionView>> TrySaveAsync(
         int groupId, DateOnly date, SessionInput input, CancellationToken cancellationToken)
     {
         var group = await db.Groups.Where(g => g.Id == groupId).Select(g => new { g.Name, g.IsActive }).FirstOrDefaultAsync(cancellationToken);
@@ -133,6 +148,10 @@ public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock, Li
         if (date > clock.Today)
         {
             errors.Add("date", ErrorCodes.InFuture);
+        }
+        else if (await changes.OnDayAsync(groupId, date, cancellationToken) is { Cancellation: not null, MakeUp: null })
+        {
+            errors.Add("date", ErrorCodes.SessionCancelled);
         }
 
         var notes = Input.OptionalText(input.Notes, GroupSession.NotesMaxLength, "notes", errors);
@@ -200,7 +219,7 @@ public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock, Li
             session.Records.Add(new AttendanceRecord { StudentId = studentId, Status = status });
         }
 
-        // Saved with the sheet; a race clears the context, entry included, and starts again.
+        // Saved with the sheet; a race undoes both and starts again.
         audit.Record(AuditActions.AttendanceSaved, "group", groupId, new
         {
             Group = group.Name,
@@ -209,15 +228,7 @@ public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock, Li
             Absent = records.Count(r => r.Status == AttendanceStatus.Absent),
             Excused = records.Count(r => r.Status == AttendanceStatus.Excused),
         });
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException exception) when (DbErrors.IsRace(exception))
-        {
-            return null;
-        }
-
+        await db.SaveChangesAsync(cancellationToken);
         db.ChangeTracker.Clear();
         return await GetSessionAsync(groupId, date, cancellationToken);
     }
@@ -226,26 +237,10 @@ public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock, Li
     /// Marks the student whose card was scanned present in the group's session today, creating the
     /// session if needed. Other students' records are left as they are.
     /// </summary>
-    public async Task<Result<ScanResult>> ScanAsync(int groupId, string? code, CancellationToken cancellationToken = default)
-    {
-        for (var attempt = 1; ; attempt++)
-        {
-            var result = await TryScanAsync(groupId, code, cancellationToken);
-            if (result is not null)
-            {
-                return result;
-            }
+    public Task<Result<ScanResult>> ScanAsync(int groupId, string? code, CancellationToken cancellationToken = default) =>
+        RecordAsync(groupId, "code", ct => TryScanAsync(groupId, code, ct), cancellationToken);
 
-            // Another scan or a manual save created the session or record at the same moment.
-            db.ChangeTracker.Clear();
-            if (attempt == 3)
-            {
-                return Result<ScanResult>.Conflict("code", ErrorCodes.Busy);
-            }
-        }
-    }
-
-    private async Task<Result<ScanResult>?> TryScanAsync(int groupId, string? code, CancellationToken cancellationToken)
+    private async Task<Result<ScanResult>> TryScanAsync(int groupId, string? code, CancellationToken cancellationToken)
     {
         var group = await db.Groups.Where(g => g.Id == groupId).Select(g => new { g.Name, g.IsActive }).FirstOrDefaultAsync(cancellationToken);
         if (group is null)
@@ -260,6 +255,11 @@ public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock, Li
         if (session is null && !group.IsActive)
         {
             return Result<ScanResult>.Invalid("groupId", ErrorCodes.Archived);
+        }
+
+        if (await changes.OnDayAsync(groupId, today, cancellationToken) is { Cancellation: not null, MakeUp: null })
+        {
+            return Result<ScanResult>.Invalid("groupId", ErrorCodes.SessionCancelled);
         }
 
         // The query filters keep the search inside this centre: another centre's card is unknown here.
@@ -328,15 +328,7 @@ public sealed class AttendanceService(EduCoreDbContext db, CentreClock clock, Li
         }
 
         audit.Record(AuditActions.AttendanceScanned, "student", student.Id, new { student.FullName, Group = group.Name, Date = today });
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException exception) when (DbErrors.IsRace(exception))
-        {
-            return null;
-        }
-
+        await db.SaveChangesAsync(cancellationToken);
         return Result<ScanResult>.Ok(Outcome(ScanOutcome.Present));
     }
 

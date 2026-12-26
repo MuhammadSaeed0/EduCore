@@ -4,9 +4,9 @@ import { TestBed } from '@angular/core/testing';
 import { ThemeService } from '../../core/theme.service';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Group } from '../../core/api/models';
+import { Group, SessionChange } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
-import { signInAs } from '../../testing/test-helpers';
+import { answerSessionChanges, signInAs } from '../../testing/test-helpers';
 import { HomePage } from './home.page';
 import { useCentre } from '../../testing/centre';
 
@@ -42,6 +42,7 @@ describe('home page', () => {
   // The setup checklist and the trend ask for their own numbers; their specs cover them, so most
   // tests leave them be.
   afterEach(() => {
+    answerSessionChanges();
     http.match('/api/setup');
     http.match('/api/reports/trend');
     http.verify();
@@ -92,6 +93,58 @@ describe('home page', () => {
     expect(section.querySelector('a.button')!.getAttribute('href')).toBe(
       '/groups/3/attendance/2026-12-13',
     );
+  });
+
+  it('marks a cancelled session today and adds a make-up', async () => {
+    await signInAs('Employee');
+    const harness = await RouterTestingHarness.create('/');
+    http
+      .expectOne((r) => r.url === '/api/students')
+      .flush({ items: [], total: 0, page: 1, pageSize: 1 });
+    http.expectOne('/api/teachers').flush([]);
+    http.expectOne('/api/groups').flush([
+      {
+        ...base,
+        id: 1,
+        name: 'صباح الأحد',
+        schedules: [{ day: 0, startTime: '09:00:00', endTime: '10:30:00' }],
+      },
+      { ...base, id: 2, name: 'السبت فقط', schedules: [] },
+    ]);
+    const change: SessionChange = {
+      id: 1,
+      groupId: 1,
+      groupName: 'صباح الأحد',
+      date: '2026-12-13',
+      kind: 1,
+      reason: 'إجازة رسمية',
+      startTime: null,
+      endTime: null,
+      replacesDate: null,
+      createdByName: 'منى',
+    };
+    http.expectOne('/api/session-changes?from=2026-12-13&to=2026-12-13').flush([
+      change,
+      {
+        ...change,
+        id: 2,
+        groupId: 2,
+        kind: 2,
+        reason: null,
+        startTime: '12:00:00',
+        endTime: '13:00:00',
+      },
+    ]);
+    await harness.fixture.whenStable();
+    const rows = Array.from(
+      harness.routeNativeElement!.querySelectorAll('[aria-labelledby="today-title"] tbody tr'),
+    );
+    expect(rows.map((r) => r.querySelector('.pill')?.textContent?.trim())).toEqual([
+      'ملغية',
+      'تعويضية',
+    ]);
+    expect(rows[0].textContent).toContain('إجازة رسمية');
+    expect(rows.map((r) => r.querySelector('a.button') !== null)).toEqual([false, true]);
   });
 
   it('lists today’s groups without the attendance link when attendance is off', async () => {

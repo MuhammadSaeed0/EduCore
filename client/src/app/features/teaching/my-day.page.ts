@@ -1,14 +1,16 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Schedule } from '../../core/api/models';
+import { SessionChange } from '../../core/api/models';
+import { SessionChangesApi } from '../../core/api/session-changes.api';
 import { TeacherGroup, TeachingApi } from '../../core/api/teaching.api';
-import { Clock, weekdayOf } from '../../shared/clock';
+import { Clock } from '../../shared/clock';
 import { readApiFailure } from '../../shared/errors';
 import { formatLongDate, formatTime } from '../../shared/format';
+import { DaySession, sessionsOn } from '../../shared/session-changes';
 
 interface Meeting {
   group: TeacherGroup;
-  slot: Schedule;
+  slot: DaySession;
 }
 
 /** Attendance for the teacher: today's meetings first, then any other group for a make-up session. */
@@ -38,10 +40,20 @@ interface Meeting {
               <span class="muted" dir="ltr"
                 >{{ time(m.slot.startTime) }} - {{ time(m.slot.endTime) }}</span
               >
+              @if (m.slot.cancelled; as cancelled) {
+                <span class="muted">السبب: {{ cancelled.reason }}</span>
+              }
             </span>
-            <a class="button" [routerLink]="['/groups', m.group.id, 'attendance', today]"
-              >تسجيل الحضور</a
-            >
+            @if (m.slot.cancelled) {
+              <span class="pill warning">ملغية</span>
+            } @else {
+              @if (m.slot.makeUp) {
+                <span class="pill">تعويضية</span>
+              }
+              <a class="button" [routerLink]="['/groups', m.group.id, 'attendance', today]"
+                >تسجيل الحضور</a
+              >
+            }
           </li>
         }
       </ul>
@@ -91,6 +103,7 @@ interface Meeting {
 })
 export class MyDayPage implements OnInit {
   private readonly api = inject(TeachingApi);
+  private readonly changesApi = inject(SessionChangesApi);
 
   protected readonly today = inject(Clock).today();
   protected readonly longDate = formatLongDate(this.today);
@@ -98,16 +111,18 @@ export class MyDayPage implements OnInit {
   protected readonly loaded = signal(false);
   protected readonly error = signal<string | null>(null);
 
-  /** Today's meetings of active groups, earliest first. */
-  protected readonly meetings = computed<Meeting[]>(() => {
-    const day = weekdayOf(this.today);
-    return this.groups()
+  /** Today's cancelled and make-up sessions; the schedule alone when they cannot be read. */
+  private readonly changes = signal<SessionChange[]>([]);
+
+  /** Today's meetings of active groups, earliest first; cancelled ones are marked. */
+  protected readonly meetings = computed<Meeting[]>(() =>
+    this.groups()
       .filter((g) => g.isActive)
       .flatMap((group) =>
-        group.schedules.filter((s) => s.day === day).map((slot) => ({ group, slot })),
+        sessionsOn(group, this.today, this.changes()).map((slot) => ({ group, slot })),
       )
-      .sort((a, b) => a.slot.startTime.localeCompare(b.slot.startTime));
-  });
+      .sort((a, b) => a.slot.startTime.localeCompare(b.slot.startTime)),
+  );
 
   protected readonly others = computed(() => {
     const meeting = new Set(this.meetings().map((m) => m.group.id));
@@ -122,6 +137,9 @@ export class MyDayPage implements OnInit {
       },
       error: (error: unknown) => this.error.set(readApiFailure(error).general),
     });
+    this.changesApi
+      .list(this.today, this.today)
+      .subscribe({ next: (changes) => this.changes.set(changes), error: () => undefined });
   }
 
   protected time(value: string): string {

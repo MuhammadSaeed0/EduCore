@@ -234,6 +234,27 @@ export interface SessionSheet {
   exists: boolean;
   notes: string | null;
   students: AttendanceRow[];
+  /** The group's session that day is cancelled: nothing can be recorded unless there is a make-up. */
+  cancellation?: SessionChange | null;
+  makeUp?: SessionChange | null;
+}
+
+/** A cancelled session (kind 1) or a one-off make-up session (kind 2) of a group. */
+export interface SessionChange {
+  id: number;
+  groupId: number;
+  groupName: string;
+  /** "yyyy-MM-dd" */
+  date: string;
+  kind: 1 | 2;
+  /** Why it was cancelled, or a note on the make-up. */
+  reason: string | null;
+  /** "HH:mm:ss"; make-ups only. */
+  startTime: string | null;
+  endTime: string | null;
+  /** The cancelled date a make-up stands in for. */
+  replacesDate: string | null;
+  createdByName: string;
 }
 
 export interface SessionSummary {

@@ -51,6 +51,8 @@ const statement: PayrollStatement = {
           collectedPiasters: 0,
           sessions: 4,
           duePiasters: 60000,
+          cancelledSessions: 2,
+          makeUpSessions: 1,
         },
       ],
       duePiasters: 200000,
@@ -175,7 +177,9 @@ describe('PayrollPage', () => {
       '70% من 2,000\u00a0ج.م',
       '1,400\u00a0ج.م',
     ]);
-    expect(cells(table.querySelector('tr.line[data-group="6"]')!)[1]).toBe('4 حصص × 150\u00a0ج.م');
+    expect(
+      cells(table.querySelector('tr.line[data-group="6"]')!)[1].replace(/ {2,}|\n\s*/g, ' '),
+    ).toBe('4 حصص × 150\u00a0ج.م منها تعويضية: 1 · ملغية: 2');
     const overpaid = table.querySelector('tr[data-teacher="21"]')!.querySelectorAll('td')[3];
     expect(overpaid.classList).toContain('loss');
     expect(cells(table.querySelector('tfoot tr')!).slice(2, 5)).toEqual([

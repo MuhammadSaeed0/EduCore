@@ -397,7 +397,7 @@ throws on any update or delete of one.
 | `payments` | `created`, `voided`, `refunded` (receipt number, amount, reason; for a refund also its date, method and month) |
 | `charges` | `generated` (month, how many), `discount_set` (charge, amount, reason), `sibling_discount_set` (the rule), `sibling_discount_student_set` (student, taken out or back in) |
 | `books` | `month_closed` (month), `month_reopened` (month, reason) |
-| `students` | student and group archived / restored (only when the state changes), enrollment ended, `report_link_created` and `report_link_revoked` (month) |
+| `students` | student and group archived / restored (only when the state changes), enrollment ended, `report_link_created` and `report_link_revoked` (month), `session_cancelled`, `session_make_up_added` and `session_change_undone` (group, date, times, reason) |
 | `settings` | `feature_set`, `password_changed`, branding, staff accounts (`staff_added`, `staff_role_set`, `staff_deactivated`, `staff_reactivated`, `staff_password_set`) |
 | `platform` | centre created / updated, status, plan, domains, manager added, `manager_password_set`, `limit_set` (key, old, new); with no centre: `account_*` (`account_password_set` among them), `offline_key_set`, `offline_key_removed`, `offline_code_made` (customer, device, last day), `offline_codes_imported` (how many), `offline_package_set` (file name) |
 
@@ -711,6 +711,30 @@ A change set ahead can be cancelled before its month starts
 (`DELETE /api/payroll/rules/{groupId}/{yyyy-MM}`, the month of the change; `out_of_range` for this
 month or earlier, which are history). The rule before it then carries on, and the cancellation is
 in the audit trail. In the client: "إلغاء التغيير" next to the coming change.
+
+## Cancelled and make-up sessions
+
+A `SessionChanges` row says that a group does not meet on a day its weekly schedule has
+(`Cancelled`, with a reason), or meets once at another time (`MakeUp`, optionally standing in for a
+cancelled date). Attendance itself stays in `GroupSessions`.
+
+- `POST /api/groups/{id}/session-changes/cancel` (`date`, `reason`), `POST .../make-up` (`date`,
+  `startTime`, `endTime`, `replacesDate`, `note`, `allowClash`), `DELETE .../{changeId}` and
+  `GET .../{changeId}/messages` need the groups permission. All staff read
+  `GET /api/session-changes?from=&to=&groupId=`; a teacher reads their own groups' at
+  `GET /api/teacher/session-changes`.
+- A day has one attendance sheet, so a cancellation covers the group's whole day and a make-up needs
+  a day the group is otherwise free (or cancelled on). Dates run from 90 days back to a year ahead.
+- Nothing is recorded on a cancelled day, by sheet or by card (`session_cancelled`), and a day
+  somebody's attendance is on cannot be cancelled (`has_attendance`). Saving attendance holds the
+  `sessions-{groupId}` lock shared and changing the group's sessions holds it exclusive. So absence
+  counts and runs, and pay per session, leave cancelled days out with no rule of their own.
+- A make-up while the teacher has another session is not saved: the answer lists the `clashes`, and
+  sending `allowClash` saves it anyway.
+- Pay per session counts a make-up once its attendance is saved. The payroll lines give
+  `cancelledSessions` and `makeUpSessions` for the month.
+- The messages are one per family (one number), telling the cancellation and its make-up together;
+  staff open and send them one by one in WhatsApp. Nothing is stored about which were opened.
 
 ## Exams
 

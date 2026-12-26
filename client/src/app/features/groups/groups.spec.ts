@@ -10,7 +10,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { Group, SessionSummary } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
 import { ConfirmService } from '../../shared/confirm';
-import { choose, signInAs, type } from '../../testing/test-helpers';
+import { answerSessionChanges, choose, signInAs, type } from '../../testing/test-helpers';
 import { GroupDetailPage } from './group-detail.page';
 import { GroupFormPage } from './group-form.page';
 import { GroupsPage } from './groups.page';
@@ -70,6 +70,7 @@ describe('groups pages', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    answerSessionChanges();
     http.verify();
   });
 

@@ -1,4 +1,13 @@
-import { Component, DestroyRef, ElementRef, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -6,13 +15,15 @@ import { AttendanceApi } from '../../core/api/attendance.api';
 import { GroupsApi } from '../../core/api/groups.api';
 import { AuthService } from '../../core/auth.service';
 import { Permission } from '../../core/permissions';
-import { AttendanceStatus, Group, SessionSheet } from '../../core/api/models';
+import { AttendanceStatus, Group, SessionChange, SessionSheet } from '../../core/api/models';
+import { SessionChangesApi } from '../../core/api/session-changes.api';
 import { Clock, isIsoDate, weekdayOf } from '../../shared/clock';
 import { ConfirmService } from '../../shared/confirm';
 import { DateInput } from '../../shared/date-input';
 import { failureText, readApiFailure } from '../../shared/errors';
-import { attendanceNames, formatDate } from '../../shared/format';
+import { attendanceNames, formatDate, formatTime } from '../../shared/format';
 import { HasUnsavedChanges } from '../../shared/unsaved-changes';
+import { CancelSessionDialog } from '../sessions/cancel-session';
 import { meetingDays, meetingDaysText, nearestMeeting, stepMeeting } from './scheduled-days';
 
 type Marks = Record<number, AttendanceStatus | null>;
@@ -23,7 +34,7 @@ export const notesMaxLength = 500;
 /** A group's attendance sheet for one day: who was present, absent or excused. */
 @Component({
   selector: 'app-attendance-page',
-  imports: [DateInput, RouterLink],
+  imports: [CancelSessionDialog, DateInput, RouterLink],
   host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
   template: `
     <p><a [routerLink]="['/groups', groupId]">العودة إلى المجموعة</a></p>
@@ -73,6 +84,18 @@ export const notesMaxLength = 500;
       <p class="status error" role="alert">{{ message }}</p>
     }
 
+    @if (sheet()?.makeUp; as makeUp) {
+      <div class="status session-make-up" role="status">
+        <p>
+          حصة تعويضية من {{ formatTime(makeUp.startTime!) }} إلى {{ formatTime(makeUp.endTime!) }}.
+          @if (makeUp.replacesDate) {
+            بدل حصة {{ formatDate(makeUp.replacesDate) }}.
+          }
+          {{ makeUp.reason }}
+        </p>
+      </div>
+    }
+
     @if (offSchedule(); as nearest) {
       <div class="status notice off-schedule" role="status">
         <p>
@@ -89,10 +112,27 @@ export const notesMaxLength = 500;
       <section class="card attendance-sheet" aria-labelledby="sheet-title">
         <h2 id="sheet-title">
           <span dir="ltr">{{ formatDate(s.date) }}</span>
-          <span class="badge">{{ s.exists ? 'مسجلة' : 'حصة جديدة' }}</span>
+          <span class="badge">{{ cancelled() ? 'ملغية' : s.exists ? 'مسجلة' : 'حصة جديدة' }}</span>
         </h2>
 
-        @if (!canRecord()) {
+        @if (cancelled(); as c) {
+          <div class="status warning session-cancelled">
+            <p>هذه الحصة ملغية، ولا يُسجل فيها حضور. السبب: {{ c.reason }}</p>
+            @if (canChange()) {
+              <div class="actions">
+                <button type="button" class="secondary" [disabled]="saving()" (click)="undo(c)">
+                  التراجع عن الإلغاء
+                </button>
+                <a class="button secondary" [routerLink]="['/groups', groupId]"
+                  >إضافة تعويضية أو إبلاغ أولياء الأمور</a
+                >
+              </div>
+            }
+          </div>
+          @if (saveError(); as message) {
+            <p class="status error" role="alert">{{ message }}</p>
+          }
+        } @else if (!canRecord()) {
           <p class="status">المجموعة مؤرشفة، ولا يمكن تسجيل حصص جديدة لها.</p>
         } @else if (s.students.length === 0) {
           <p class="status">لا يوجد طلاب في المجموعة في هذا اليوم.</p>
@@ -195,12 +235,24 @@ export const notesMaxLength = 500;
             }
           </section>
         }
+        @if (canCancel()) {
+          <p class="cancel-session">
+            <button type="button" class="link" (click)="cancelDialog().show(s.date)">
+              إلغاء هذه الحصة
+            </button>
+          </p>
+        }
       </section>
+    }
+
+    @if (canChange() && group(); as g) {
+      <app-cancel-session [group]="g" (cancelled)="open(date())" />
     }
   `,
 })
 export class AttendancePage implements OnInit, HasUnsavedChanges {
   private readonly api = inject(AttendanceApi);
+  private readonly changesApi = inject(SessionChangesApi);
   private readonly groupsApi = inject(GroupsApi);
   private readonly confirm = inject(ConfirmService);
   private readonly router = inject(Router);
@@ -222,6 +274,8 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
   protected readonly names = attendanceNames;
   protected readonly notesMaxLength = notesMaxLength;
   protected readonly formatDate = formatDate;
+  protected readonly formatTime = formatTime;
+  protected readonly cancelDialog = viewChild.required(CancelSessionDialog);
 
   protected readonly group = signal<Group | null>(null);
   protected readonly date = signal('');
@@ -238,10 +292,36 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
   /** The sheet as last loaded or saved, to tell whether there are unsaved edits. */
   private readonly baseline = signal('');
 
-  /** Existing sheets can always be corrected; new ones need an active group. */
+  /** Cancelling a session, and taking that back, belongs to those who manage the groups. */
+  protected readonly canChange = computed(
+    () => this.auth.can(Permission.groups) && this.group()?.isActive === true,
+  );
+  /** The day's session is cancelled and nothing stands in for it the same day. */
+  protected readonly cancelled = computed(() => {
+    const sheet = this.sheet();
+    return sheet?.cancellation && !sheet.makeUp ? sheet.cancellation : null;
+  });
+  /** A scheduled day nobody recorded yet. */
+  protected readonly canCancel = computed(() => {
+    const sheet = this.sheet();
+    return (
+      this.canChange() &&
+      sheet !== null &&
+      !sheet.exists &&
+      !sheet.cancellation &&
+      !sheet.makeUp &&
+      this.days().has(weekdayOf(sheet.date))
+    );
+  });
+
+  /** Existing sheets can always be corrected; new ones need an active group and a session held. */
   protected readonly canRecord = computed(() => {
     const sheet = this.sheet();
-    return sheet !== null && (sheet.exists || this.group()?.isActive === true);
+    return (
+      sheet !== null &&
+      this.cancelled() === null &&
+      (sheet.exists || this.group()?.isActive === true)
+    );
   });
 
   protected readonly counts = computed(() => {
@@ -271,7 +351,13 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
   protected readonly offSchedule = computed(() => {
     const sheet = this.sheet();
     const days = this.days();
-    if (!sheet || sheet.exists || days.size === 0 || days.has(weekdayOf(sheet.date))) {
+    if (
+      !sheet ||
+      sheet.exists ||
+      sheet.makeUp ||
+      days.size === 0 ||
+      days.has(weekdayOf(sheet.date))
+    ) {
       return null;
     }
     return nearestMeeting(sheet.date, days, this.today);
@@ -430,7 +516,28 @@ export class AttendancePage implements OnInit, HasUnsavedChanges {
     void this.router.navigate(['/groups', this.groupId, 'attendance', date]);
   }
 
-  private open(date: string): void {
+  protected async undo(change: SessionChange): Promise<void> {
+    if (
+      this.saving() ||
+      !(await this.confirm.ask(`التراجع عن إلغاء حصة ${formatDate(change.date)}؟`, 'تراجع'))
+    ) {
+      return;
+    }
+    this.saving.set(true);
+    this.saveError.set(null);
+    this.changesApi.undo(change).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.open(change.date);
+      },
+      error: (error: unknown) => {
+        this.saving.set(false);
+        this.saveError.set(failureText(error));
+      },
+    });
+  }
+
+  protected open(date: string): void {
     this.loadSubscription?.unsubscribe();
     this.date.set(date);
     this.sheet.set(null);

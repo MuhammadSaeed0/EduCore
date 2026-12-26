@@ -1804,40 +1804,44 @@ dialog.confirm::backdrop {
   background: var(--backdrop);
 }
 
-/* The refund dialog is a small form: each label sits by its own field, the fields apart. */
-dialog.refund {
+/* A dialog that is a small form: each label sits by its own field, the fields apart. */
+dialog:is(.refund, .form) {
   width: min(30rem, calc(100vw - 2rem));
   max-width: none;
 }
 
-dialog.refund form {
+dialog:is(.refund, .form) form {
   display: grid;
   gap: 0.4rem;
 }
 
-dialog.refund :is(h2, p) {
+dialog:is(.refund, .form) :is(h2, p) {
   margin: 0;
 }
 
-dialog.refund h2 {
+dialog:is(.refund, .form) h2 {
   margin-block-end: 0.5rem;
 }
 
-dialog.refund form > label:not(:first-of-type),
-dialog.refund .refund-row,
+dialog:is(.refund, .form) form > label:not(:first-of-type),
+dialog:is(.refund, .form) :is(.refund-row, .field-row),
 dialog.refund .refund-rest,
-dialog.refund .status,
-dialog.refund .actions {
+dialog:is(.refund, .form) .status,
+dialog:is(.refund, .form) .actions {
   margin-block-start: 0.75rem;
 }
 
-dialog.refund .refund-row {
+dialog:is(.refund, .form) :is(.refund-row, .field-row) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
   gap: 0.75rem;
 }
 
-dialog.refund .refund-row label {
+dialog.form .field-row {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+dialog:is(.refund, .form) :is(.refund-row, .field-row) label {
   display: grid;
   gap: 0.4rem;
 }
@@ -1848,6 +1852,67 @@ dialog.refund .refund-rest {
   margin-inline: 0;
   padding: 0;
   border: 0;
+}
+
+dialog.form .clashes ul {
+  margin: 0.25rem 0 0;
+}
+
+/* Rows of text with their buttons at the far end; the buttons wrap under on narrow screens. */
+.change-list,
+.message-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.message-list {
+  margin-block-start: 0.75rem;
+}
+
+.change-list li,
+.message-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding-block: 0.75rem;
+  border-block-end: 1px solid var(--border);
+}
+
+.change-list li:last-child,
+.message-list li:last-child {
+  border-block-end: 0;
+}
+
+.change-list p {
+  margin: 0;
+}
+
+.change-list .row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.change-list .row-actions > button:not(:last-child) {
+  margin-inline-end: 0;
+}
+
+.message-list strong + .muted {
+  display: block;
+}
+
+.message-send {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
+.pay-changes {
+  display: block;
 }
 
 .visually-hidden {
@@ -1977,6 +2042,25 @@ legend {
     min-width: 0;
     width: 100%;
   }
+}
+
+/* What the day's sheet is about, when it is not a usual session. */
+.session-make-up {
+  margin-bottom: 1rem;
+  border-inline-start: 4px solid var(--primary);
+}
+
+.session-make-up p,
+.session-cancelled p {
+  margin: 0;
+}
+
+.session-cancelled .actions {
+  margin-top: 0.75rem;
+}
+
+.cancel-session {
+  margin: 0.75rem 0 0;
 }
 
 /* A day the group does not meet on: a calm note, with a way to its nearest meeting day. */
@@ -4013,8 +4097,32 @@ button.theme-option[aria-pressed='true'] {
   box-shadow: inset 0 -2px 0 var(--brand-highlight, var(--primary));
 }
 
+.timetable-grid .day-date {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+  font-weight: 400;
+}
+
 .timetable-grid .hour-col {
   width: 5rem;
+}
+
+.week-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.week-nav .week-range {
+  margin: 0;
+}
+
+.day-title {
+  margin: 0 0 0.5rem;
+  text-align: end;
 }
 
 .timetable-grid th.hour {
@@ -4066,6 +4174,17 @@ button.theme-option[aria-pressed='true'] {
 .slot.conflict {
   border-color: var(--warning);
   background: var(--warning-soft);
+}
+
+.slot.cancelled {
+  border-color: var(--border);
+  border-style: dashed;
+  background: transparent;
+}
+
+.slot.cancelled :is(.slot-name, .slot-time) {
+  color: var(--text-muted);
+  text-decoration: line-through;
 }
 
 .slot-flag {
@@ -4221,6 +4340,19 @@ button.theme-option[aria-pressed='true'] {
 
 .timetable-sheet.print-fit .slot-flag {
   display: none;
+}
+
+/* The usual week is printed to be hung up, without dates; one with changes says which week it is. */
+.timetable-sheet.print-fit:not(.dated) :is(.day-date, .print-week) {
+  display: none;
+}
+
+.timetable-sheet.print-fit :is(.cancelled, .make-up) .slot-flag {
+  display: inline;
+  padding: 0;
+  background: none;
+  color: var(--print-ink);
+  font-size: 8pt;
 }
 
 @media print {

@@ -14,12 +14,19 @@ import { EndEnrollmentComponent } from '../../shared/end-enrollment';
 import { failureText, readApiFailure } from '../../shared/errors';
 import { formatDate, formatMoney } from '../../shared/format';
 import { StudentPickerComponent } from '../../shared/student-picker';
+import { SessionChangesComponent } from '../sessions/session-changes';
 import { scheduleText } from './schedule-text';
 
 /** One group: its details, schedule, enrolled students and recent attendance. */
 @Component({
   selector: 'app-group-detail-page',
-  imports: [CardLabelsDirective, RouterLink, StudentPickerComponent, EndEnrollmentComponent],
+  imports: [
+    CardLabelsDirective,
+    RouterLink,
+    StudentPickerComponent,
+    EndEnrollmentComponent,
+    SessionChangesComponent,
+  ],
   template: `
     <p><a routerLink="/groups">العودة إلى المجموعات</a></p>
 
@@ -116,6 +123,8 @@ import { scheduleText } from './schedule-text';
           </tbody>
         </table>
       </section>
+
+      <app-session-changes [group]="g" />
 
       @if (attendanceOn()) {
         <section class="card" aria-labelledby="sessions-title">

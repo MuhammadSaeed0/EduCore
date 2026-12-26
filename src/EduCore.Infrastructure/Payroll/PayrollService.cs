@@ -1,5 +1,6 @@
 using EduCore.Infrastructure.Limits;
 using EduCore.Domain.Payroll;
+using EduCore.Domain.Attendance;
 using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Billing;
 using EduCore.Infrastructure.Common;
@@ -39,7 +40,9 @@ public sealed record PayLine(
     int Charges,
     int CollectedPiasters,
     int Sessions,
-    int DuePiasters);
+    int DuePiasters,
+    int CancelledSessions,
+    int MakeUpSessions);
 
 public sealed record TeacherStatement(
     int TeacherId,
@@ -292,6 +295,14 @@ public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, Audit
             .GroupBy(s => s.GroupId)
             .Select(g => new { GroupId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.GroupId, x => x.Count, cancellationToken);
+        // Shown beside the sessions held: a cancelled one is not among them, a make-up is once attendance is saved.
+        var changes = (await db.SessionChanges.AsNoTracking()
+                .Where(c => c.Date >= month && c.Date < next)
+                .Where(c => c.Kind == SessionChangeKind.Cancelled || db.GroupSessions.Any(s => s.GroupId == c.GroupId && s.Date == c.Date))
+                .GroupBy(c => new { c.GroupId, c.Kind })
+                .Select(g => new { g.Key.GroupId, g.Key.Kind, Count = g.Count() })
+                .ToListAsync(cancellationToken))
+            .ToDictionary(x => (x.GroupId, x.Kind), x => x.Count);
         var rules = await RuleRowsAsync(null, cancellationToken);
         var groups = (await db.Groups.AsNoTracking()
                 .Select(g => new { g.Id, g.Name, g.TeacherId, TeacherName = g.Teacher!.FullName })
@@ -325,7 +336,10 @@ public sealed class PayrollService(EduCoreDbContext db, CentreClock clock, Audit
             var collected = charge?.Collected ?? 0;
             var due = Due(group.Rule, collected, held);
             lines.Add((group.TeacherId, group.TeacherName,
-                new PayLine(group.Id, group.Name, group.Rule, charge?.Count ?? 0, collected, held, due)));
+                new PayLine(
+                    group.Id, group.Name, group.Rule, charge?.Count ?? 0, collected, held, due,
+                    changes.GetValueOrDefault((group.Id, SessionChangeKind.Cancelled)),
+                    changes.GetValueOrDefault((group.Id, SessionChangeKind.MakeUp)))));
         }
 
         var teachers = lines.Select(l => (l.TeacherId, l.TeacherName))

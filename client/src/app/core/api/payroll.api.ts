@@ -49,6 +49,10 @@ export interface PayLine {
   collectedPiasters: number;
   sessions: number;
   duePiasters: number;
+  /** Sessions cancelled in the month; not among `sessions`. */
+  cancelledSessions?: number;
+  /** How many of `sessions` were make-ups. */
+  makeUpSessions?: number;
 }
 
 export interface TeacherStatement {
@@ -131,6 +135,15 @@ export function describeBasis(rule: PayRule, collectedPiasters: number, sessions
     default:
       return 'مبلغ شهري ثابت';
   }
+}
+
+/** "منها تعويضية: 1 · ملغية: 2" for a line with cancelled or make-up sessions; null otherwise. */
+export function describeChanges(line: PayLine): string | null {
+  const parts = [
+    line.makeUpSessions ? `منها تعويضية: ${line.makeUpSessions}` : null,
+    line.cancelledSessions ? `ملغية: ${line.cancelledSessions}` : null,
+  ].filter(Boolean);
+  return parts.length ? parts.join(' · ') : null;
 }
 
 /** Teacher pay (managers, full plan). Amounts are piasters; months "yyyy-MM". */

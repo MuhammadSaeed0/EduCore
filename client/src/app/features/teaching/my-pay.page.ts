@@ -1,6 +1,6 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { describeBasis } from '../../core/api/payroll.api';
+import { describeBasis, describeChanges } from '../../core/api/payroll.api';
 import { TeacherPayroll, TeachingApi } from '../../core/api/teaching.api';
 import { Clock } from '../../shared/clock';
 import { readApiFailure } from '../../shared/errors';
@@ -53,7 +53,12 @@ import { MonthPicker } from '../../shared/month-picker';
             @for (l of p.lines; track l.groupId) {
               <tr [attr.data-group]="l.groupId">
                 <td>{{ l.groupName }}</td>
-                <td>{{ basis(l.rule, l.collectedPiasters, l.sessions) }}</td>
+                <td>
+                  {{ basis(l.rule, l.collectedPiasters, l.sessions) }}
+                  @if (changes(l); as text) {
+                    <span class="muted pay-changes">{{ text }}</span>
+                  }
+                </td>
                 <td>{{ money(l.duePiasters) }}</td>
               </tr>
             } @empty {
@@ -101,6 +106,7 @@ export class MyPayPage implements OnInit {
   protected readonly pay = signal<TeacherPayroll | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly basis = describeBasis;
+  protected readonly changes = describeChanges;
 
   ngOnInit(): void {
     this.load();

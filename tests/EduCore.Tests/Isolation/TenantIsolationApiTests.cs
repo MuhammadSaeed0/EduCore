@@ -51,6 +51,7 @@ public sealed class TenantIsolationApiTests(ApiFixture fixture)
     [InlineData("/api/groups/{group}/enrollments")]
     [InlineData("/api/groups/{group}/sessions")]
     [InlineData("/api/groups/{group}/sessions/2026-09-05")]
+    [InlineData("/api/groups/{group}/session-changes/1/messages")]
     [InlineData("/api/students/{student}/attendance")]
     [InlineData("/api/students/{student}/balance")]
     [InlineData("/api/students/{student}/report-links")]

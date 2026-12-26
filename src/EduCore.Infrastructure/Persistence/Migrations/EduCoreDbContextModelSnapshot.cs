@@ -307,6 +307,65 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.ToTable("GroupSessions", (string)null);
                 });
 
+            modelBuilder.Entity("EduCore.Domain.Attendance.SessionChange", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<string>("CreatedByName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<TimeOnly?>("EndTime")
+                        .HasColumnType("time(0)");
+
+                    b.Property<int>("GroupId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateOnly?>("ReplacesDate")
+                        .HasColumnType("date");
+
+                    b.Property<TimeOnly?>("StartTime")
+                        .HasColumnType("time(0)");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_SessionChanges_CentreId_Id");
+
+                    b.HasIndex("CentreId", "Date");
+
+                    b.HasIndex("CentreId", "GroupId", "Date", "Kind")
+                        .IsUnique();
+
+                    b.ToTable("SessionChanges", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SessionChanges_Kind", "[Kind] IN (1, 2)");
+
+                            t.HasCheckConstraint("CK_SessionChanges_Times", "([Kind] = 1 AND [StartTime] IS NULL AND [EndTime] IS NULL AND [ReplacesDate] IS NULL AND [Reason] IS NOT NULL) OR ([Kind] = 2 AND [StartTime] IS NOT NULL AND [EndTime] IS NOT NULL AND [EndTime] > [StartTime])");
+                        });
+                });
+
             modelBuilder.Entity("EduCore.Domain.Auditing.AuditEntry", b =>
                 {
                     b.Property<long>("Id")
@@ -2579,6 +2638,24 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("EduCore.Domain.Attendance.GroupSession", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Domain.Academics.Group", "Group")
+                        .WithMany()
+                        .HasForeignKey("CentreId", "GroupId")
+                        .HasPrincipalKey("CentreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Group");
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Attendance.SessionChange", b =>
                 {
                     b.HasOne("EduCore.Domain.Centres.Centre", null)
                         .WithMany()

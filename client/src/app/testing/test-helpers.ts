@@ -3,6 +3,7 @@ import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { expect, vi } from 'vitest';
+import { SessionChange } from '../core/api/models';
 import { AuthService, CurrentUser, PlatformLevel } from '../core/auth.service';
 import { PermissionKey, frontDesk, permissionList } from '../core/permissions';
 
@@ -147,4 +148,14 @@ export async function exportList(
     revoked.mockRestore();
     clicked.mockRestore();
   }
+}
+
+/**
+ * Answers a page's question about cancelled and make-up sessions, when it asked: none by default,
+ * as in most specs.
+ */
+export function answerSessionChanges(changes: SessionChange[] = []): void {
+  TestBed.inject(HttpTestingController)
+    .match((r) => r.method === 'GET' && r.url.endsWith('/session-changes'))
+    .forEach((r) => r.flush(changes));
 }

@@ -8,14 +8,14 @@ import { firstValueFrom, isObservable } from 'rxjs';
 import { AttendanceApi } from '../../core/api/attendance.api';
 import { ExamsApi } from '../../core/api/exams.api';
 import { GroupsApi } from '../../core/api/groups.api';
-import { SessionSheet } from '../../core/api/models';
+import { SessionChange, SessionSheet } from '../../core/api/models';
 import { TeacherGroup, TeacherPayroll, TeacherStudentRow } from '../../core/api/teaching.api';
 import { teacherMatch } from '../../core/auth.guard';
 import { Feature } from '../../core/features';
 import { ShellComponent } from '../../layout/shell';
 import { Clock } from '../../shared/clock';
 import { allFeatures, useCentre } from '../../testing/centre';
-import { pickMonth, signInAs } from '../../testing/test-helpers';
+import { answerSessionChanges, pickMonth, signInAs } from '../../testing/test-helpers';
 import { AttendancePage } from '../attendance/attendance.page';
 import { ExamSheetPage } from '../exams/exam-sheet.page';
 import { ExamsPage } from '../exams/exams.page';
@@ -322,6 +322,7 @@ describe('teacher account screens', () => {
     await signInAs('Teacher');
     const { harness, el } = await open('/attendance');
     http.expectOne('/api/teacher/groups').flush([evening, tuesday, physics, archived]);
+    answerSessionChanges();
     await settle(harness);
     expect(texts(el, '[aria-labelledby="today-title"] li strong')).toEqual([
       'رياضيات أولى',
@@ -331,6 +332,47 @@ describe('teacher account screens', () => {
     expect(el.querySelector('[data-group="5"] a')!.getAttribute('href')).toBe(
       `/groups/5/attendance/${today}`,
     );
+  });
+
+  it('shows a cancelled session today, and a make-up among today’s', async () => {
+    await signInAs('Teacher');
+    const { harness, el } = await open('/attendance');
+    http.expectOne('/api/teacher/groups').flush([evening, tuesday, physics]);
+    const change: SessionChange = {
+      id: 1,
+      groupId: 6,
+      groupName: 'رياضيات مساء',
+      date: today,
+      kind: 1,
+      reason: 'إجازة',
+      startTime: null,
+      endTime: null,
+      replacesDate: null,
+      createdByName: 'منى',
+    };
+    http.expectOne(`/api/teacher/session-changes?from=${today}&to=${today}`).flush([
+      change,
+      {
+        ...change,
+        id: 2,
+        groupId: 7,
+        kind: 2,
+        reason: null,
+        startTime: '12:00:00',
+        endTime: '13:00:00',
+      },
+    ]);
+    await settle(harness);
+    expect(texts(el, '[aria-labelledby="today-title"] li strong')).toEqual([
+      'رياضيات الثلاثاء',
+      'رياضيات أولى',
+      'رياضيات مساء',
+    ]);
+    const cancelled = el.querySelector('[data-group="6"]')!;
+    expect(cancelled.textContent).toContain('ملغية');
+    expect(cancelled.querySelector('a')).toBeNull();
+    expect(el.querySelector('[data-group="7"]')!.textContent).toContain('تعويضية');
+    expect(el.querySelector('[aria-labelledby="others-title"]')).toBeNull();
   });
 
   describe('attendance sheet', () => {

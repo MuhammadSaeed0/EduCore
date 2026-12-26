@@ -6,11 +6,13 @@ import { TrendChartComponent } from './trend-chart';
 import { CentreService } from '../../core/centre.service';
 import { Feature } from '../../core/features';
 import { GroupsApi } from '../../core/api/groups.api';
-import { Group, Schedule } from '../../core/api/models';
+import { Group, Schedule, SessionChange } from '../../core/api/models';
+import { SessionChangesApi } from '../../core/api/session-changes.api';
 import { StudentsApi } from '../../core/api/students.api';
 import { TeachersApi } from '../../core/api/teachers.api';
-import { Clock, weekdayOf } from '../../shared/clock';
+import { Clock } from '../../shared/clock';
 import { IconComponent } from '../../shared/icon';
+import { sessionsOn } from '../../shared/session-changes';
 import { ThemePickerComponent } from '../../shared/theme-picker';
 import { ThemeService } from '../../core/theme.service';
 import { AuthService } from '../../core/auth.service';
@@ -106,9 +108,18 @@ import { formatLongDate, formatMoney, formatMonth, formatTime } from '../../shar
               <td>
                 <a [routerLink]="['/groups', item.group.id]">{{ item.group.name }}</a>
               </td>
-              <td>{{ time(item.slot.startTime) }} - {{ time(item.slot.endTime) }}</td>
+              <td>
+                {{ time(item.slot.startTime) }} - {{ time(item.slot.endTime) }}
+                @if (item.slot.cancelled; as cancelled) {
+                  <span class="pill warning">ملغية</span>
+                  <span class="muted">{{ cancelled.reason }}</span>
+                }
+                @if (item.slot.makeUp) {
+                  <span class="pill">تعويضية</span>
+                }
+              </td>
               <td class="row-actions">
-                @if (attendanceOn()) {
+                @if (attendanceOn() && !item.slot.cancelled) {
                   <a class="button" [routerLink]="['/groups', item.group.id, 'attendance', today]">
                     تسجيل الحضور
                   </a>
@@ -135,6 +146,7 @@ import { formatLongDate, formatMoney, formatMonth, formatTime } from '../../shar
 })
 export class HomePage implements OnInit {
   private readonly groupsApi = inject(GroupsApi);
+  private readonly changesApi = inject(SessionChangesApi);
   private readonly teachersApi = inject(TeachersApi);
   private readonly studentsApi = inject(StudentsApi);
   private readonly centres = inject(CentreService);
@@ -167,15 +179,17 @@ export class HomePage implements OnInit {
   protected readonly monthName = formatMonth(this.today.slice(0, 7));
   protected readonly groupList = signal<Group[] | null>(null);
 
-  /** Active groups meeting today, in order of their start time. */
-  protected readonly todayGroups = computed(() => {
-    const day = weekdayOf(this.today);
-    return (this.groupList() ?? [])
+  /** Today's cancelled and make-up sessions; the schedule alone when they cannot be read. */
+  private readonly changes = signal<SessionChange[]>([]);
+
+  /** Active groups meeting today, in order of their start time; cancelled sessions are marked. */
+  protected readonly todayGroups = computed(() =>
+    (this.groupList() ?? [])
       .flatMap((group) =>
-        group.schedules.filter((s) => s.day === day).map((slot) => ({ group, slot })),
+        sessionsOn(group, this.today, this.changes()).map((slot) => ({ group, slot })),
       )
-      .sort((a, b) => a.slot.startTime.localeCompare(b.slot.startTime));
-  });
+      .sort((a, b) => a.slot.startTime.localeCompare(b.slot.startTime)),
+  );
 
   ngOnInit(): void {
     this.studentsApi
@@ -188,6 +202,9 @@ export class HomePage implements OnInit {
       },
       error: () => this.groupList.set([]),
     });
+    this.changesApi
+      .list(this.today, this.today)
+      .subscribe({ next: (changes) => this.changes.set(changes), error: () => undefined });
     this.teachersApi
       .list()
       .subscribe({ next: (list) => this.teachers.set(list.length), error: () => undefined });

@@ -125,6 +125,17 @@ public static class ErrorCodes
     public const string BeforeStart = "before_start";
     public const string InFuture = "in_future";
     public const string NotEnrolled = "not_enrolled";
+
+    /// <summary>The group's schedule has no session on that day.</summary>
+    public const string NotScheduled = "not_scheduled";
+
+    /// <summary>The group already has a session on that day.</summary>
+    public const string AlreadyMeets = "already_meets";
+    public const string SessionCancelled = "session_cancelled";
+
+    /// <summary>Students' attendance is recorded for that day.</summary>
+    public const string HasAttendance = "has_attendance";
+    public const string HasMakeUp = "has_make_up";
     public const string Duplicated = "duplicated";
     public const string WrongStudent = "wrong_student";
     public const string ExceedsRemaining = "exceeds_remaining";

@@ -3,9 +3,9 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Group, ScanResult } from '../../core/api/models';
+import { Group, ScanResult, SessionChange } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
-import { signInAs } from '../../testing/test-helpers';
+import { answerSessionChanges, signInAs } from '../../testing/test-helpers';
 import { ScanPage, cardDigits, clockTime, orderForToday } from './scan.page';
 
 // 2026-12-13 is a Sunday (day 0).
@@ -64,6 +64,39 @@ describe('attendance by card', () => {
     expect(at(20).current).toBeNull();
   });
 
+  it('leaves out a cancelled session and counts a make-up as today', () => {
+    const change: SessionChange = {
+      id: 1,
+      groupId: 6,
+      groupName: 'فيزياء عصر',
+      date: today,
+      kind: 1,
+      reason: 'إجازة',
+      startTime: null,
+      endTime: null,
+      replacesDate: null,
+      createdByName: 'منى',
+    };
+    const extra: SessionChange = {
+      ...change,
+      id: 2,
+      groupId: 7,
+      kind: 2,
+      startTime: '12:00:00',
+      endTime: '13:00:00',
+    };
+    const { ordered, current } = orderForToday([monday, evening, afternoon], today, 12 * 60, [
+      change,
+      extra,
+    ]);
+    expect(ordered.map((r) => [r.group.id, r.startsAt])).toEqual([
+      [7, '12:00:00'],
+      [5, '18:00:00'],
+      [6, null],
+    ]);
+    expect(current?.id).toBe(7);
+  });
+
   describe('page', () => {
     let http: HttpTestingController;
 
@@ -84,10 +117,15 @@ describe('attendance by card', () => {
       vi.restoreAllMocks();
     });
 
-    async function open(url = '/attendance/scan?group=5', groups = [monday, evening, afternoon]) {
+    async function open(
+      url = '/attendance/scan?group=5',
+      groups = [monday, evening, afternoon],
+      changes: SessionChange[] = [],
+    ) {
       await signInAs('Employee');
       const harness = await RouterTestingHarness.create(url);
       http.expectOne((r) => r.url === '/api/groups').flush(groups);
+      answerSessionChanges(changes);
       await harness.fixture.whenStable();
       return { harness, el: harness.routeNativeElement! };
     }

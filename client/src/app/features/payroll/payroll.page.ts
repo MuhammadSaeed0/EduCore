@@ -11,6 +11,7 @@ import {
   Payout,
   TeacherStatement,
   describeBasis,
+  describeChanges,
   describeRule,
   payKindNames,
 } from '../../core/api/payroll.api';
@@ -93,7 +94,12 @@ export const payoutVoidReasonMaxLength = 200;
               @for (l of t.lines; track l.groupId) {
                 <tr class="line" [attr.data-group]="l.groupId">
                   <td>{{ l.groupName }}</td>
-                  <td>{{ basis(l.rule, l.collectedPiasters, l.sessions) }}</td>
+                  <td>
+                    {{ basis(l.rule, l.collectedPiasters, l.sessions) }}
+                    @if (changes(l); as text) {
+                      <span class="muted pay-changes">{{ text }}</span>
+                    }
+                  </td>
                   <td>{{ money(l.duePiasters) }}</td>
                   <td colspan="3"></td>
                 </tr>
@@ -587,6 +593,8 @@ export class PayrollPage implements OnInit {
   protected ruleText(rule: PayRule | null): string {
     return describeRule(rule);
   }
+
+  protected readonly changes = describeChanges;
 
   protected basis(rule: PayRule, collected: number, sessions: number): string {
     return describeBasis(rule, collected, sessions);

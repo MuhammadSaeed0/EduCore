@@ -4,7 +4,7 @@ import { ApplicationRef, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Group } from '../../core/api/models';
+import { Group, SessionChange } from '../../core/api/models';
 import { Clock } from '../../shared/clock';
 import { useCentre } from '../../testing/centre';
 import { choose, signInAs } from '../../testing/test-helpers';
@@ -120,10 +120,13 @@ describe('timetable page', () => {
 
   afterEach(() => http.verify());
 
-  async function open(value: Group[] = groups) {
+  const week = (from: string, to: string) => `/api/session-changes?from=${from}&to=${to}`;
+
+  async function open(value: Group[] = groups, changes: SessionChange[] = []) {
     await signInAs('Employee');
     const harness = await RouterTestingHarness.create('/timetable');
     http.expectOne('/api/groups').flush(value);
+    http.expectOne(week('2026-12-12', '2026-12-18')).flush(changes);
     await harness.fixture.whenStable();
     return { harness, el: harness.routeNativeElement! };
   }
@@ -135,13 +138,9 @@ describe('timetable page', () => {
 
   it('lays the week out by day and starting hour, each session linking to its group', async () => {
     const { el } = await open();
-    expect(texts(el, '.timetable-grid thead th')).toEqual([
-      'الساعة',
-      'السبت',
-      'الاثنين',
-      'الثلاثاء',
-    ]);
-    expect(el.querySelector('.timetable-grid thead th.today')!.textContent!.trim()).toBe('الاثنين');
+    expect(texts(el, '.timetable-grid thead .day-name')).toEqual(['السبت', 'الاثنين', 'الثلاثاء']);
+    expect(texts(el, '.timetable-grid thead .day-date')).toEqual(['12/12', '14/12', '15/12']);
+    expect(texts(el, '.timetable-grid thead th.today .day-name')).toEqual(['الاثنين']);
     expect(texts(el, '.timetable-grid th.hour')).toEqual([
       '4:00\u00a0م',
       '5:00\u00a0م',
@@ -189,7 +188,7 @@ describe('timetable page', () => {
 
     choose(teacher, 'منى فؤاد');
     await harness.fixture.whenStable();
-    expect(texts(el, '.timetable-grid thead th')).toEqual(['الساعة', 'السبت', 'الثلاثاء']);
+    expect(texts(el, '.timetable-grid thead .day-name')).toEqual(['السبت', 'الثلاثاء']);
     expect(texts(el, '.timetable-grid .slot-name')).toEqual(['فيزياء أولى', 'فيزياء أولى']);
     // Her sessions clash with no one.
     expect(el.querySelector('.timetable-conflicts')).toBeNull();
@@ -312,6 +311,90 @@ describe('timetable page', () => {
     } finally {
       print.mockRestore();
     }
+  });
+
+  describe('with cancelled and make-up sessions', () => {
+    const cancelled: SessionChange = {
+      id: 7,
+      groupId: 3,
+      groupName: 'رياضيات ثانية',
+      date: '2026-12-12',
+      kind: 1,
+      reason: 'المدرس مسافر',
+      startTime: null,
+      endTime: null,
+      replacesDate: null,
+      createdByName: 'منى',
+    };
+    const makeUp: SessionChange = {
+      ...cancelled,
+      id: 8,
+      date: '2026-12-15',
+      kind: 2,
+      reason: null,
+      startTime: '17:00:00',
+      endTime: '18:30:00',
+      replacesDate: '2026-12-12',
+    };
+
+    it('marks a cancelled session, which no longer clashes, and shows the make-up', async () => {
+      const { el } = await open(groups, [cancelled, makeUp]);
+      const slot = el.querySelector('.timetable-grid [data-slot="3-6-17:00:00"]')!;
+      expect(slot.classList).toContain('cancelled');
+      expect(slot.querySelector('.slot-flag')!.textContent!.trim()).toBe('ملغية');
+      expect(slot.getAttribute('title')).toBe('المدرس مسافر');
+      expect(el.querySelector('.timetable-conflicts')).toBeNull();
+      expect(gridSlots(el, 2, 17)).toEqual(['رياضيات ثانية']);
+      expect(texts(el, '.timetable-grid [data-slot="m-8"] .slot-flag')).toEqual(['تعويضية']);
+      // Cancelled ones are not counted among the day's sessions.
+      expect(texts(el, '#day-tab-6 .count')).toEqual(['2']);
+      expect(texts(el, '#day-tab-2 .count')).toEqual(['2']);
+      // Printed with its dates only because this week differs from the usual one.
+      expect(el.querySelector('.timetable-sheet')!.classList).toContain('dated');
+    });
+
+    it('finds a make-up that clashes with the teacher’s other session', async () => {
+      const { el } = await open(groups, [
+        { ...makeUp, date: '2026-12-14', startTime: '16:30:00', endTime: '17:00:00' },
+      ]);
+      // The make-up is on a day its group also meets, right after: only the first pair clashes.
+      expect(texts(el, '.timetable-conflicts li').length).toBe(2);
+      expect(el.querySelector('.timetable-grid [data-slot="m-8"]')!.classList).toContain(
+        'conflict',
+      );
+    });
+
+    it('moves between weeks, each with its own changes', async () => {
+      const { harness, el } = await open(groups, [cancelled]);
+      const press = async (label: string) => {
+        Array.from(el.querySelectorAll('button'))
+          .find((b) => b.getAttribute('aria-label') === label || b.textContent!.trim() === label)!
+          .click();
+        await harness.fixture.whenStable();
+      };
+      expect(el.querySelector('.week-range')!.textContent).toContain('12/12/2026');
+      await press('الأسبوع التالي');
+      expect(el.querySelector('.week-range')!.textContent).toContain('19/12/2026');
+      http.expectOne(week('2026-12-19', '2026-12-25')).flush([]);
+      await harness.fixture.whenStable();
+      expect(el.querySelector('.slot.cancelled')).toBeNull();
+      expect(el.querySelector('.timetable-grid th.today')).toBeNull();
+      expect(texts(el, '.timetable-conflicts li').length).toBe(1);
+      expect(el.querySelector('.timetable-sheet')!.classList).not.toContain('dated');
+
+      await press('هذا الأسبوع');
+      http.expectOne(week('2026-12-12', '2026-12-18')).flush([cancelled]);
+      await harness.fixture.whenStable();
+      expect(el.querySelector('.slot.cancelled')).not.toBeNull();
+      await press('الأسبوع السابق');
+      http
+        .expectOne(week('2026-12-05', '2026-12-11'))
+        .flush(null, { status: 500, statusText: 'Server Error' });
+      await harness.fixture.whenStable();
+      // The usual week is shown, saying what is missing from it.
+      expect(texts(el, '.status.warning')[0]).toContain('الحصص الملغية والتعويضية');
+      expect(gridSlots(el, 6, 17)).toEqual(['رياضيات ثانية']);
+    });
   });
 
   it('says when no group has times yet', async () => {

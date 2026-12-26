@@ -8,6 +8,7 @@ import {
   formatDate,
   formatMoney,
   formatMonth,
+  formatTime,
   planName,
   roleName,
   countOf,
@@ -64,6 +65,9 @@ export const actionNames: Record<string, string> = {
   'students.enrollment_ended': 'إنهاء اشتراك طالب في مجموعة',
   'students.attendance_saved': 'تسجيل الحضور',
   'students.attendance_scanned': 'حضور بالكارت',
+  'students.session_cancelled': 'إلغاء حصة',
+  'students.session_make_up_added': 'إضافة حصة تعويضية',
+  'students.session_change_undone': 'التراجع عن إلغاء أو تعويض حصة',
   'students.absence_reminder_sent': 'تذكير بالغياب على واتساب',
   'students.report_link_created': 'إرسال رابط تقرير شهري',
   'students.report_link_revoked': 'إيقاف رابط تقرير شهري',
@@ -354,6 +358,16 @@ function describe(item: AuditItem): string {
       return `${text(d['group'])}، يوم ${formatDate(text(d['date']))}: حضر ${text(d['present'])} وغاب ${text(d['absent'])} وبعذر ${text(d['excused'])}`;
     case 'students.attendance_scanned':
       return `${text(d['fullName'])} في ${text(d['group'])}، يوم ${formatDate(text(d['date']))}`;
+    case 'students.session_cancelled':
+    case 'students.session_make_up_added':
+    case 'students.session_change_undone': {
+      const time = d['startTime']
+        ? ` من ${formatTime(text(d['startTime']))} إلى ${formatTime(text(d['endTime']))}`
+        : '';
+      const kind = d['makeUp'] === true ? 'تعويضية' : 'ملغية';
+      const reason = d['reason'] ? `: ${text(d['reason'])}` : '';
+      return `${text(d['group'])}، حصة ${kind} يوم ${formatDate(text(d['date']))}${time}${reason}`;
+    }
     case 'students.enrollment_ended':
       return `${text(d['studentName'])}، آخر يوم ${formatDate(text(d['leftOn']))}`;
     case 'settings.feature_set':

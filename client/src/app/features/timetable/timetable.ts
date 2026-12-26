@@ -1,5 +1,7 @@
-import { DayOfWeek, Group } from '../../core/api/models';
+import { DayOfWeek, Group, SessionChange } from '../../core/api/models';
+import { weekdayOf } from '../../shared/clock';
 import { weekOrder } from '../../shared/format';
+import { isCancelled } from '../../shared/session-changes';
 
 /** One weekly session of a group, as the timetable shows it. */
 export interface Slot {
@@ -18,6 +20,10 @@ export interface Slot {
   start: string;
   /** "HH:mm:ss" */
   end: string;
+  /** Why this week's session is cancelled; undefined when it is held. */
+  cancelled?: string;
+  /** A one-off session, not part of the weekly schedule. */
+  makeUp?: true;
 }
 
 /** The same teacher booked twice at once on a day. */
@@ -73,9 +79,42 @@ export function slotsOf(groups: Group[]): Slot[] {
     .sort(compareSlots);
 }
 
-/** Pairs of sessions where one teacher is booked twice at once (touching ends do not count). */
+/**
+ * One week's sessions: the usual ones, marked where this week's are cancelled, and its make-ups.
+ * `groups` are the ones on the timetable; `dateOf` gives the week's date of a weekday.
+ */
+export function slotsInWeek(
+  groups: Group[],
+  changes: readonly SessionChange[],
+  dateOf: (day: DayOfWeek) => string,
+): Slot[] {
+  const reasons = new Map(
+    changes.filter(isCancelled).map((c) => [`${c.groupId} ${c.date}`, c.reason ?? '']),
+  );
+  const usual = slotsOf(groups).map((slot) => {
+    const cancelled = reasons.get(`${slot.groupId} ${dateOf(slot.day)}`);
+    return cancelled === undefined ? slot : { ...slot, cancelled };
+  });
+  const makeUps = changes
+    .filter((c) => !isCancelled(c))
+    .flatMap((c) => {
+      const group = groups.find((g) => g.id === c.groupId);
+      const slot = { day: weekdayOf(c.date), startTime: c.startTime!, endTime: c.endTime! };
+      return group
+        ? slotsOf([{ ...group, schedules: [slot] }]).map((s) => ({
+            ...s,
+            key: `m-${c.id}`,
+            makeUp: true as const,
+          }))
+        : [];
+    });
+  return [...usual, ...makeUps].sort(compareSlots);
+}
+
+/** Pairs of sessions where one teacher is booked twice at once (touching ends do not count;
+ * nor do cancelled sessions). */
 export function findConflicts(slots: Slot[]): Conflict[] {
-  const sorted = [...slots].sort(compareSlots);
+  const sorted = slots.filter((s) => s.cancelled === undefined).sort(compareSlots);
   const conflicts: Conflict[] = [];
   for (let i = 0; i < sorted.length; i++) {
     for (let j = i + 1; j < sorted.length; j++) {

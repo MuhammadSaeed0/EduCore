@@ -10,12 +10,14 @@ import {
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
 import { GroupsApi } from '../../core/api/groups.api';
-import { DayOfWeek } from '../../core/api/models';
+import { DayOfWeek, Group, SessionChange } from '../../core/api/models';
+import { SessionChangesApi } from '../../core/api/session-changes.api';
 import { CentreService } from '../../core/centre.service';
-import { Clock, weekdayOf } from '../../shared/clock';
+import { Clock, addDays, weekdayOf } from '../../shared/clock';
 import { readApiFailure } from '../../shared/errors';
-import { dayNames, formatTime, weekOrder } from '../../shared/format';
+import { dayNames, formatDate, formatTime, weekOrder } from '../../shared/format';
 import { ScrollRowDirective } from '../../shared/scroll-row';
 import {
   Conflict,
@@ -25,9 +27,14 @@ import {
   findConflicts,
   matches,
   minutesOf,
-  slotsOf,
+  slotsInWeek,
   startHours,
 } from './timetable';
+
+/** The Saturday on or before a date. */
+function weekStartOf(date: string): string {
+  return addDays(date, -weekOrder.indexOf(weekdayOf(date)));
+}
 
 const pageMarginMm = 8;
 /** A4 landscape inside the margins, less a little for rounding. */
@@ -86,8 +93,28 @@ const printableMm = { width: 297 - 2 * pageMarginMm - 2, height: 210 - 2 * pageM
         </label>
       </div>
 
+      <div class="week-nav no-print">
+        <button type="button" class="secondary" aria-label="الأسبوع السابق" (click)="moveWeek(-1)">
+          <span aria-hidden="true">→</span><span class="date-step-text">السابق</span>
+        </button>
+        <p class="week-range" aria-live="polite">
+          من {{ formatDate(dateOf(6)) }} إلى {{ formatDate(dateOf(5)) }}
+        </p>
+        <button type="button" class="secondary" aria-label="الأسبوع التالي" (click)="moveWeek(1)">
+          <span class="date-step-text">التالي</span><span aria-hidden="true">←</span>
+        </button>
+        @if (!thisWeek()) {
+          <button type="button" class="secondary" (click)="moveWeek(0)">هذا الأسبوع</button>
+        }
+      </div>
+
       @if (error(); as message) {
         <p class="status error" role="alert">{{ message }}</p>
+      }
+      @if (changesFailed()) {
+        <p class="status warning no-print" role="alert">
+          تعذر تحميل الحصص الملغية والتعويضية لهذا الأسبوع. الجدول المعروض هو المواعيد المعتادة فقط.
+        </p>
       }
 
       @if (loaded()) {
@@ -115,14 +142,19 @@ const printableMm = { width: 297 - 2 * pageMarginMm - 2, height: 210 - 2 * pageM
           </p>
         } @else {
           <!-- What is printed: the centre's name and logo over the week's grid. -->
-          <div #sheet class="timetable-sheet">
+          <div #sheet class="timetable-sheet" [class.dated]="changes().length > 0">
             <header class="timetable-print-head">
               @if (centre.centre()?.branding?.logoUrl; as logo) {
                 <img class="logo" [src]="logo" alt="" />
               }
               <div>
                 <p class="centre-name">{{ centre.centre()?.name }}</p>
-                <h2>الجدول الأسبوعي</h2>
+                <h2>
+                  الجدول الأسبوعي
+                  <span class="print-week"
+                    >من {{ formatDate(dateOf(6)) }} إلى {{ formatDate(dateOf(5)) }}</span
+                  >
+                </h2>
                 @if (filterText(); as text) {
                   <p class="filters">{{ text }}</p>
                 }
@@ -137,7 +169,10 @@ const printableMm = { width: 297 - 2 * pageMarginMm - 2, height: 210 - 2 * pageM
                   <tr>
                     <th scope="col" class="hour-col">الساعة</th>
                     @for (d of days(); track d) {
-                      <th scope="col" [class.today]="d === today">{{ dayNames[d] }}</th>
+                      <th scope="col" [class.today]="thisWeek() && d === today">
+                        <span class="day-name">{{ dayNames[d] }}</span>
+                        <span class="day-date" dir="ltr">{{ shortDate(d) }}</span>
+                      </th>
                     }
                   </tr>
                 </thead>
@@ -181,11 +216,12 @@ const printableMm = { width: 297 - 2 * pageMarginMm - 2, height: 210 - 2 * pageM
                   (click)="day.set(d)"
                 >
                   {{ dayNames[d] }}
-                  <span class="count">{{ onDay(d).length }}</span>
+                  <span class="count">{{ held(d) }}</span>
                 </button>
               }
             </div>
             <div id="day-panel" role="tabpanel" [attr.aria-labelledby]="'day-tab-' + day()">
+              <p class="muted day-title" dir="ltr">{{ formatDate(dateOf(day())) }}</p>
               <ul class="day-list">
                 @for (s of onDay(day()); track s.key) {
                   <li>
@@ -208,12 +244,21 @@ const printableMm = { width: 297 - 2 * pageMarginMm - 2, height: 210 - 2 * pageM
       <a
         class="slot"
         [class.conflict]="conflicted().has(s.key)"
+        [class.cancelled]="s.cancelled !== undefined"
+        [class.make-up]="s.makeUp"
+        [attr.title]="s.cancelled || null"
         [attr.data-slot]="s.key"
         [routerLink]="['/groups', s.groupId]"
       >
         <span class="slot-time">{{ range(s) }}</span>
         <span class="slot-name">{{ s.groupName }}</span>
         <span class="slot-meta">{{ s.teacherName }} · {{ s.gradeName }}</span>
+        @if (s.cancelled !== undefined) {
+          <span class="pill slot-flag">ملغية</span>
+        }
+        @if (s.makeUp) {
+          <span class="pill slot-flag">تعويضية</span>
+        }
         @if (conflicted().has(s.key)) {
           <span class="pill warning slot-flag">تعارض</span>
         }
@@ -224,6 +269,7 @@ const printableMm = { width: 297 - 2 * pageMarginMm - 2, height: 210 - 2 * pageM
 export class TimetablePage implements OnInit, OnDestroy {
   protected readonly centre = inject(CentreService);
   private readonly api = inject(GroupsApi);
+  private readonly changesApi = inject(SessionChangesApi);
   private readonly doc = inject(DOCUMENT);
   private pageStyle: HTMLStyleElement | null = null;
   private readonly sheet = viewChild<ElementRef<HTMLElement>>('sheet');
@@ -232,9 +278,22 @@ export class TimetablePage implements OnInit, OnDestroy {
 
   protected readonly dayNames = dayNames;
   protected readonly week = weekOrder;
-  protected readonly today = weekdayOf(inject(Clock).today());
+  protected readonly formatDate = formatDate;
+  private readonly todayDate = inject(Clock).today();
+  protected readonly today = weekdayOf(this.todayDate);
 
-  protected readonly slots = signal<Slot[]>([]);
+  protected readonly thisWeekStart = weekStartOf(this.todayDate);
+  /** The Saturday of the week on show. */
+  private readonly weekStart = signal(this.thisWeekStart);
+  protected readonly thisWeek = computed(() => this.weekStart() === this.thisWeekStart);
+  private readonly groups = signal<Group[]>([]);
+  /** The week's cancelled and make-up sessions. */
+  protected readonly changes = signal<SessionChange[]>([]);
+  protected readonly changesFailed = signal(false);
+  private changesRequest: Subscription | null = null;
+  protected readonly slots = computed(() =>
+    slotsInWeek(this.groups(), this.changes(), (day) => this.dateOf(day)),
+  );
   protected readonly loaded = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly filter = signal<TimetableFilter>({
@@ -309,14 +368,16 @@ export class TimetablePage implements OnInit, OnDestroy {
     window.addEventListener('afterprint', this.unfit);
     this.api.list().subscribe({
       next: (groups) => {
-        this.slots.set(slotsOf(groups.filter((g) => g.isActive)));
+        this.groups.set(groups.filter((g) => g.isActive));
         this.loaded.set(true);
       },
       error: (error: unknown) => this.error.set(readApiFailure(error).general),
     });
+    this.loadChanges();
   }
 
   ngOnDestroy(): void {
+    this.changesRequest?.unsubscribe();
     this.pageStyle?.remove();
     window.removeEventListener('beforeprint', this.fit);
     window.removeEventListener('afterprint', this.unfit);
@@ -324,6 +385,37 @@ export class TimetablePage implements OnInit, OnDestroy {
 
   protected setFilter(key: keyof TimetableFilter, value: string): void {
     this.filter.update((f) => ({ ...f, [key]: value ? Number(value) : null }));
+  }
+
+  /** The date of a weekday in the week on show. */
+  protected dateOf(day: DayOfWeek): string {
+    return addDays(this.weekStart(), weekOrder.indexOf(day));
+  }
+
+  /** "14/12" */
+  protected shortDate(day: DayOfWeek): string {
+    return formatDate(this.dateOf(day)).slice(0, 5);
+  }
+
+  /** One week back or ahead, or (0) to the current one. */
+  protected moveWeek(step: -1 | 0 | 1): void {
+    this.weekStart.update((start) => (step ? addDays(start, 7 * step) : this.thisWeekStart));
+    this.loadChanges();
+  }
+
+  private loadChanges(): void {
+    this.changesRequest?.unsubscribe();
+    this.changes.set([]);
+    this.changesFailed.set(false);
+    this.changesRequest = this.changesApi.list(this.dateOf(6), this.dateOf(5)).subscribe({
+      next: (changes) => this.changes.set(changes),
+      error: () => this.changesFailed.set(true),
+    });
+  }
+
+  /** How many sessions are held that day. */
+  protected held(day: DayOfWeek): number {
+    return this.onDay(day).filter((s) => s.cancelled === undefined).length;
   }
 
   protected cell(day: DayOfWeek, hour: number): Slot[] {
