@@ -14,6 +14,7 @@ import {
   paymentMethodNames,
 } from './format';
 import { permissionName } from '../core/permissions';
+import { siblingDiscountValue } from './sibling-discount';
 import { themes } from '../core/theme.service';
 
 export const auditAreaNames: Record<AuditArea, string> = {
@@ -46,6 +47,8 @@ export const actionNames: Record<string, string> = {
   'payroll.payout_created': 'صرف لمدرس',
   'payroll.payout_voided': 'إلغاء صرف لمدرس',
   'charges.discount_set': 'تعديل خصم',
+  'charges.sibling_discount_set': 'تعديل خصم الإخوة',
+  'charges.sibling_discount_student_set': 'خصم الإخوة لطالب',
   'books.month_closed': 'إقفال شهر',
   'books.month_reopened': 'إعادة فتح شهر',
   'students.student_created': 'إضافة طالب',
@@ -313,6 +316,12 @@ function describe(item: AuditItem): string {
         `خصم ${money(d['discountPiasters'])} على اشتراك شهر ${formatMonth(text(d['month']))}`,
         d['reason'],
       );
+    case 'charges.sibling_discount_set':
+      return d['kind']
+        ? `خصم ${siblingDiscountValue(d)}، ${d['allSiblings'] ? 'لكل الإخوة' : 'من الأخ الثاني'}`
+        : 'إلغاء خصم الإخوة';
+    case 'charges.sibling_discount_student_set':
+      return `${text(d['name'])}: ${d['excluded'] ? 'مستثنى من خصم الإخوة' : 'رجع لخصم الإخوة'}`;
     case 'books.month_closed':
       return `شهر ${formatMonth(ref)}`;
     case 'books.month_reopened':

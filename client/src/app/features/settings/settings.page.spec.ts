@@ -24,6 +24,7 @@ describe('SettingsPage', () => {
       'شكل السنتر',
       'الصفوف والمواد',
       'رسالة واتساب',
+      'خصم الإخوة',
       'الحدود والاستخدام',
       'نسخة من البيانات',
     ]);
@@ -45,27 +46,31 @@ describe('SettingsPage', () => {
     await fixture.whenStable();
     expect(el.querySelector('app-reminder-template-editor')).not.toBeNull();
 
-    // The centre's limits, read-only: only the platform sets them.
     tabs[4].click();
+    await fixture.whenStable();
+    expect(el.querySelector('app-sibling-discount-editor')).not.toBeNull();
+
+    // The centre's limits, read-only: only the platform sets them.
+    tabs[5].click();
     await fixture.whenStable();
     expect(el.querySelector('app-limits-editor')).not.toBeNull();
     expect(el.querySelector('app-limits-editor input')).toBeNull();
 
-    tabs[5].click();
+    tabs[6].click();
     await fixture.whenStable();
     expect(el.querySelector('app-data-export')).not.toBeNull();
     TestBed.inject(HttpTestingController).match(() => true);
   });
 
-  it('has no WhatsApp message tab when billing is off', async () => {
+  it('has no WhatsApp message or siblings discount tab when billing is off', async () => {
     useCentre(['attendance']);
     const fixture = TestBed.createComponent(SettingsPage);
     fixture.detectChanges();
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
-    expect(
-      Array.from(el.querySelectorAll('[role=tab]')).map((t) => t.textContent!.trim()),
-    ).not.toContain('رسالة واتساب');
+    const labels = Array.from(el.querySelectorAll('[role=tab]')).map((t) => t.textContent!.trim());
+    expect(labels).not.toContain('رسالة واتساب');
+    expect(labels).not.toContain('خصم الإخوة');
     TestBed.inject(HttpTestingController).match(() => true);
   });
   it('opens the section named in the address, and ignores a hidden one', async () => {

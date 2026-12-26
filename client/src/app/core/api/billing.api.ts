@@ -18,6 +18,7 @@ import {
   PaymentPage,
   PaymentQuery,
   RefundInput,
+  SiblingDiscountRule,
   StudentBalance,
 } from './models';
 
@@ -55,6 +56,25 @@ export class BillingApi {
     reason: string | null,
   ): Observable<Charge> {
     return this.http.put<Charge>(`/api/charges/${chargeId}/discount`, { discountPiasters, reason });
+  }
+
+  siblingDiscount(): Observable<SiblingDiscountRule> {
+    return this.http.get<SiblingDiscountRule>('/api/charges/sibling-discount');
+  }
+
+  /** The discount given when a month's charges are made (managers). */
+  setSiblingDiscount(rule: SiblingDiscountRule): Observable<SiblingDiscountRule> {
+    return this.http.put<SiblingDiscountRule>('/api/charges/sibling-discount', rule);
+  }
+
+  /** Takes a student out of the siblings discount, or back in (managers). */
+  excludeFromSiblingDiscount(
+    studentId: number,
+    excluded: boolean,
+  ): Observable<{ excluded: boolean }> {
+    return this.http.put<{ excluded: boolean }>(`/api/students/${studentId}/sibling-discount`, {
+      excluded,
+    });
   }
 
   payments(query: PaymentQuery = {}): Observable<PaymentPage> {

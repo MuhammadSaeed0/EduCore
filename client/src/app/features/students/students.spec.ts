@@ -111,6 +111,7 @@ const balance: StudentBalance = {
   siblings: [],
   moreSiblings: false,
   familyDuePiasters: 20000,
+  siblingDiscount: null,
 };
 
 describe('student pages', () => {
@@ -608,6 +609,77 @@ describe('student pages', () => {
       expect(el.querySelector('h1')!.textContent).toContain('علي محمود');
       expect(el.querySelector('table.siblings tr[data-student="7"]')).not.toBeNull();
       expect(el.querySelector('.more-siblings')!.textContent).toContain('يظهر أول 1 فقط');
+    });
+
+    const discount: NonNullable<StudentBalance['siblingDiscount']> = {
+      applies: true,
+      excluded: false,
+      rule: {
+        kind: 'Percentage',
+        percentBasisPoints: 1000,
+        amountPiasters: null,
+        allSiblings: false,
+      },
+      matched: [{ studentId: 8, fullName: 'علي محمود' }],
+    };
+
+    async function openWithDiscount(
+      role: 'Manager' | 'Employee',
+      siblingDiscount: StudentBalance['siblingDiscount'],
+    ) {
+      await signInAs(role);
+      const harness = await RouterTestingHarness.create('/students/7');
+      http.expectOne('/api/students/7').flush(student);
+      http.expectOne('/api/groups').flush(groups);
+      http.expectOne('/api/students/7/attendance').flush(attendance);
+      http.expectOne('/api/students/7/exams').flush(examResults);
+      http.expectOne('/api/students/7/balance').flush({ ...balance, siblingDiscount });
+      await harness.fixture.whenStable();
+      return { harness, el: harness.routeNativeElement! };
+    }
+
+    it('says which siblings give the student a discount, and lets a manager take them out', async () => {
+      const { harness, el } = await openWithDiscount('Manager', discount);
+      const notice = () => el.querySelector('.sibling-discount')!;
+      expect(notice().textContent).toContain('10% من الاشتراك');
+      expect(notice().querySelector('a')!.getAttribute('href')).toBe('/students/8');
+
+      notice().querySelector('button')!.click();
+      const request = http.expectOne('/api/students/7/sibling-discount');
+      expect(request.request.method).toBe('PUT');
+      expect(request.request.body).toEqual({ excluded: true });
+      request.flush({ excluded: true });
+      http.expectOne('/api/students/7/balance').flush({
+        ...balance,
+        siblingDiscount: { ...discount, applies: false, excluded: true, matched: [] },
+      });
+      await harness.fixture.whenStable();
+      expect(notice().textContent).toContain('مستثنى من خصم الإخوة');
+
+      notice().querySelector('button')!.click();
+      const back = http.expectOne('/api/students/7/sibling-discount');
+      expect(back.request.body).toEqual({ excluded: false });
+      back.flush({ excluded: false });
+      http
+        .expectOne('/api/students/7/balance')
+        .flush({ ...balance, siblingDiscount: { ...discount, applies: false } });
+      await harness.fixture.whenStable();
+      expect(notice().textContent).toContain('الأول بين إخوته');
+    });
+
+    it('shows employees the siblings discount without the switch, and nothing without siblings', async () => {
+      const { el } = await openWithDiscount('Employee', discount);
+      expect(el.querySelector('.sibling-discount')).not.toBeNull();
+      expect(el.querySelector('.sibling-discount button')).toBeNull();
+    });
+
+    it('has no siblings discount notice when no sibling counts', async () => {
+      const { el } = await openWithDiscount('Manager', {
+        ...discount,
+        applies: false,
+        matched: [],
+      });
+      expect(el.querySelector('.sibling-discount')).toBeNull();
     });
 
     it('drops a late answer for the student shown before', async () => {

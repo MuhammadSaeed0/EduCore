@@ -301,6 +301,9 @@ public sealed class TenantIsolationApiTests(ApiFixture fixture)
         using var discounted = await browser.SendAsync(HttpMethod.Put, $"/api/charges/{Other.ChargeId}/discount", new { discountPiasters = 100 });
         Assert.Equal(HttpStatusCode.NotFound, discounted.StatusCode);
 
+        using var excluded = await browser.SendAsync(HttpMethod.Put, $"/api/students/{Other.StudentId}/sibling-discount", new { excluded = true });
+        Assert.Equal(HttpStatusCode.NotFound, excluded.StatusCode);
+
         using var attendance = await browser.SendAsync(HttpMethod.Put, $"/api/groups/{Other.GroupId}/sessions/2026-09-05", new
         {
             records = new[] { new { studentId = Other.StudentId, status = 2 } },
@@ -329,6 +332,7 @@ public sealed class TenantIsolationApiTests(ApiFixture fixture)
         var charge = await db.MonthlyCharges.SingleAsync(c => c.Id == Other.ChargeId);
         Assert.Equal((0, CentreData.PaidPiasters), (charge.DiscountPiasters, charge.PaidPiasters));
         Assert.Null((await db.Payments.SingleAsync(p => p.Id == Other.PaymentId)).VoidedAtUtc);
+        Assert.False((await db.Students.SingleAsync(s => s.Id == Other.StudentId)).SiblingDiscountExcluded);
         Assert.Equal(1, await db.PaymentAllocations.CountAsync(a => a.ChargeId == Other.ChargeId));
         var record = await db.AttendanceRecords.SingleAsync(r => r.SessionId == Other.SessionId);
         Assert.Equal(EduCore.Domain.Attendance.AttendanceStatus.Present, record.Status);

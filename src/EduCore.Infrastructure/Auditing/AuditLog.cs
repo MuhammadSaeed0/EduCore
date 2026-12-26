@@ -38,6 +38,8 @@ public static class AuditActions
     public const string ExamResultsSaved = "exams.results_saved";
     public const string ChargesGenerated = "charges.generated";
     public const string ChargeDiscountSet = "charges.discount_set";
+    public const string SiblingDiscountSet = "charges.sibling_discount_set";
+    public const string SiblingDiscountStudentSet = "charges.sibling_discount_student_set";
     public const string MonthClosed = "books.month_closed";
     public const string MonthReopened = "books.month_reopened";
     public const string StudentCreated = "students.student_created";

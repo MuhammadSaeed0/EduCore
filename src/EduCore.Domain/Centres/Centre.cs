@@ -1,3 +1,4 @@
+using EduCore.Domain.Billing;
 using EduCore.Domain.Plans;
 
 namespace EduCore.Domain.Centres;
@@ -33,6 +34,15 @@ public class Centre
 
     /// <summary>When a manager hid the setup checklist on the home page; null while it shows.</summary>
     public DateTime? SetupChecklistHiddenAtUtc { get; set; }
+
+    /// <summary>The siblings discount given when monthly charges are made; null while the centre has none.</summary>
+    public SiblingDiscountKind? SiblingDiscountKind { get; set; }
+
+    /// <summary>Basis points or piasters, by <see cref="SiblingDiscountKind"/>.</summary>
+    public int? SiblingDiscountValue { get; set; }
+
+    /// <summary>Every sibling gets the discount; otherwise from the second one on.</summary>
+    public bool SiblingDiscountForAll { get; set; }
 
     /// <summary>ISO 4217 currency code.</summary>
     public string Currency { get; set; } = "EGP";

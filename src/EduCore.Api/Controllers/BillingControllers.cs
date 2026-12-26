@@ -19,7 +19,7 @@ namespace EduCore.Api.Controllers;
 [Route("api/charges")]
 [Authorize(Roles = Roles.Staff)]
 [RequireFeature(FeatureKeys.Billing)]
-public sealed class ChargesController(ChargeService charges) : EduCoreControllerBase
+public sealed class ChargesController(ChargeService charges, SiblingDiscountService siblings) : EduCoreControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<ChargePage>> List(
@@ -79,6 +79,24 @@ public sealed class ChargesController(ChargeService charges) : EduCoreController
         TryParseMonth(month, out var value)
             ? FromResult(await charges.GenerateAsync(value, cancellationToken))
             : Invalid("month", ErrorCodes.OutOfRange);
+
+    /// <summary>The siblings discount given when a month's charges are made.</summary>
+    [HttpGet("sibling-discount")]
+    [Authorize(Roles = Roles.Manager)]
+    public async Task<ActionResult<SiblingDiscountRule>> SiblingDiscount(CancellationToken cancellationToken) =>
+        await siblings.GetAsync(cancellationToken);
+
+    [HttpPut("sibling-discount")]
+    [Authorize(Roles = Roles.Manager)]
+    public async Task<ActionResult<SiblingDiscountRule>> SetSiblingDiscount(SiblingDiscountRule request, CancellationToken cancellationToken) =>
+        FromResult(await siblings.SetAsync(request, cancellationToken));
+
+    /// <summary>Takes one student out of the siblings discount, or back in.</summary>
+    [HttpPut("/api/students/{id:int}/sibling-discount")]
+    [Authorize(Roles = Roles.Manager)]
+    public async Task<ActionResult<SiblingDiscountStudentInput>> SetStudentSiblingDiscount(
+        int id, SiblingDiscountStudentInput request, CancellationToken cancellationToken) =>
+        FromResult(await siblings.SetStudentAsync(id, request, cancellationToken));
 
     [HttpPut("{id:int}/discount")]
     [RequirePermission(StaffRights.Discounts)]

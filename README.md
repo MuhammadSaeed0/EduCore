@@ -394,7 +394,7 @@ throws on any update or delete of one.
 | Area | Actions |
 | --- | --- |
 | `payments` | `created`, `voided`, `refunded` (receipt number, amount, reason; for a refund also its date, method and month) |
-| `charges` | `generated` (month, how many), `discount_set` (charge, amount, reason) |
+| `charges` | `generated` (month, how many), `discount_set` (charge, amount, reason), `sibling_discount_set` (the rule), `sibling_discount_student_set` (student, taken out or back in) |
 | `books` | `month_closed` (month), `month_reopened` (month, reason) |
 | `students` | student and group archived / restored (only when the state changes), enrollment ended |
 | `settings` | `feature_set`, `password_changed`, branding, staff accounts (`staff_added`, `staff_role_set`, `staff_deactivated`, `staff_reactivated`, `staff_password_set`) |
@@ -535,6 +535,22 @@ The printed receipt shows the centre's logo, address and phone, the amount in Ar
 EGP (`shared/amount-words.ts`, e.g. "فقط مائتان وخمسون جنيهًا لا غير") and the receipt footer. The
 paper size, A5 or an 80 mm receipt printer, is chosen on the receipt page and remembered on that
 device (`localStorage`), since each desk has its own printer.
+
+### Siblings discount
+
+`GET/PUT /api/charges/sibling-discount` (managers) holds the centre's rule: `kind` is `Percentage`
+(`percentBasisPoints`, rounded down to the piaster), `Fixed` (`amountPiasters`, never more than the
+fee) or null for none, and `allSiblings` gives it to the whole family instead of from the second
+sibling on.
+
+- Siblings are active students with the same guardian phone who are in an active group during the
+  month. The one added to the centre first is the first; the whole family is ranked, so making a
+  month again never moves anyone up.
+- It is applied only when a month's charges are made, as an ordinary discount with its reason. A
+  charge that exists, and a discount typed by hand, are never touched.
+- `PUT /api/students/{id}/sibling-discount` (`excluded`, managers) takes a student out of the rule,
+  for families sharing a phone: no discount, and not counted as anyone's sibling. The student's
+  page shows who was matched (`siblingDiscount` in the balance).
 
 ### Refunds
 

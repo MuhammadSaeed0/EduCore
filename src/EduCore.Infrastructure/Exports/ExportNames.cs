@@ -100,6 +100,8 @@ public static class ExportNames
         ["payroll.payout_created"] = "صرف لمدرس",
         ["payroll.payout_voided"] = "إلغاء صرف لمدرس",
         ["charges.discount_set"] = "تعديل خصم",
+        ["charges.sibling_discount_set"] = "تعديل خصم الإخوة",
+        ["charges.sibling_discount_student_set"] = "خصم الإخوة لطالب",
         ["books.month_closed"] = "إقفال شهر",
         ["books.month_reopened"] = "إعادة فتح شهر",
         ["students.student_created"] = "إضافة طالب",

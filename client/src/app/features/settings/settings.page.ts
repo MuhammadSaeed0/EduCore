@@ -3,6 +3,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CentreService } from '../../core/centre.service';
 import { Feature } from '../../core/features';
 import { ReminderTemplateEditorComponent } from './reminder-template-editor';
+import { SiblingDiscountEditorComponent } from './sibling-discount-editor';
 import { BrandingEditorComponent } from '../../shared/branding-editor';
 import { CatalogEditorComponent } from './catalog-editor';
 import { DataExportComponent } from './data-export';
@@ -21,6 +22,7 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
     FeaturesEditorComponent,
     LimitsEditorComponent,
     ReminderTemplateEditorComponent,
+    SiblingDiscountEditorComponent,
   ],
   template: `
     <div class="page-header">
@@ -70,6 +72,9 @@ import { HasUnsavedChanges } from '../../shared/unsaved-changes';
         @case ('reminders') {
           <app-reminder-template-editor />
         }
+        @case ('siblings') {
+          <app-sibling-discount-editor />
+        }
         @case ('data') {
           <app-data-export />
         }
@@ -82,14 +87,18 @@ export class SettingsPage implements HasUnsavedChanges {
   private readonly centres = inject(CentreService);
   private readonly branding = viewChild(BrandingEditorComponent);
   private readonly reminders = viewChild(ReminderTemplateEditorComponent);
+  private readonly siblings = viewChild(SiblingDiscountEditorComponent);
 
-  /** The WhatsApp reminder wording belongs to billing, so its tab shows only with billing on. */
+  /** The WhatsApp reminder wording and the siblings discount belong to billing: hidden with it off. */
   protected readonly tabs = computed<{ id: SettingsTab; label: string }[]>(() => [
     { id: 'features', label: 'الميزات' },
     { id: 'branding', label: 'شكل السنتر' },
     { id: 'catalog', label: 'الصفوف والمواد' },
     ...(this.centres.hasFeature(Feature.billing)
-      ? [{ id: 'reminders' as const, label: 'رسالة واتساب' }]
+      ? [
+          { id: 'reminders' as const, label: 'رسالة واتساب' },
+          { id: 'siblings' as const, label: 'خصم الإخوة' },
+        ]
       : []),
     { id: 'limits', label: 'الحدود والاستخدام' },
     { id: 'data', label: 'نسخة من البيانات' },
@@ -103,7 +112,8 @@ export class SettingsPage implements HasUnsavedChanges {
   hasUnsavedChanges(): boolean {
     return (
       (this.branding()?.hasUnsavedChanges() ?? false) ||
-      (this.reminders()?.hasUnsavedChanges() ?? false)
+      (this.reminders()?.hasUnsavedChanges() ?? false) ||
+      (this.siblings()?.hasUnsavedChanges() ?? false)
     );
   }
 
@@ -112,7 +122,7 @@ export class SettingsPage implements HasUnsavedChanges {
     if (tab === this.current()) {
       return;
     }
-    const what = this.current() === 'reminders' ? 'رسالة واتساب' : 'شكل السنتر';
+    const what = this.tabs().find((t) => t.id === this.current())?.label;
     if (
       this.hasUnsavedChanges() &&
       !(await this.confirm.ask(
@@ -126,4 +136,5 @@ export class SettingsPage implements HasUnsavedChanges {
   }
 }
 
-type SettingsTab = 'features' | 'branding' | 'catalog' | 'reminders' | 'limits' | 'data';
+type SettingsTab =
+  'features' | 'branding' | 'catalog' | 'reminders' | 'siblings' | 'limits' | 'data';

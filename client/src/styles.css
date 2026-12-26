@@ -4417,3 +4417,29 @@ fieldset.permission-list .permission > span {
 .read-only-note {
   margin-block-start: 0.75rem;
 }
+
+/* How the siblings discount sees the student, with the manager's switch beside it. */
+.sibling-discount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+
+.sibling-discount p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+/* One choice to a line, so a dot is never read as belonging to the words before it. */
+fieldset.stacked {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+}
+
+.actions.form-end {
+  margin-block-start: 1rem;
+}

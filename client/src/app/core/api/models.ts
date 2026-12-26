@@ -454,6 +454,27 @@ export interface StudentBalance {
   moreSiblings: boolean;
   /** What the student and the listed siblings owe up to the current month. */
   familyDuePiasters: number;
+  /** How the centre's siblings discount sees the student; null when there is no rule. */
+  siblingDiscount: SiblingDiscountNotice | null;
+}
+
+/** The centre's siblings discount; a null kind means there is none. */
+export interface SiblingDiscountRule {
+  kind: 'Percentage' | 'Fixed' | null;
+  percentBasisPoints: number | null;
+  amountPiasters: number | null;
+  /** Every sibling gets it; otherwise from the second one on. */
+  allSiblings: boolean;
+}
+
+export interface SiblingDiscountNotice {
+  rule: SiblingDiscountRule;
+  /** A charge made for this month would get the discount. */
+  applies: boolean;
+  /** A manager took the student out of the rule. */
+  excluded: boolean;
+  /** The other students counted as this one's siblings. */
+  matched: { studentId: number; fullName: string }[];
 }
 
 export interface SiblingBalance {

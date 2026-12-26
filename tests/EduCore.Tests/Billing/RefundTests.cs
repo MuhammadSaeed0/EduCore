@@ -169,7 +169,7 @@ public sealed class RefundTests(ApiFixture fixture)
         Assert.Equal((10000, 4000, 4000), (list.AmountPiasters, list.RefundedPiasters, Assert.Single(list.Items).RefundedPiasters));
 
         await using var db = fixture.CreateDbContext(centre.Entity);
-        var entry = await db.AuditEntries.SingleAsync(a => a.Action == AuditActions.PaymentRefunded);
+        var entry = await db.AuditEntries.SingleAsync(a => a.CentreId == centre.Entity.Id && a.Action == AuditActions.PaymentRefunded);
         Assert.Equal((centre.ManagerId, "1"), (entry.ActorUserId, entry.EntityRef));
         using var details = JsonDocument.Parse(entry.Details!);
         Assert.Equal(4000, details.RootElement.GetProperty("amountPiasters").GetInt32());
@@ -248,7 +248,7 @@ public sealed class RefundTests(ApiFixture fixture)
         Assert.Equal((5000, 20000, 0, "Closed early"), (charge.PaidPiasters, charge.DiscountPiasters, charge.RemainingPiasters, charge.DiscountReason));
 
         await using var db = fixture.CreateDbContext(centre.Entity);
-        Assert.Equal(2, await db.AuditEntries.CountAsync(a => a.Action == AuditActions.ChargeDiscountSet));
+        Assert.Equal(2, await db.AuditEntries.CountAsync(a => a.CentreId == centre.Entity.Id && a.Action == AuditActions.ChargeDiscountSet));
     }
 
     [Fact]

@@ -1088,6 +1088,17 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("SetupChecklistHiddenAtUtc")
                         .HasColumnType("datetime2(0)");
 
+                    b.Property<bool>("SiblingDiscountForAll")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<byte?>("SiblingDiscountKind")
+                        .HasColumnType("tinyint");
+
+                    b.Property<int?>("SiblingDiscountValue")
+                        .HasColumnType("int");
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasMaxLength(63)
@@ -1108,7 +1119,10 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.HasIndex("Slug")
                         .IsUnique();
 
-                    b.ToTable("Centres", (string)null);
+                    b.ToTable("Centres", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Centres_SiblingDiscount", "([SiblingDiscountKind] IS NULL AND [SiblingDiscountValue] IS NULL) OR ([SiblingDiscountKind] = 1 AND [SiblingDiscountValue] BETWEEN 1 AND 10000) OR ([SiblingDiscountKind] = 2 AND [SiblingDiscountValue] > 0)");
+                        });
                 });
 
             modelBuilder.Entity("EduCore.Domain.Centres.CentreDomain", b =>
@@ -2018,6 +2032,11 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.Property<string>("School")
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
+
+                    b.Property<bool>("SiblingDiscountExcluded")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
 
                     b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("datetime2(0)");

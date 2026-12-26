@@ -30,6 +30,7 @@ import {
   formatMoney,
   formatMonth,
 } from '../../shared/format';
+import { siblingDiscountValue } from '../../shared/sibling-discount';
 import { DateInput } from '../../shared/date-input';
 import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/whatsapp-reminder';
 
@@ -198,6 +199,42 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
               <dt>إجمالي المدفوع</dt>
               <dd>{{ money(b.paidPiasters) }}</dd>
             </dl>
+
+            @if (b.siblingDiscount; as d) {
+              @if (d.excluded || d.matched.length) {
+                <div class="status sibling-discount">
+                  <p>
+                    @if (d.excluded) {
+                      الطالب مستثنى من خصم الإخوة، ولا يُحسب أخًا لغيره.
+                    } @else {
+                      @if (d.applies) {
+                        له خصم إخوة {{ discountValue(d.rule) }} في كل شهر جديد. محسوب أخًا لـ:
+                      } @else {
+                        هو الأول بين إخوته فيدفع كامل، والخصم {{ discountValue(d.rule) }} لمن بعده:
+                      }
+                      @for (m of d.matched; track m.studentId) {
+                        <a [routerLink]="['/students', m.studentId]">{{ m.fullName }}</a>{{
+                          $last ? '.' : '، '
+                        }}
+                      }
+                    }
+                  </p>
+                  @if (auth.isManager()) {
+                    <button
+                      type="button"
+                      class="secondary"
+                      [disabled]="busy()"
+                      (click)="excludeFromDiscount(!d.excluded)"
+                    >
+                      {{ d.excluded ? 'إرجاعه لخصم الإخوة' : 'استثناء من خصم الإخوة' }}
+                    </button>
+                  }
+                </div>
+              }
+            }
+            @if (discountError(); as message) {
+              <p class="status error" role="alert">{{ message }}</p>
+            }
 
             @if (b.siblings.length) {
               <h3 id="siblings-title">إخوة على نفس رقم ولي الأمر</h3>
@@ -430,6 +467,7 @@ export class StudentDetailPage implements OnInit {
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly actionError = signal<string | null>(null);
+  protected readonly discountError = signal<string | null>(null);
 
   /** Active groups the student is not currently in. */
   protected readonly availableGroups = computed(() => {
@@ -457,6 +495,7 @@ export class StudentDetailPage implements OnInit {
     this.balance.set(null);
     this.error.set(null);
     this.actionError.set(null);
+    this.discountError.set(null);
     this.groupId.set(null);
     this.enrollDate.set(this.today);
     const id = this.id;
@@ -476,11 +515,16 @@ export class StudentDetailPage implements OnInit {
       });
     }
     if (this.billingOn()) {
-      this.billingApi.balance(id).subscribe({
-        next: (balance) => current() && this.balance.set(balance),
-        error: () => undefined,
-      });
+      this.loadBalance();
     }
+  }
+
+  private loadBalance(): void {
+    const id = this.id;
+    this.billingApi.balance(id).subscribe({
+      next: (balance) => id === this.id && this.balance.set(balance),
+      error: () => undefined,
+    });
   }
 
   load(): void {
@@ -508,6 +552,27 @@ export class StudentDetailPage implements OnInit {
     }
   }
 
+  /** Takes the student out of the siblings discount, or back in. Charges already made stay. */
+  protected excludeFromDiscount(excluded: boolean): void {
+    const id = this.id;
+    this.busy.set(true);
+    this.discountError.set(null);
+    this.billingApi.excludeFromSiblingDiscount(id, excluded).subscribe({
+      next: () => {
+        this.busy.set(false);
+        if (id === this.id) {
+          this.loadBalance();
+        }
+      },
+      error: (error: unknown) => {
+        this.busy.set(false);
+        if (id === this.id) {
+          this.discountError.set(failureText(error));
+        }
+      },
+    });
+  }
+
   async toggleActive(student: Student): Promise<void> {
     if (student.isActive) {
       const open = student.enrollments.filter((e) => e.leftOn === null).length;
@@ -530,6 +595,7 @@ export class StudentDetailPage implements OnInit {
   }
 
   protected readonly reachable = reachableOnWhatsApp;
+  protected readonly discountValue = siblingDiscountValue;
 
   protected money(piasters: number): string {
     return formatMoney(piasters);

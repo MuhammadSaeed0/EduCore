@@ -61,9 +61,10 @@ public sealed record DiscountInput(int DiscountPiasters, string? Reason);
 /// <summary>
 /// Monthly charges. A month is charged in full to every student whose enrollment covers any day
 /// of it (<see cref="Membership.DuringMonth"/>); groups with no fee are skipped. Generating is
-/// safe to repeat: existing charges are kept as they are and only missing ones are added.
+/// safe to repeat: existing charges are kept as they are and only missing ones are added, with
+/// the centre's siblings discount when it has one.
 /// </summary>
-public sealed class ChargeService(EduCoreDbContext db, CentreClock clock, AuditLog audit, BooksService books, LimitService limits)
+public sealed class ChargeService(EduCoreDbContext db, CentreClock clock, AuditLog audit, BooksService books, LimitService limits, SiblingDiscountService siblings)
 {
     public async Task<Result<GenerateResult>> GenerateAsync(DateOnly month, CancellationToken cancellationToken = default)
     {
@@ -119,12 +120,20 @@ public sealed class ChargeService(EduCoreDbContext db, CentreClock clock, AuditL
             return Result<GenerateResult>.LimitReached(refusal);
         }
 
-        db.MonthlyCharges.AddRange(missing.Select(d => new MonthlyCharge
+        var rule = await siblings.GetAsync(cancellationToken);
+        var discounted = missing.Count == 0 ? new HashSet<int>() : await siblings.DiscountedAsync(rule, month, cancellationToken);
+        db.MonthlyCharges.AddRange(missing.Select(d =>
         {
-            StudentId = d.StudentId,
-            GroupId = d.GroupId,
-            Month = month,
-            AmountPiasters = d.Fee,
+            var discount = discounted.Contains(d.StudentId) ? rule.Of(d.Fee) : 0;
+            return new MonthlyCharge
+            {
+                StudentId = d.StudentId,
+                GroupId = d.GroupId,
+                Month = month,
+                AmountPiasters = d.Fee,
+                DiscountPiasters = discount,
+                DiscountReason = discount > 0 ? SiblingDiscountService.Reason : null,
+            };
         }));
         if (missing.Count > 0)
         {

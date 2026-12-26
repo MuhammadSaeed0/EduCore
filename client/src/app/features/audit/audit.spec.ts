@@ -194,6 +194,25 @@ describe('audit descriptions', () => {
         }),
       ),
     ).toBe('خصم 50\u00a0ج.م على اشتراك شهر نوفمبر 2026');
+    const siblings = (details: object) =>
+      describeAudit(
+        entry({ action: 'charges.sibling_discount_set', details: JSON.stringify(details) }),
+      );
+    expect(siblings({ kind: 'Percentage', percentBasisPoints: 1000, allSiblings: false })).toBe(
+      'خصم 10% من الاشتراك، من الأخ الثاني',
+    );
+    expect(siblings({ kind: 'Fixed', amountPiasters: 5000, allSiblings: true })).toBe(
+      'خصم 50\u00a0ج.م من الاشتراك، لكل الإخوة',
+    );
+    expect(siblings({ kind: null, allSiblings: false })).toBe('إلغاء خصم الإخوة');
+    expect(
+      describeAudit(
+        entry({
+          action: 'charges.sibling_discount_student_set',
+          details: JSON.stringify({ name: 'سارة', excluded: true }),
+        }),
+      ),
+    ).toBe('سارة: مستثنى من خصم الإخوة');
     expect(
       describeAudit(
         entry({

@@ -16,6 +16,7 @@ internal sealed class StudentConfiguration : IEntityTypeConfiguration<Student>
         builder.Property(s => s.GuardianRelation).HasMaxLength(Student.GuardianRelationMaxLength);
         builder.Property(s => s.School).HasMaxLength(Student.SchoolMaxLength);
         builder.Property(s => s.Notes).HasMaxLength(Student.NotesMaxLength);
+        builder.Property(s => s.SiblingDiscountExcluded).HasDefaultValue(false);
         builder.Property(s => s.CreatedAtUtc).HasColumnType("datetime2(0)");
         builder.Property(s => s.UpdatedAtUtc).HasColumnType("datetime2(0)");
 

@@ -51,6 +51,7 @@ const balance: StudentBalance = {
   recentPayments: [],
   siblings: [],
   moreSiblings: false,
+  siblingDiscount: null,
   familyDuePiasters: 20000,
 };
 

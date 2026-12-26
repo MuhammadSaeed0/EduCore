@@ -48,6 +48,12 @@ public class Student : INumberedEntity
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>
+    /// A manager took the student out of the siblings discount (for example two families sharing
+    /// one phone): no discount, and not counted as anyone's sibling.
+    /// </summary>
+    public bool SiblingDiscountExcluded { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 
     public DateTime? UpdatedAtUtc { get; set; }

@@ -124,6 +124,7 @@ public sealed record PaymentPage(
 /// </param>
 /// <param name="MoreSiblings">More students share the guardian phone than are listed.</param>
 /// <param name="FamilyDuePiasters">What the student and the listed siblings owe together.</param>
+/// <param name="SiblingDiscount">How the centre's siblings discount sees the student; null when there is no rule.</param>
 public sealed record StudentBalance(
     int StudentId,
     string StudentName,
@@ -135,7 +136,8 @@ public sealed record StudentBalance(
     IReadOnlyList<PaymentListItem> RecentPayments,
     IReadOnlyList<SiblingBalance> Siblings,
     bool MoreSiblings,
-    int FamilyDuePiasters);
+    int FamilyDuePiasters,
+    SiblingDiscountNotice? SiblingDiscount);
 
 /// <summary>A student sharing the guardian phone, and what they owe up to the current month.</summary>
 public sealed record SiblingBalance(int StudentId, string FullName, bool IsActive, int DuePiasters);
@@ -164,7 +166,7 @@ public sealed record FamilyStatement(
 /// wait their turn instead of racing for it. Two payments for the same charge make the database
 /// refuse one of them (row version); that one is re-checked from scratch.
 /// </summary>
-public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, AuditLog audit, BooksService books, CentreLocks locks, LimitService limits)
+public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, AuditLog audit, BooksService books, CentreLocks locks, LimitService limits, SiblingDiscountService siblingDiscounts)
 {
     public const int MaxAllocations = 50;
     public const int RecentPayments = 20;
@@ -706,7 +708,8 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
             payments,
             siblings,
             more,
-            due + siblings.Sum(s => s.DuePiasters)));
+            due + siblings.Sum(s => s.DuePiasters),
+            await siblingDiscounts.NoticeAsync(studentId, cancellationToken)));
     }
 
     public async Task<Result<FamilyStatement>> FamilyStatementAsync(int studentId, CancellationToken cancellationToken = default)
