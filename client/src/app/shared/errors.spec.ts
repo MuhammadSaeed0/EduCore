@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { vi } from 'vitest';
 import { errorMessage, failureText, platformAccountMessages, readApiFailure } from './errors';
 
 describe('readApiFailure', () => {
@@ -9,6 +10,13 @@ describe('readApiFailure', () => {
     const result = failure(400, { errors: { name: ['required'], phone: ['invalid_phone'] } });
     expect(result.fields).toEqual({ name: ['required'], phone: ['invalid_phone'] });
     expect(result.general).toBeNull();
+  });
+
+  it('says there is no internet when the device itself is offline', () => {
+    expect(failure(0).general).toContain('تعذر الاتصال بالخادم');
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    expect(failure(0).general).toContain('لا يوجد اتصال بالإنترنت');
+    online.mockRestore();
   });
 
   it('returns field errors from a conflict answer', () => {

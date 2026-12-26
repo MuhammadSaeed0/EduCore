@@ -55,6 +55,16 @@ public sealed class PlatformBrandingController([FromKeyedServices(BrandingKeys.P
         return FromResult(await branding.SetImageAsync(kind, data, cancellationToken));
     }
 
+    /// <summary>The icons of the installed app, drawn from the logo of version <paramref name="v"/>.</summary>
+    [HttpPut("app-icons")]
+    [Authorize(Roles = Roles.PlatformSuperAdmin)]
+    [RequestSizeLimit(BrandingHttp.RequestLimit)]
+    public async Task<ActionResult<BrandingSettings>> SetAppIcons(int v, IFormFile? icon180, IFormFile? icon192, IFormFile? icon512, CancellationToken cancellationToken)
+    {
+        var icons = await BrandingHttp.ReadAppIconsAsync(icon180, icon192, icon512, cancellationToken);
+        return FromResult(await branding.SetAppIconsAsync(v, icons, cancellationToken));
+    }
+
     [HttpDelete("{image}")]
     [Authorize(Roles = Roles.PlatformSuperAdmin)]
     public async Task<ActionResult<BrandingSettings>> RemoveImage(string image, CancellationToken cancellationToken) =>

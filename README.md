@@ -451,6 +451,8 @@ sign-in page shows the colour band or picture. Without a logo, the shell shows t
 initial on its colour (`centreInitial`: the first letter of the first word that is not "سنتر",
 "مركز" and the like, without "ال"). None of it applies on the platform site.
 
+A picture's version is never used twice, not even by a new logo after a removed one.
+
 Managers edit the look under Settings, tab "شكل السنتر"; platform admins use the same editor on the
 centre's page. The editor (`shared/branding-editor.ts`) has one row of tabs (scrolling sideways on
 a phone): ready themes (open first), primary colours, text and surface colours, logo, fonts, shape,
@@ -531,6 +533,41 @@ state colours come only from tokens (`--row-hover-bg`, `--row-selected-bg`, `--n
 `--nav-active-bg`, `--text-on-hover`, `--text-on-selected`, `--text-on-primary`, `--focus-ring`);
 disabled controls use opacity. Each theme passes WCAG AA for body text, muted text, menu items,
 buttons and their hover states.
+
+### Installable app
+
+Each site can be installed on a phone or computer under its own name and look. The addresses are
+fixed and the answer follows the host (`AppManifest.cs`); all of it is public, like the sign-in page:
+
+| Address | What it is |
+|---|---|
+| `/manifest.webmanifest` | name, short name (the first words, up to 12 characters), colours and icons; the platform site is "إدارة المنصة" |
+| `/app-icons/192.png`, `/app-icons/512.png` | the logo on a white square, inside the part phones never cut |
+| `/app-icons/letter.svg` | the centre's initial on its colour, while there is no logo icon |
+| `/app-icons/180.png` | for iOS, which takes no SVG; without a logo icon, the neutral `client/public/icons/app-180.png` |
+
+The server has no picture library, so the browser draws the logo's icons (`core/app-icons.ts`) and
+sends them to `PUT /api/branding/app-icons?v={logoVersion}` (fields `icon180`, `icon192`, `icon512`;
+same address under `/api/platform/centres/{id}/branding` and `/api/platform/branding`). The server
+checks that each is a PNG of its size, up to 300 KB, and refuses them (409) when the logo has
+changed since. They are drawn when a manager or platform admin opens the look editor or saves a
+logo there, so a logo from before this feature gets its icons at the next opening. They are stored
+in `CentreImages`/`PlatformImages` (kinds 3 to 5), removed with the logo, and not in the audit
+trail. A phone may take a day or more to show a changed icon.
+
+The Angular service worker (`client/ngsw-config.json`, production builds only) keeps the app's own
+files on the device: scripts, styles, fonts and `index.html`. It never stores data: there are no
+`dataGroups`, `workerBypassInterceptor` sends every `/api` request around it, and report links
+(`/r/…`) neither register it nor offer an install. Nothing is queued: without a connection a save
+fails and says so.
+
+- Opened without a connection: "لا يوجد اتصال بالإنترنت" with a retry; it also retries by itself when
+  the connection is back, and opens the page that was asked for.
+- Connection lost while working: a bar above the page (`shared/app-notices.ts`), and the page stays.
+- New version: a bar "يوجد تحديث" with a reload button once the new files are on the device
+  (`core/update.service.ts`; an open page checks about once an hour). It never reloads by itself,
+  so for a while after a deploy some pages still run the version before it: **keep the API
+  compatible with the previous client.**
 
 ### Receipts
 

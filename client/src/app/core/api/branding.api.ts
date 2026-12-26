@@ -10,6 +10,7 @@ import {
   LoginStyle,
   ThemeChoice,
 } from '../branding';
+import { AppIcons, appIconSizes } from '../app-icons';
 
 export type BrandingImage = 'logo' | 'login-image';
 
@@ -22,6 +23,8 @@ export interface BrandingSettings {
   receiptFooter: string | null;
   hasLogo: boolean;
   hasLoginImage: boolean;
+  /** Whether the installed app's icons were drawn from the current logo. */
+  hasAppIcons: boolean;
   advancedEnabled: boolean;
   effective: { logoVersion: number | null; loginImageVersion: number | null };
   /** The fine tuning the centre saved; null fields use the design's own value. */
@@ -126,6 +129,22 @@ export class BrandingApi {
     const form = new FormData();
     form.append('file', file);
     return this.http.put<BrandingSettings>(`${this.base(centreId)}/${image}`, form);
+  }
+
+  /** The installed app's icons, drawn from the logo of this version. */
+  setAppIcons(
+    centreId: BrandingTarget,
+    logoVersion: number,
+    icons: AppIcons,
+  ): Observable<BrandingSettings> {
+    const form = new FormData();
+    for (const size of appIconSizes) {
+      form.append(`icon${size}`, icons[size], `icon${size}.png`);
+    }
+    return this.http.put<BrandingSettings>(
+      `${this.base(centreId)}/app-icons?v=${logoVersion}`,
+      form,
+    );
   }
 
   removeImage(centreId: BrandingTarget, image: BrandingImage): Observable<BrandingSettings> {

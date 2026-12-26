@@ -211,7 +211,7 @@ public sealed class BrandingTests(ApiFixture fixture)
         // Declared as SVG but really a PNG: stored and served as PNG.
         await ReadAsync<BrandingSettings>(await manager.SendAsync(HttpMethod.Put, "/api/branding/logo", File(Png, "image/svg+xml", "logo.svg")));
         var look = await LookAsync(centre.Host);
-        Assert.Equal("/api/centre/logo?v=1", look.LogoUrl);
+        Assert.StartsWith("/api/centre/logo?v=", look.LogoUrl, StringComparison.Ordinal);
 
         using var visitor = new BrowserSession(fixture.Factory, centre.Host);
         using (var served = await visitor.GetAsync(look.LogoUrl!))
@@ -230,13 +230,15 @@ public sealed class BrandingTests(ApiFixture fixture)
             Assert.True(unversioned.Headers.CacheControl!.NoCache);
         }
 
-        await ReadAsync<BrandingSettings>(await manager.SendAsync(HttpMethod.Put, "/api/branding/logo", File(Jpeg, "image/jpeg", "logo.jpg")));
-        Assert.Equal("/api/centre/logo?v=2", (await LookAsync(centre.Host)).LogoUrl);
+        var second = await ReadAsync<BrandingSettings>(await manager.SendAsync(HttpMethod.Put, "/api/branding/logo", File(Jpeg, "image/jpeg", "logo.jpg")));
+        var secondUrl = $"/api/centre/logo?v={second.Effective.LogoVersion}";
+        Assert.NotEqual(look.LogoUrl, secondUrl);
+        Assert.Equal(secondUrl, (await LookAsync(centre.Host)).LogoUrl);
 
         var removed = await ReadAsync<BrandingSettings>(await manager.SendAsync(HttpMethod.Delete, "/api/branding/logo", null));
         Assert.False(removed.HasLogo);
         Assert.Null((await LookAsync(centre.Host)).LogoUrl);
-        using var gone = await visitor.GetAsync("/api/centre/logo?v=2");
+        using var gone = await visitor.GetAsync(secondUrl);
         Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
     }
 
@@ -287,7 +289,8 @@ public sealed class BrandingTests(ApiFixture fixture)
         var look = await LookAsync(full.Host);
         Assert.Equal(BrandingLayout.TopNav, look.Layout);
         Assert.Equal(LoginStyle.Image, look.LoginStyle);
-        Assert.Equal("/api/centre/login-image?v=1", look.LoginImageUrl);
+        Assert.StartsWith("/api/centre/login-image?v=", look.LoginImageUrl, StringComparison.Ordinal);
+        var imageUrl = look.LoginImageUrl!;
 
         // Switched off: the choices are kept but no longer applied, and the picture is not served.
         using (var off = await manager.SendAsync(HttpMethod.Put, "/api/features/advanced_branding", new { enabled = false }))
@@ -300,7 +303,7 @@ public sealed class BrandingTests(ApiFixture fixture)
         Assert.Equal(LoginStyle.Accent, look.LoginStyle);
         Assert.Null(look.LoginImageUrl);
         using (var visitor = new BrowserSession(fixture.Factory, full.Host))
-        using (var hidden = await visitor.GetAsync("/api/centre/login-image?v=1"))
+        using (var hidden = await visitor.GetAsync(imageUrl))
         {
             Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
         }

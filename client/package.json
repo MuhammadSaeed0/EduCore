@@ -17,6 +17,7 @@
     "@angular/forms": "^22.3.0",
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
+    "@angular/service-worker": "^22.3.3",
     "jsqr": "1.4.0",
     "qrcode-generator": "2.0.4",
     "rxjs": "~7.8.0",

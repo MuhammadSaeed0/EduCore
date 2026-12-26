@@ -145,6 +145,11 @@ public enum CentreImageKind
 {
     Logo = 1,
     LoginImage = 2,
+
+    // Drawn from the logo for the home screen of a phone; they go with the logo they were drawn from.
+    AppIcon180 = 3,
+    AppIcon192 = 4,
+    AppIcon512 = 5,
 }
 
 /// <summary>An uploaded picture (PNG, JPEG or WebP; checked by content, never by name).</summary>
@@ -153,6 +158,9 @@ public abstract class BrandingImage
     public const int ContentTypeMaxLength = 20;
     public const int LogoMaxBytes = 200 * 1024;
     public const int LoginImageMaxBytes = 1024 * 1024;
+
+    /// <summary>Of each app icon, whatever its size.</summary>
+    public const int AppIconMaxBytes = 300 * 1024;
 
     public int Id { get; set; }
 

@@ -70,6 +70,12 @@ internal static class BrandingHttp
         return copy.ToArray();
     }
 
+    /// <summary>The three app icons of one request.</summary>
+    public static async Task<AppIconsInput> ReadAppIconsAsync(IFormFile? icon180, IFormFile? icon192, IFormFile? icon512, CancellationToken cancellationToken) => new(
+        await ReadAsync(icon180, CentreImageKind.AppIcon180, cancellationToken),
+        await ReadAsync(icon192, CentreImageKind.AppIcon192, cancellationToken),
+        await ReadAsync(icon512, CentreImageKind.AppIcon512, cancellationToken));
+
     /// <summary>Serves a stored picture under its checked type, never sniffed or run as a document.
     /// Cached for a year when asked for by its current version (the URL changes with each upload).</summary>
     public static ActionResult Serve(HttpResponse response, StoredImage? image, int? requestedVersion)
@@ -79,12 +85,18 @@ internal static class BrandingHttp
             return new NotFoundResult();
         }
 
+        Protect(response, image, requestedVersion);
+        return new FileContentResult(image.Data, image.ContentType);
+    }
+
+    /// <summary>The headers a stored picture is served with (see <see cref="Serve"/>).</summary>
+    public static void Protect(HttpResponse response, StoredImage image, int? requestedVersion)
+    {
         response.Headers.XContentTypeOptions = "nosniff";
         response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
         response.Headers.CacheControl = requestedVersion == image.Version
             ? "public, max-age=31536000, immutable"
             : "no-cache";
-        return new FileContentResult(image.Data, image.ContentType);
     }
 
     public static CentreImageKind? ImageKind(string image) => image switch

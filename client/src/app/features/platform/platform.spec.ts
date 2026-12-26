@@ -30,6 +30,7 @@ const brandingSettings: BrandingSettings = {
   receiptFooter: null,
   hasLogo: false,
   hasLoginImage: false,
+  hasAppIcons: false,
   advancedEnabled: false,
   effective: { logoVersion: null, loginImageVersion: null },
   tokens: emptyTokens,

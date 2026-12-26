@@ -7,6 +7,7 @@ import { emptyTokens, isReadable } from '../core/branding';
 import { ThemeService, themes } from '../core/theme.service';
 import { useCentre } from '../testing/centre';
 import { type } from '../testing/test-helpers';
+import { AppIconDrawer } from '../core/app-icons';
 import { BrandingEditorComponent, colourPresets } from './branding-editor';
 
 const settings: BrandingSettings = {
@@ -17,6 +18,8 @@ const settings: BrandingSettings = {
   receiptFooter: null,
   hasLogo: false,
   hasLoginImage: false,
+  // Already drawn; the tests about drawing them say otherwise.
+  hasAppIcons: true,
   advancedEnabled: false,
   effective: { logoVersion: null, loginImageVersion: null },
   tokens: emptyTokens,
@@ -369,6 +372,59 @@ describe('BrandingEditorComponent', () => {
     put.flush({ ...settings, advancedEnabled: true, layout: 2, loginStyle: 2 });
     http.expectOne('/api/centre').flush(centre);
     await fixture.whenStable();
+  });
+
+  describe('the installed app’s icons', () => {
+    const drawn = {
+      180: new Blob(['a'], { type: 'image/png' }),
+      192: new Blob(['b'], { type: 'image/png' }),
+      512: new Blob(['c'], { type: 'image/png' }),
+    };
+    const undrawn: BrandingSettings = {
+      ...settings,
+      hasLogo: true,
+      hasAppIcons: false,
+      effective: { logoVersion: 4, loginImageVersion: null },
+    };
+    const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+    it('are drawn from the logo and sent once, without a word when it fails', async () => {
+      const draw = vi.spyOn(TestBed.inject(AppIconDrawer), 'draw').mockResolvedValue(drawn);
+      const fixture = await render(undrawn);
+      await settle();
+      expect(draw).toHaveBeenCalledExactlyOnceWith('/api/centre/logo?v=4');
+      const put = http.expectOne((r) => r.method === 'PUT');
+      expect(put.request.url).toBe('/api/branding/app-icons?v=4');
+      const form = put.request.body as FormData;
+      expect(['icon180', 'icon192', 'icon512'].map((n) => (form.get(n) as File).size)).toEqual([
+        1, 1, 1,
+      ]);
+      put.flush(null, { status: 500, statusText: 'Error' });
+      await fixture.whenStable();
+      expect(el(fixture).querySelector('[role=alert]')).toBeNull();
+      expect(draw).toHaveBeenCalledTimes(1);
+    });
+
+    it('are not sent by a view-only account, without a logo, or when they are there', async () => {
+      const draw = vi.spyOn(TestBed.inject(AppIconDrawer), 'draw').mockResolvedValue(drawn);
+      const fixture = await render({ ...undrawn, hasAppIcons: true });
+      await settle();
+      expect(draw).not.toHaveBeenCalled();
+      fixture.destroy();
+      const plain = await render({ ...settings, hasAppIcons: false });
+      await settle();
+      expect(draw).not.toHaveBeenCalled();
+      plain.destroy();
+
+      const viewer = TestBed.createComponent(BrandingEditorComponent);
+      viewer.componentRef.setInput('centreId', 7);
+      viewer.componentRef.setInput('readOnly', true);
+      viewer.detectChanges();
+      http.expectOne('/api/platform/centres/7/branding').flush(undrawn);
+      await viewer.whenStable();
+      await settle();
+      expect(draw).not.toHaveBeenCalled();
+    });
   });
 
   it('holds a new logo until it is saved, showing it on light and dark', async () => {

@@ -135,6 +135,12 @@ export function readApiFailure(error: unknown): ApiFailure {
 
   switch (error.status) {
     case 0:
+      if (!navigator.onLine) {
+        return {
+          fields: {},
+          general: 'لا يوجد اتصال بالإنترنت، ولم يكتمل الطلب. حاول مرة أخرى بعد عودة الاتصال.',
+        };
+      }
       return { fields: {}, general: 'تعذر الاتصال بالخادم. حاول مرة أخرى.' };
     case 403:
       if (body?.code === 'read_only') {

@@ -1,5 +1,14 @@
-import { Component, OnDestroy, OnInit, computed, inject, input, signal } from '@angular/core';
-import { Observable } from 'rxjs';
+import {
+  Component,
+  OnDestroy,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
+import { Observable, firstValueFrom } from 'rxjs';
 import {
   BrandingApi,
   BrandingImage,
@@ -31,6 +40,7 @@ import { CentreService } from '../core/centre.service';
 import { PlatformBrandingService } from '../core/platform-branding.service';
 import { Feature } from '../core/features';
 import { Theme, ThemeService, isThemeId, themes } from '../core/theme.service';
+import { AppIconDrawer } from '../core/app-icons';
 import { BrandingPreviewComponent } from './branding-preview';
 import { FieldErrors, errorMessage, readApiFailure } from './errors';
 import { FieldErrorsComponent } from './field-errors';
@@ -1031,6 +1041,41 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
     const version = this.settings()?.effective.loginImageVersion;
     return version ? this.api.imageUrl(this.target(), 'login-image', version) : null;
   });
+
+  private readonly iconDrawer = inject(AppIconDrawer);
+  /** The logo version whose app icons were already tried here. */
+  private iconsTriedFor: number | null = null;
+
+  constructor() {
+    // A new logo, or one from before the site could be installed, still needs its app icons.
+    effect(() => {
+      const s = this.settings();
+      const version = s?.effective.logoVersion;
+      if (s?.hasLogo && !s.hasAppIcons && version && !this.readOnly()) {
+        void this.drawAppIcons(version);
+      }
+    });
+  }
+
+  /**
+   * Draws and sends the installed app's icons. Quietly: they are not what the person is doing
+   * here, and if it fails the app shows the centre's letter until the next visit tries again.
+   */
+  private async drawAppIcons(version: number): Promise<void> {
+    if (this.iconsTriedFor === version) {
+      return;
+    }
+    this.iconsTriedFor = version;
+    try {
+      const icons = await this.iconDrawer.draw(this.api.imageUrl(this.target(), 'logo', version));
+      await firstValueFrom(this.api.setAppIcons(this.target(), version, icons));
+      this.settings.update((s) =>
+        s?.effective.logoVersion === version ? { ...s, hasAppIcons: true } : s,
+      );
+    } catch {
+      // Tried again the next time the page is opened.
+    }
+  }
 
   ngOnInit(): void {
     this.api.settings(this.target()).subscribe({

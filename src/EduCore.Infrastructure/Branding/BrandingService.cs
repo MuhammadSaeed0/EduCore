@@ -34,9 +34,18 @@ public sealed record BrandingSettings(
     BrandingView Effective,
     BrandingTokens Tokens,
     BrandingThemeChoice Themes,
-    bool ThemeSwitcherEnabled);
+    bool ThemeSwitcherEnabled,
+    bool HasAppIcons);
 
 public sealed record StoredImage(string ContentType, byte[] Data, int Version);
+
+/// <summary>The logo drawn as a square app icon in each size a phone asks for (PNG).</summary>
+public sealed record AppIconsInput(byte[]? Icon180, byte[]? Icon192, byte[]? Icon512);
+
+/// <summary>What the site looks like once installed on a phone.</summary>
+/// <param name="PageColor">The page's own background, or null for the design's.</param>
+/// <param name="IconVersion">Of the icons drawn from the logo; null while there are none.</param>
+public sealed record AppLook(BrandingPalette? Palette, string? PageColor, int? IconVersion);
 
 /// <summary>How to reach the centre, as printed on receipts.</summary>
 public sealed record CentreContact(string? Phone, string? Address);
@@ -62,6 +71,16 @@ public static class BrandingKeys
 public sealed class BrandingService
 {
     private const int Attempts = 2;
+
+    /// <summary>The app icons: the size each must have, and the field it is sent in.</summary>
+    private static readonly (CentreImageKind Kind, int Size, string Field)[] AppIcons =
+    [
+        (CentreImageKind.AppIcon180, 180, "icon180"),
+        (CentreImageKind.AppIcon192, 192, "icon192"),
+        (CentreImageKind.AppIcon512, 512, "icon512"),
+    ];
+
+    private static readonly CentreImageKind[] AppIconKinds = [.. AppIcons.Select(i => i.Kind)];
 
     private readonly EduCoreDbContext db;
     private readonly FeatureService features;
@@ -101,6 +120,26 @@ public sealed class BrandingService
             ? await db.PlatformImages.FirstOrDefaultAsync(i => i.Kind == kind, cancellationToken)
             : await db.CentreImages.FirstOrDefaultAsync(i => i.Kind == kind, cancellationToken);
 
+    private async Task<List<BrandingImage>> AppIconRowsAsync(CancellationToken cancellationToken) =>
+        platform
+            ? [.. await db.PlatformImages.Where(i => AppIconKinds.Contains(i.Kind)).ToListAsync(cancellationToken)]
+            : [.. await db.CentreImages.Where(i => AppIconKinds.Contains(i.Kind)).ToListAsync(cancellationToken)];
+
+    private async Task<bool> HasAppIconsAsync(CancellationToken cancellationToken) =>
+        AppIconKinds.Length == (platform
+            ? await db.PlatformImages.CountAsync(i => AppIconKinds.Contains(i.Kind), cancellationToken)
+            : await db.CentreImages.CountAsync(i => AppIconKinds.Contains(i.Kind), cancellationToken));
+
+    /// <summary>The look of the installed app, for its manifest and icons.</summary>
+    public async Task<AppLook> GetAppLookAsync(CancellationToken cancellationToken = default)
+    {
+        var branding = await StoredAsync(cancellationToken) ?? Blank();
+        return new AppLook(
+            branding.PrimaryColor is { } color ? BrandingColors.Palette(color) : null,
+            branding.PageColor,
+            branding.LogoVersion is { } version && await HasAppIconsAsync(cancellationToken) ? version : null);
+    }
+
     public async Task<BrandingView> GetViewAsync(CancellationToken cancellationToken = default)
     {
         var branding = await StoredAsync(cancellationToken) ?? Blank();
@@ -127,7 +166,8 @@ public sealed class BrandingService
             Effective(branding, advanced, switcher),
             BrandingTokens.From(branding),
             BrandingThemeChoice.Stored(branding),
-            switcher);
+            switcher,
+            branding.LogoVersion is not null && await HasAppIconsAsync(cancellationToken));
     }
 
     /// <summary>
@@ -338,17 +378,97 @@ public sealed class BrandingService
             image.Data = data;
             if (kind == CentreImageKind.Logo)
             {
-                branding.LogoVersion = (branding.LogoVersion ?? 0) + 1;
+                branding.LogoVersion = NextVersion(branding.LogoVersion);
+                db.RemoveRange(await AppIconRowsAsync(cancellationToken));
             }
             else
             {
-                branding.LoginImageVersion = (branding.LoginImageVersion ?? 0) + 1;
+                branding.LoginImageVersion = NextVersion(branding.LoginImageVersion);
             }
 
             audit.Record(kind == CentreImageKind.Logo ? AuditActions.LogoSet : AuditActions.LoginImageSet, "image", null,
                 new { ContentType = contentType, Bytes = data.Length });
             return null;
         }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Stores the app icons drawn from the logo of <paramref name="logoVersion"/>. The browser draws
+    /// them, since the server has no picture library; here each is checked to be a PNG of its size.
+    /// Refused when the logo has changed since. Not in the audit log: they only follow the logo,
+    /// whose own change is there.
+    /// </summary>
+    public async Task<Result<BrandingSettings>> SetAppIconsAsync(int logoVersion, AppIconsInput input, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        byte[]?[] sent = [input.Icon180, input.Icon192, input.Icon512];
+        var errors = new ValidationErrors();
+        foreach (var ((_, size, field), data) in AppIcons.Zip(sent))
+        {
+            if (data is null || data.Length == 0)
+            {
+                errors.Add(field, ErrorCodes.Required);
+            }
+            else if (data.Length > BrandingImage.AppIconMaxBytes)
+            {
+                errors.Add(field, ErrorCodes.TooLarge);
+            }
+            else if (ImageFormats.PngSize(data) != (size, size))
+            {
+                errors.Add(field, ErrorCodes.InvalidImage);
+            }
+        }
+
+        if (errors.Any)
+        {
+            return Result<BrandingSettings>.Invalid(errors);
+        }
+
+        for (var attempt = 1; ; attempt++)
+        {
+            if ((await StoredAsync(cancellationToken))?.LogoVersion != logoVersion)
+            {
+                return Result<BrandingSettings>.Conflict("logo", ErrorCodes.Busy);
+            }
+
+            var rows = await AppIconRowsAsync(cancellationToken);
+            foreach (var ((kind, _, _), data) in AppIcons.Zip(sent))
+            {
+                var row = rows.Find(r => r.Kind == kind);
+                if (row is null)
+                {
+                    row = platform ? new PlatformImage { Kind = kind } : new CentreImage { Kind = kind };
+                    db.Add(row);
+                }
+
+                row.ContentType = "image/png";
+                row.Data = data!;
+            }
+
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+                db.ChangeTracker.Clear();
+                return Result<BrandingSettings>.Ok(await GetSettingsAsync(cancellationToken));
+            }
+            catch (DbUpdateException exception) when (DbErrors.IsUniqueViolation(exception) && attempt < Attempts)
+            {
+                // Another tab sent the same icons first.
+                db.ChangeTracker.Clear();
+            }
+        }
+    }
+
+    /// <summary>The app icon of the given size, or null while there are none.</summary>
+    public async Task<StoredImage?> GetAppIconAsync(int size, CancellationToken cancellationToken = default)
+    {
+        var kind = Array.Find(AppIcons, i => i.Size == size).Kind;
+        if (kind == default || (await StoredAsync(cancellationToken))?.LogoVersion is not { } version)
+        {
+            return null;
+        }
+
+        return await ReadImageAsync(kind, version, cancellationToken);
     }
 
     /// <summary>Removes the logo or sign-in picture. Removing the sign-in picture also drops the picture style.</summary>
@@ -365,6 +485,7 @@ public sealed class BrandingService
             if (kind == CentreImageKind.Logo)
             {
                 branding.LogoVersion = null;
+                db.RemoveRange(await AppIconRowsAsync(cancellationToken));
             }
             else
             {
@@ -384,17 +505,17 @@ public sealed class BrandingService
     {
         var view = await GetViewAsync(cancellationToken);
         var version = kind == CentreImageKind.Logo ? view.LogoVersion : view.LoginImageVersion;
-        if (version is null)
-        {
-            return null;
-        }
+        return version is null ? null : await ReadImageAsync(kind, version.Value, cancellationToken);
+    }
 
+    private async Task<StoredImage?> ReadImageAsync(CentreImageKind kind, int version, CancellationToken cancellationToken)
+    {
         var images = platform ? db.PlatformImages.AsNoTracking().Cast<BrandingImage>() : db.CentreImages.AsNoTracking();
         var image = await images
             .Where(i => i.Kind == kind)
             .Select(i => new { i.ContentType, i.Data })
             .FirstOrDefaultAsync(cancellationToken);
-        return image is null ? null : new StoredImage(image.ContentType, image.Data, version.Value);
+        return image is null ? null : new StoredImage(image.ContentType, image.Data, version);
     }
 
     public async Task<CentreContact> ContactAsync(int centreId, CancellationToken cancellationToken = default) =>
@@ -403,8 +524,19 @@ public sealed class BrandingService
             .Select(c => new CentreContact(c.Phone, c.Address))
             .FirstOrDefaultAsync(cancellationToken) ?? new CentreContact(null, null);
 
-    public static int MaxBytes(CentreImageKind kind) =>
-        kind == CentreImageKind.Logo ? BrandingImage.LogoMaxBytes : BrandingImage.LoginImageMaxBytes;
+    /// <summary>
+    /// A picture's next version. Browsers keep each version for a year, so none is used twice: the
+    /// first one after a removal, when the old number is gone, starts from the time in seconds.
+    /// </summary>
+    private static int NextVersion(int? current) =>
+        current + 1 ?? (int)(DateTime.UtcNow - new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalSeconds;
+
+    public static int MaxBytes(CentreImageKind kind) => kind switch
+    {
+        CentreImageKind.Logo => BrandingImage.LogoMaxBytes,
+        CentreImageKind.LoginImage => BrandingImage.LoginImageMaxBytes,
+        _ => BrandingImage.AppIconMaxBytes,
+    };
 
     private static BrandingView Effective(BrandingLook branding, bool advanced, bool switcher)
     {

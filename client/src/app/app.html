@@ -1,4 +1,8 @@
 @let result = lookup();
+<!-- The screen below says it already when the site was opened without a connection. -->
+@if (result?.kind !== 'offline') {
+  <app-notices />
+}
 @if (result === null) {
   <p class="status page-status" role="status">جاري التحميل…</p>
 } @else {
@@ -18,7 +22,18 @@
       <p class="status page-status" role="alert" data-state="unknown">هذا النطاق غير مسجل.</p>
     }
     @case ('offline') {
-      <p class="status page-status" role="alert" data-state="offline">تعذر الاتصال بالخادم.</p>
+      <section class="page-status no-connection" role="alert" data-state="offline">
+        <h1>لا يوجد اتصال بالإنترنت</h1>
+        <p>تأكد من اتصال الجهاز بالإنترنت، ثم حاول مرة أخرى.</p>
+        <button type="button" [disabled]="retrying()" (click)="retry()">حاول مرة أخرى</button>
+      </section>
+    }
+    @case ('unavailable') {
+      <section class="page-status no-connection" role="alert" data-state="unavailable">
+        <h1>الموقع غير متاح الآن</h1>
+        <p>قد يكون تحت التحديث. حاول مرة أخرى بعد دقيقة.</p>
+        <button type="button" [disabled]="retrying()" (click)="retry()">حاول مرة أخرى</button>
+      </section>
     }
   }
 }

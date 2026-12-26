@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -96,6 +97,12 @@ public static partial class BrandingColors
 /// <summary>Recognises the allowed picture formats by their first bytes, never by name or declared type.</summary>
 public static class ImageFormats
 {
+    /// <summary>Width and height as a PNG's own header gives them; null when it is not a PNG.</summary>
+    public static (int Width, int Height)? PngSize(ReadOnlySpan<byte> data) =>
+        Detect(data) == "image/png" && data.Length >= 24 && data.Slice(12, 4).SequenceEqual("IHDR"u8)
+            ? (BinaryPrimitives.ReadInt32BigEndian(data[16..]), BinaryPrimitives.ReadInt32BigEndian(data[20..]))
+            : null;
+
     public static string? Detect(ReadOnlySpan<byte> data)
     {
         if (data.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))

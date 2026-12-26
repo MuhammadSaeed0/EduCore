@@ -1,5 +1,9 @@
 .status[data-state='suspended'],
-.status[data-state='unknown'],
-.status[data-state='offline'] {
+.status[data-state='unknown'] {
   color: var(--danger);
+}
+
+.no-connection {
+  padding-inline: 1rem;
+  text-align: center;
 }

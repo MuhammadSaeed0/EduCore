@@ -21,7 +21,10 @@ export type CentreLookup =
   | { kind: 'suspended' }
   | { kind: 'unknown' }
   | { kind: 'platform' }
-  | { kind: 'offline' };
+  /** No answer at all: no connection. */
+  | { kind: 'offline' }
+  /** The site answered, but not with the centre: most often it is being updated. */
+  | { kind: 'unavailable' };
 
 /**
  * Loads the centre that owns the current domain, or learns that this is the platform
@@ -79,7 +82,7 @@ export class CentreService {
           this.isPlatform.set(true);
           return of<CentreLookup>({ kind: 'platform' });
         }
-        return of<CentreLookup>({ kind: 'offline' });
+        return of<CentreLookup>({ kind: error.status === 0 ? 'offline' : 'unavailable' });
       }),
       shareReplay(1),
     );

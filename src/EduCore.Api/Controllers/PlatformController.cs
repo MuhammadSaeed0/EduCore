@@ -99,6 +99,16 @@ public sealed class PlatformController(PlatformCentreService centres, AuditLog a
             services.GetRequiredService<BrandingService>().SetImageAsync(kind, data, cancellationToken), cancellationToken));
     }
 
+    /// <summary>The icons of the installed app, drawn from the logo of version <paramref name="v"/>.</summary>
+    [HttpPut("centres/{id:int}/branding/app-icons")]
+    [RequestSizeLimit(BrandingHttp.RequestLimit)]
+    public async Task<ActionResult<BrandingSettings>> SetAppIcons(int id, int v, IFormFile? icon180, IFormFile? icon192, IFormFile? icon512, CancellationToken cancellationToken)
+    {
+        var icons = await BrandingHttp.ReadAppIconsAsync(icon180, icon192, icon512, cancellationToken);
+        return FromResult(await centres.InCentreAsync(id, services =>
+            services.GetRequiredService<BrandingService>().SetAppIconsAsync(v, icons, cancellationToken), cancellationToken));
+    }
+
     [HttpDelete("centres/{id:int}/branding/{image}")]
     public async Task<ActionResult<BrandingSettings>> RemoveImage(int id, string image, CancellationToken cancellationToken) =>
         ImageKind(image) is { } kind

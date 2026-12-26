@@ -30,6 +30,15 @@ public sealed class BrandingController(BrandingService branding) : EduCoreContro
     public async Task<ActionResult<BrandingSettings>> RemoveLogo(CancellationToken cancellationToken) =>
         FromResult(await branding.RemoveImageAsync(CentreImageKind.Logo, cancellationToken));
 
+    /// <summary>The icons of the installed app, drawn from the logo of version <paramref name="v"/>.</summary>
+    [HttpPut("app-icons")]
+    [RequestSizeLimit(BrandingHttp.RequestLimit)]
+    public async Task<ActionResult<BrandingSettings>> SetAppIcons(int v, IFormFile? icon180, IFormFile? icon192, IFormFile? icon512, CancellationToken cancellationToken)
+    {
+        var icons = await BrandingHttp.ReadAppIconsAsync(icon180, icon192, icon512, cancellationToken);
+        return FromResult(await branding.SetAppIconsAsync(v, icons, cancellationToken));
+    }
+
     [HttpPut("login-image")]
     [RequestSizeLimit(BrandingHttp.RequestLimit)]
     public async Task<ActionResult<BrandingSettings>> SetLoginImage(IFormFile? file, CancellationToken cancellationToken) =>

@@ -3,6 +3,7 @@ import {
   centreInitial,
   contrast,
   defaultBranding,
+  defaultPrimaryColor,
   isReadable,
   paletteOf,
   textOn,
@@ -99,5 +100,17 @@ describe('centreInitial', () => {
     ['  ', ''],
   ])('%s → %s', (name, initial) => {
     expect(centreInitial(name)).toBe(initial);
+  });
+});
+
+describe('applyBranding', () => {
+  it('colours the installed app’s title bar like the site', () => {
+    const doc = document.implementation.createHTMLDocument();
+    doc.head.innerHTML = '<meta name="theme-color" content="#000000">';
+    const colour = () => doc.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content;
+    applyBranding(doc, { ...defaultBranding, primaryColor: '#0e7c66' });
+    expect(colour()).toBe('#0e7c66');
+    applyBranding(doc, null);
+    expect(colour()).toBe(defaultPrimaryColor);
   });
 });

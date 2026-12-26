@@ -222,6 +222,11 @@ export function applyBranding(doc: Document, branding: CentreBranding | null): v
   }
   root.dataset['density'] = branding?.density === 2 ? 'compact' : 'comfortable';
 
+  // The bar above the page on phones, and the installed app's title bar.
+  doc
+    .querySelector('meta[name="theme-color"]')
+    ?.setAttribute('content', branding?.primaryColor ?? defaultPrimaryColor);
+
   const icon = doc.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (icon) {
     icon.href = branding?.logoUrl ?? 'favicon.ico';

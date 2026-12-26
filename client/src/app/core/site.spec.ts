@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { CentreService } from './centre.service';
-import { siteMatch } from './site';
+import { isPrivateLink, siteMatch } from './site';
 
 @Component({ selector: 'app-centre-stub', template: '<p id="page">centre</p>' })
 class CentreStub {}
@@ -60,5 +60,17 @@ describe('siteMatch', () => {
         }),
       ),
     ).toBe('centre');
+  });
+});
+
+describe('isPrivateLink', () => {
+  it.each([
+    ['/r/AbC123', true],
+    ['/', false],
+    ['/reports', false],
+    ['/students/5', false],
+  ])('%s → %s', (path, expected) => {
+    // A guardian's report link is not something to install or to keep on the device.
+    expect(isPrivateLink(path)).toBe(expected);
   });
 });
