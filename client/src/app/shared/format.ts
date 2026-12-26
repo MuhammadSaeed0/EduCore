@@ -167,8 +167,9 @@ export function platformLevelName(level: string): string {
 /** Plan names in Arabic, by plan code. */
 export function planName(code: string): string {
   return (
-    ({ basic: 'الأساسية', standard: 'المتوسطة', full: 'الكاملة' } as Record<string, string>)[code] ??
-    code
+    ({ basic: 'الأساسية', standard: 'المتوسطة', full: 'الكاملة' } as Record<string, string>)[
+      code
+    ] ?? code
   );
 }
 
