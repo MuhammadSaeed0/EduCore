@@ -4,12 +4,35 @@ import { map } from 'rxjs';
 import { AuthService } from './auth.service';
 import { PermissionKey } from './permissions';
 
-/** Sends visitors who are not signed in to the sign-in page. A convenience only: the API enforces access. */
+/**
+ * Sends visitors who are not signed in to the sign-in page, and whoever signed in with a temporary
+ * password to choose their own. A convenience only: the API enforces both.
+ */
 export const authGuard: CanActivateFn = () => {
   const router = inject(Router);
   return inject(AuthService)
     .session()
-    .pipe(map((user) => (user ? true : router.createUrlTree(['/login']))));
+    .pipe(
+      map((user) =>
+        !user
+          ? router.createUrlTree(['/login'])
+          : user.mustChangePassword
+            ? router.createUrlTree(['/new-password'])
+            : true,
+      ),
+    );
+};
+
+/** Only for someone who signed in with a temporary password: the page where they choose their own. */
+export const newPasswordGuard: CanActivateFn = () => {
+  const router = inject(Router);
+  return inject(AuthService)
+    .session()
+    .pipe(
+      map((user) =>
+        user?.mustChangePassword ? true : router.createUrlTree([user ? '/' : '/login']),
+      ),
+    );
 };
 
 /** Keeps signed-in users away from the sign-in page. */

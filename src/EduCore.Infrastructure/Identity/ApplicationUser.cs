@@ -51,6 +51,12 @@ public class ApplicationUser : IdentityUser<int>
     /// <summary>For a teacher's account: whether the manager lets the teacher see students' phone numbers.</summary>
     public bool ShowStudentPhones { get; set; }
 
+    /// <summary>
+    /// The password was given to this person by someone else (a new account, or a reset): they may do
+    /// nothing but choose their own (see <see cref="EduCoreClaims.MustChangePassword"/>).
+    /// </summary>
+    public bool MustChangePassword { get; set; }
+
     public bool IsPlatformAdmin => CentreId is null;
 
     public bool IsTeacherAccount => TeacherId is not null;

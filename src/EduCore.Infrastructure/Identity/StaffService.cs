@@ -32,8 +32,6 @@ public sealed record StaffRoleInput(string? Role);
 
 public sealed record StaffActiveInput(bool? Active);
 
-public sealed record StaffPasswordInput(string? Password);
-
 /// <summary>The whole set of an employee's permissions, as keys; what is left out is taken away.</summary>
 public sealed record StaffPermissionsInput(IReadOnlyList<string>? Permissions);
 
@@ -45,7 +43,7 @@ public sealed record StaffTitleInput(int? TitleId);
 /// <summary>
 /// The staff accounts of the request's centre, managed by its managers: add a manager or an
 /// employee with a temporary password, edit the details, change the role, deactivate or reactivate,
-/// set a new temporary password, and delete an account that recorded nothing (rows of money or
+/// reset the password to a new temporary one, and delete an account that recorded nothing (rows of money or
 /// settings name the account that made them, so such an account is deactivated instead).
 /// <para>
 /// Who may change whom: every manager runs the employees; only a master manager adds or changes
@@ -158,7 +156,7 @@ public sealed class StaffService(
         string fullName, string role, StaffTitle? title, NewStaffInput input, ValidationErrors errors, CancellationToken cancellationToken)
     {
         var result = await accounts.CreateCentreUserAsync(
-            tenant.CentreId, new NewUser(fullName, input.Email, input.Phone, input.Password!, role), cancellationToken);
+            tenant.CentreId, new NewUser(fullName, input.Email, input.Phone, input.Password!, role, MustChangePassword: true), cancellationToken);
         if (!result.Succeeded)
         {
             foreach (var (field, code) in result.Errors.Select(AccountErrors.ToField).Distinct())
@@ -328,26 +326,18 @@ public sealed class StaffService(
         }, cancellationToken);
     }
 
-    public async Task<Result<StaffView>> SetPasswordAsync(int id, StaffPasswordInput input, int actorId, CancellationToken cancellationToken = default)
+    /// <summary>Replaces a forgotten password with a temporary one (<see cref="UserAccountService.ResetPasswordAsync"/>).</summary>
+    public async Task<Result<TemporaryPassword>> ResetPasswordAsync(int id, int actorId, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(input);
-        if (string.IsNullOrEmpty(input.Password))
-        {
-            return Result<StaffView>.Invalid("password", ErrorCodes.Required);
-        }
-
-        return await ChangeAsync(id, actorId, async change =>
+        TemporaryPassword? temporary = null;
+        var result = await ChangeAsync(id, actorId, async change =>
         {
             var user = change.User;
-            if (!await accounts.IsPasswordAllowedAsync(user, input.Password))
-            {
-                return Result<StaffView>.Invalid("password", ErrorCodes.WeakPassword);
-            }
-
-            await accounts.ReplacePasswordAsync(user, input.Password);
+            temporary = await accounts.ResetPasswordAsync(user);
             await audit.RecordNowAsync(AuditActions.StaffPasswordSet, "user", user.Id, new { user.FullName }, cancellationToken);
             return null;
         }, cancellationToken);
+        return result.Succeeded ? Result<TemporaryPassword>.Ok(temporary!) : result.As<TemporaryPassword>();
     }
 
     /// <summary>

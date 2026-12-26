@@ -146,11 +146,35 @@ only for display. Plans are assigned to centres by the platform administration (
 ## Own password
 
 `POST /api/auth/password` (`currentPassword`, `newPassword`) works for every signed-in user on
-either site. A wrong current password answers `wrong_password`, a weak new one `weak_password`.
+either site. A wrong current password answers `wrong_password`, a weak new one `weak_password`, and
+the current one again `same_password`.
 The security stamp changes, so the user's other sessions end at their next stamp check
 (within 2 minutes); the current session is signed in again and stays open. The client page is
-`/password`, linked from the account block under the menu. Platform admins give a new manager a temporary password;
-the manager changes it there.
+`/password`, linked from the account block under the menu.
+
+### Temporary passwords
+
+No e-mail or SMS is configured, so a forgotten password is reset by a person, never by the site:
+"نسيت كلمة المرور؟" on the sign-in page only says whom to ask (the centre's manager, with the
+centre's phone from its settings; on the platform site, the platform's owner).
+
+- **Reset**: a `POST …/password` with no body, on a staff account, a teacher's account, a centre's
+  manager or a platform account. The server makes the password (`TemporaryPassword.Generate`, 12
+  random letters and digits that are not mistaken for each other), answers it once
+  (`{ password }`, `no-store`) and keeps only its hash. A lockout is lifted, and the security stamp
+  changes, so open sessions end within 2 minutes. The rules of who may change whom are those of the
+  account's other changes. The audit entry names the person, never the password.
+- **First sign-in**: a reset, and every account someone else makes, sets
+  `ApplicationUser.MustChangePassword`. It travels in the sign-in cookie as a claim, and
+  `MustChangePasswordMiddleware` answers `403 must_change_password` to every endpoint that needs a
+  sign-in, those added later included, except `POST /api/auth/password`
+  (`[AllowTemporaryPassword]`). Choosing another password clears it. Accounts from before the
+  migration are not asked.
+- **Client**: the guards lead to `/new-password`, a page without the menu; the temporary password
+  is shown in `app-temporary-password` and dropped when it is closed or anything else is opened.
+
+Nobody is above the platform's owner, so nobody resets the owner's password: the site has no way
+back in for an owner who forgets it.
 
 ## Staff accounts
 
@@ -162,11 +186,11 @@ Managers manage their centre's accounts (`UsersController`, `StaffService`, mana
 | `POST /api/users` | a manager or an employee: name, e-mail and/or phone, role, temporary password |
 | `PUT /api/users/{id}/role` | `{ role }` |
 | `PUT /api/users/{id}/active` | `{ active }`: a deactivated account cannot sign in |
-| `PUT /api/users/{id}/password` | `{ password }`: a new temporary password |
+| `POST /api/users/{id}/password` | resets it: answers a [temporary password](#temporary-passwords) once |
 
 A manager never changes their own account here (`409 self`; they use their own password page),
 so a centre always keeps the active manager making the change. Accounts of other centres and
-platform accounts answer 404. A role change, deactivation or new password changes the security
+platform accounts answer 404. A role change, deactivation or password reset changes the security
 stamp, so the person's open sessions end at the next stamp check (within 2 minutes). Every change
 is in the audit trail (`settings.staff_*`; never the password). In the client: "الحسابات" (manager
 menu).
@@ -191,12 +215,12 @@ controller's `[PlatformOnly]` filter checks again. On a platform host, centre AP
 | `PUT centres/{id}/status` | suspend (`2`) or reactivate (`1`) |
 | `PUT centres/{id}/plan` | move to another plan; the centre's own feature choices are kept |
 | `POST centres/{id}/domains`, `DELETE …/domains/{domainId}`, `PUT …/domains/{domainId}/primary` | add, remove (not the primary), make primary |
-| `POST centres/{id}/managers` | a manager account with a temporary password |
+| `POST centres/{id}/managers`, `POST …/managers/{userId}/password` | a manager account with a temporary password; reset one (see [Temporary passwords](#temporary-passwords)) |
 | `GET centres/{id}/features`, `PUT centres/{id}/features/{key}` | the centre's features, switched on or off for it within its plan (same rules as the manager's switch, recorded as a platform action) |
 | `GET centres/{id}/limits`, `PUT centres/{id}/limits` | the centre's limits with current usage; set a value or unlimited per key (see [Centre limits](#centre-limits)) |
 | `GET branding`, `PUT branding`, `PUT/DELETE branding/{logo\|login-image}` | the platform site's own look (`PlatformSuperAdmin` only, see [Platform settings](#platform-settings)) |
 | `GET branding/view`, `GET branding/{logo\|login-image}` | the platform's look as the site applies it; anonymous, platform hosts only |
-| `GET accounts`, `POST accounts`, `PUT accounts/{id}`, `PUT accounts/{id}/active`, `DELETE accounts/{id}` | the platform's own accounts (`PlatformAccountsController`, full access only, see [Platform roles](#platform-roles)) |
+| `GET accounts`, `POST accounts`, `PUT accounts/{id}`, `PUT accounts/{id}/active`, `POST accounts/{id}/password`, `DELETE accounts/{id}` | the platform's own accounts (`PlatformAccountsController`, full access only, see [Platform roles](#platform-roles)) |
 | `GET offline`, `PUT/DELETE offline/key`, `GET/POST offline/codes`, `POST offline/codes/import`, `GET/PUT offline/package` | activation codes and the customer's file of the offline copy (`OfflineCopyController`, full access only, reads included, see [Offline copy](#offline-copy)) |
 
 The Angular client serves both sites from the same build: when `/api/centre` answers
@@ -229,7 +253,7 @@ platform admin that existed then.
 
 **Accounts page** ("حسابات المنصة", `/accounts`, `PlatformAccountService`): an account with full
 access adds a platform account with a name, an e-mail (platform accounts sign in with it) and a
-temporary password, chooses its level, edits it (a new password is optional), deactivates or
+temporary password, chooses its level, edits it, resets its password, deactivates or
 reactivates it, and deletes one that recorded nothing (`409 has_records` otherwise: deactivate it).
 Who may change whom: full accounts run the operators and the viewers; only the owner gives full
 access (`409 not_owner`), takes it back and changes other full accounts; nobody changes the owner
@@ -336,7 +360,7 @@ throws on any update or delete of one.
 | `books` | `month_closed` (month), `month_reopened` (month, reason) |
 | `students` | student and group archived / restored (only when the state changes), enrollment ended |
 | `settings` | `feature_set`, `password_changed`, branding, staff accounts (`staff_added`, `staff_role_set`, `staff_deactivated`, `staff_reactivated`, `staff_password_set`) |
-| `platform` | centre created / updated, status, plan, domains, manager added, `limit_set` (key, old, new); with no centre: `offline_key_set`, `offline_key_removed`, `offline_code_made` (customer, device, last day), `offline_codes_imported` (how many), `offline_package_set` (file name) |
+| `platform` | centre created / updated, status, plan, domains, manager added, `manager_password_set`, `limit_set` (key, old, new); with no centre: `account_*` (`account_password_set` among them), `offline_key_set`, `offline_key_removed`, `offline_code_made` (customer, device, last day), `offline_codes_imported` (how many), `offline_package_set` (file name) |
 
 Each entry keeps the centre, the user's id and name at the time, whether it came from the
 platform site, the action, the entity reference and a small JSON of details (never passwords,

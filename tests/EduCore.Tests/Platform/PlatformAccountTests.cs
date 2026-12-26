@@ -28,6 +28,7 @@ public sealed class PlatformAccountTests(ApiFixture fixture)
 
     private async Task<BrowserSession> SignInAsync(string email, string password = TestUsers.Password)
     {
+        await fixture.KeepPasswordsAsync(ApiFixture.PlatformHost);
         var browser = new BrowserSession(fixture.Factory, ApiFixture.PlatformHost);
         using var response = await browser.LoginAsync(email, password);
         Assert.True(HttpStatusCode.OK == response.StatusCode, $"Sign-in as {email} failed: {response.StatusCode}");
@@ -344,7 +345,7 @@ public sealed class PlatformAccountTests(ApiFixture fixture)
     }
 
     [Fact]
-    public async Task A_new_password_and_a_new_level_are_set_from_the_edit()
+    public async Task A_new_name_and_a_new_level_are_set_from_the_edit()
     {
         using var owner = await OwnerAsync();
         var account = await AddAsync(owner, PlatformLevels.Centres);
@@ -354,12 +355,10 @@ public sealed class PlatformAccountTests(ApiFixture fixture)
             fullName = "Renamed",
             email = account.Email,
             level = PlatformLevels.Viewer,
-            password = "Fresh-pass-789",
         }));
         Assert.Equal(("Renamed", PlatformLevels.Viewer), (edited.FullName, edited.Level));
-        Assert.Equal(HttpStatusCode.Unauthorized, await SignInStatusAsync(account.Email!));
 
-        using var session = await SignInAsync(account.Email!, "Fresh-pass-789");
+        using var session = await SignInAsync(account.Email!);
         Assert.Equal(PlatformLevels.Viewer, (await ReadAsync<Me>(await session.GetAsync("/api/auth/me"))).PlatformLevel);
 
         // No level keeps the current one.

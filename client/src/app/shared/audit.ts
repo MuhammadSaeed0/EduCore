@@ -75,7 +75,7 @@ export const actionNames: Record<string, string> = {
   'settings.staff_role_set': 'تغيير صلاحية حساب',
   'settings.staff_deactivated': 'إيقاف حساب',
   'settings.staff_reactivated': 'تفعيل حساب',
-  'settings.staff_password_set': 'كلمة مرور مؤقتة لحساب',
+  'settings.staff_password_set': 'إعادة تعيين كلمة مرور حساب',
   'settings.staff_permissions_set': 'تغيير صلاحيات موظف',
   'settings.staff_master_set': 'تغيير المدير الماستر',
   'settings.staff_title_set': 'تغيير وظيفة موظف',
@@ -86,7 +86,7 @@ export const actionNames: Record<string, string> = {
   'settings.teacher_account_removed': 'حذف حساب مدرس',
   'settings.teacher_account_deactivated': 'إيقاف حساب مدرس',
   'settings.teacher_account_reactivated': 'تفعيل حساب مدرس',
-  'settings.teacher_account_password_set': 'كلمة مرور جديدة لحساب مدرس',
+  'settings.teacher_account_password_set': 'إعادة تعيين كلمة مرور مدرس',
   'settings.teacher_account_phones_set': 'إظهار أرقام الطلاب لمدرس',
   'settings.data_exported': 'تنزيل نسخة من بيانات السنتر',
   'settings.list_exported': 'تصدير قائمة إلى Excel',
@@ -102,6 +102,7 @@ export const actionNames: Record<string, string> = {
   'platform.manager_deactivated': 'إيقاف مدير',
   'platform.manager_reactivated': 'تفعيل مدير',
   'platform.manager_removed': 'حذف مدير',
+  'platform.manager_password_set': 'إعادة تعيين كلمة مرور مدير',
   'platform.manager_owner_set': 'تعيين المدير الماستر الأساسي',
   'platform.limit_set': 'تغيير حد',
   'platform.backup_taken': 'نسخة احتياطية من المنصة',
@@ -115,6 +116,7 @@ export const actionNames: Record<string, string> = {
   'platform.account_deactivated': 'إيقاف حساب منصة',
   'platform.account_reactivated': 'تفعيل حساب منصة',
   'platform.account_removed': 'حذف حساب منصة',
+  'platform.account_password_set': 'إعادة تعيين كلمة مرور حساب منصة',
   'platform.offline_key_set': 'حفظ مفتاح أكواد النسخة الأوفلاين',
   'platform.offline_key_removed': 'حذف مفتاح أكواد النسخة الأوفلاين',
   'platform.offline_code_made': 'عمل كود تفعيل للنسخة الأوفلاين',
@@ -394,6 +396,8 @@ function describe(item: AuditItem): string {
     case 'platform.manager_deactivated':
     case 'platform.manager_reactivated':
     case 'platform.manager_removed':
+    case 'platform.manager_password_set':
+    case 'platform.account_password_set':
       return text(d['fullName']);
     case 'platform.billing_period_added':
     case 'platform.billing_period_updated':

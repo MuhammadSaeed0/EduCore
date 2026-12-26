@@ -665,12 +665,16 @@ export interface PlatformCentreInput {
   address: string | null;
 }
 
-/** An edited manager; a null password keeps the current one. */
+/** An edited manager. The password is reset on its own (see {@link TemporaryPassword}). */
 export interface PlatformManagerInput {
   fullName: string;
   email: string | null;
   phone: string | null;
-  password: string | null;
+}
+
+/** A password the server made for someone: answered once, to whoever reset it, and never again. */
+export interface TemporaryPassword {
+  password: string;
 }
 
 /** A platform account (no centre), as the platform's accounts page lists it. */
@@ -697,8 +701,6 @@ export interface PlatformAccountInput {
   fullName: string;
   email: string;
   level: AssignablePlatformLevel;
-  /** Null keeps the current password; a new one ends the person's sessions. */
-  password: string | null;
 }
 
 export interface NewPlatformManager {

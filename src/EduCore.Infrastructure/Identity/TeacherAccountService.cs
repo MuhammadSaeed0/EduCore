@@ -77,7 +77,7 @@ public sealed class TeacherAccountService(
             var result = await accounts.CreateTeacherUserAsync(
                 tenant.CentreId,
                 teacherId,
-                new NewUser(teacher.FullName, input.Email, input.Phone, input.Password!, Roles.Teacher),
+                new NewUser(teacher.FullName, input.Email, input.Phone, input.Password!, Roles.Teacher, MustChangePassword: true),
                 input.ShowStudentPhones ?? false,
                 ct);
             if (!result.Succeeded)
@@ -128,26 +128,17 @@ public sealed class TeacherAccountService(
         }, cancellationToken);
     }
 
-    public async Task<Result<TeacherAccountView>> SetPasswordAsync(
-        int teacherId, StaffPasswordInput input, int actorId, CancellationToken cancellationToken = default)
+    /// <summary>Replaces a forgotten password with a temporary one (<see cref="UserAccountService.ResetPasswordAsync"/>).</summary>
+    public async Task<Result<TemporaryPassword>> ResetPasswordAsync(int teacherId, int actorId, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(input);
-        if (string.IsNullOrEmpty(input.Password))
+        TemporaryPassword? temporary = null;
+        var result = await ChangeAsync(teacherId, actorId, async (user, ct) =>
         {
-            return Result<TeacherAccountView>.Invalid("password", ErrorCodes.Required);
-        }
-
-        return await ChangeAsync(teacherId, actorId, async (user, ct) =>
-        {
-            if (!await accounts.IsPasswordAllowedAsync(user, input.Password))
-            {
-                return Result<TeacherAccountView>.Invalid("password", ErrorCodes.WeakPassword);
-            }
-
-            await accounts.ReplacePasswordAsync(user, input.Password);
+            temporary = await accounts.ResetPasswordAsync(user);
             await audit.RecordNowAsync(AuditActions.TeacherAccountPasswordSet, "teacher", teacherId, new { user.FullName }, ct);
             return null;
         }, cancellationToken);
+        return result.Succeeded ? Result<TemporaryPassword>.Ok(temporary!) : result.As<TemporaryPassword>();
     }
 
     /// <summary>Whether the teacher sees their students' phone numbers. Counts from the teacher's next request.</summary>

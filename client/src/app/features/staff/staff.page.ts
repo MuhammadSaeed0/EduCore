@@ -16,17 +16,23 @@ import { AuthService } from '../../core/auth.service';
 import { ConfirmService } from '../../shared/confirm';
 import { FieldErrors, failureText, readApiFailure } from '../../shared/errors';
 import { FieldErrorsComponent } from '../../shared/field-errors';
+import { TemporaryPasswordComponent } from '../../shared/temporary-password';
 import { countOf, roleName } from '../../shared/format';
 import { frontDesk, permissionList } from '../../core/permissions';
 
 /**
  * The centre's staff accounts: add a manager or an employee with a temporary password, edit the
- * details, change a role, deactivate or reactivate, give a new temporary password, and delete an
- * account that recorded nothing. Your own account is changed from the password page, not here.
+ * details, change a role, deactivate or reactivate, reset a password to a temporary one, and
+ * delete an account that recorded nothing. Your own account is changed from the password page, not here.
  */
 @Component({
   selector: 'app-staff-page',
-  imports: [CardLabelsDirective, ReactiveFormsModule, FieldErrorsComponent],
+  imports: [
+    CardLabelsDirective,
+    ReactiveFormsModule,
+    FieldErrorsComponent,
+    TemporaryPasswordComponent,
+  ],
   template: `
     <h1>الحسابات</h1>
 
@@ -109,10 +115,10 @@ import { frontDesk, permissionList } from '../../core/permissions';
                   <button
                     type="button"
                     class="password"
-                    (click)="startPassword(u)"
+                    (click)="resetPassword(u)"
                     [disabled]="busy()"
                   >
-                    كلمة مرور جديدة
+                    إعادة تعيين كلمة المرور
                   </button>
                   <button type="button" class="danger" (click)="remove(u)" [disabled]="busy()">
                     حذف
@@ -218,29 +224,12 @@ import { frontDesk, permissionList } from '../../core/permissions';
         </form>
       }
 
-      @if (resetting(); as u) {
-        <form class="reset" (submit)="$event.preventDefault(); savePassword(u)" novalidate>
-          <h3>كلمة مرور مؤقتة جديدة لـ {{ u.fullName }}</h3>
-          <div class="field">
-            <label for="reset-password">كلمة المرور المؤقتة</label>
-            <input
-              id="reset-password"
-              type="password"
-              dir="ltr"
-              autocomplete="new-password"
-              [value]="newPassword()"
-              (input)="newPassword.set($any($event.target).value)"
-            />
-            <app-field-errors [errors]="resetErrors()" field="password" />
-          </div>
-          <p class="muted">
-            جلسات هذا الحساب المفتوحة تنتهي خلال دقيقتين، ويدخل بعدها بكلمة المرور الجديدة.
-          </p>
-          <div class="actions">
-            <button type="submit" [disabled]="busy()">حفظ كلمة المرور</button>
-            <button type="button" class="secondary" (click)="resetting.set(null)">إلغاء</button>
-          </div>
-        </form>
+      @if (temporary(); as t) {
+        <app-temporary-password
+          [name]="t.name"
+          [password]="t.password"
+          (closed)="temporary.set(null)"
+        />
       }
     </section>
 
@@ -298,8 +287,8 @@ import { frontDesk, permissionList } from '../../core/permissions';
           </div>
         </div>
         <p class="muted">
-          الدخول بالبريد أو بالموبايل. أرسل كلمة المرور المؤقتة لصاحب الحساب بطريقة آمنة، واطلب منه
-          تغييرها بعد أول دخول.
+          الدخول بالبريد أو بالموبايل. أرسل كلمة المرور المؤقتة لصاحب الحساب بطريقة آمنة، وسيطلب منه
+          الموقع اختيار كلمة مرور خاصة به عند أول دخول.
         </p>
         <div class="actions">
           <button type="submit" [disabled]="busy()">إضافة الحساب</button>
@@ -415,12 +404,11 @@ export class StaffPage implements OnInit {
   protected readonly addErrors = signal<FieldErrors>({});
   protected readonly editing = signal<StaffUser | null>(null);
   protected readonly editErrors = signal<FieldErrors>({});
-  protected readonly resetting = signal<StaffUser | null>(null);
+  /** The temporary password just made, kept only while it is on the screen. */
+  protected readonly temporary = signal<{ name: string; password: string } | null>(null);
   protected readonly granting = signal<StaffUser | null>(null);
   protected readonly chosen = signal<ReadonlySet<string>>(new Set());
   protected readonly permissionList = permissionList;
-  protected readonly newPassword = signal('');
-  protected readonly resetErrors = signal<FieldErrors>({});
   /** The owner and master managers run the managers; only the owner makes masters. */
   protected readonly isOwner = this.auth.isOwner;
   protected readonly isMaster = this.auth.isMaster;
@@ -663,25 +651,26 @@ export class StaffPage implements OnInit {
     );
   }
 
-  protected startPassword(user: StaffUser): void {
-    this.openForm();
-    this.newPassword.set('');
-    this.resetErrors.set({});
-    this.resetting.set(user);
-    this.focus('reset-password');
-  }
-
-  protected savePassword(user: StaffUser): void {
-    if (!this.newPassword()) {
-      this.resetErrors.set({ password: ['required'] });
+  protected async resetPassword(user: StaffUser): Promise<void> {
+    const ok = await this.confirm.ask(
+      `إعادة تعيين كلمة مرور ${user.fullName}؟ ستظهر لك كلمة مرور مؤقتة جديدة، ولن تعمل كلمته الحالية، وتنتهي جلساته المفتوحة خلال دقيقتين.`,
+      'إعادة التعيين',
+    );
+    if (!ok) {
       return;
     }
-    this.run(
-      this.api.setPassword(user.id, this.newPassword()),
-      `تم حفظ كلمة المرور المؤقتة لـ ${user.fullName}.`,
-      this.resetErrors,
-      () => this.resetting.set(null),
-    );
+    this.openForm();
+    this.busy.set(true);
+    this.api.resetPassword(user.id).subscribe({
+      next: ({ password }) => {
+        this.busy.set(false);
+        this.temporary.set({ name: user.fullName, password });
+      },
+      error: (error: unknown) => {
+        this.busy.set(false);
+        this.error.set(failureText(error));
+      },
+    });
   }
 
   protected titlePermissions(title: StaffTitle): string {
@@ -790,7 +779,7 @@ export class StaffPage implements OnInit {
 
   private closeForms(): void {
     this.editing.set(null);
-    this.resetting.set(null);
+    this.temporary.set(null);
     this.granting.set(null);
   }
 
@@ -815,6 +804,7 @@ export class StaffPage implements OnInit {
     reload?: () => void,
   ): void {
     this.busy.set(true);
+    this.temporary.set(null);
     this.error.set(null);
     this.done.set(null);
     request.subscribe({

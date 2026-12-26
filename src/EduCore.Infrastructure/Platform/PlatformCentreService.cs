@@ -362,7 +362,7 @@ public sealed partial class PlatformCentreService(
         }
 
         var result = await accounts.CreateCentreUserAsync(
-            id, new NewUser(fullName, input.Email, input.Phone, input.Password!, Roles.Manager), cancellationToken);
+            id, new NewUser(fullName, input.Email, input.Phone, input.Password!, Roles.Manager, MustChangePassword: true), cancellationToken);
         if (!result.Succeeded)
         {
             // Several password rules can fail at once; report each field and code once.

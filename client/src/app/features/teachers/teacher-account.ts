@@ -14,20 +14,22 @@ import { Observable } from 'rxjs';
 import { Teacher } from '../../core/api/models';
 import { TeacherAccount, TeachersApi } from '../../core/api/teachers.api';
 import { ConfirmService } from '../../shared/confirm';
-import { FieldErrors, errorMessage, readApiFailure } from '../../shared/errors';
+import { FieldErrors, errorMessage, failureText, readApiFailure } from '../../shared/errors';
 import { FieldErrorsComponent } from '../../shared/field-errors';
+import { TemporaryPasswordComponent } from '../../shared/temporary-password';
 
 /** Fields the forms show their own errors under; anything else is said above the buttons. */
 const formFields = ['email', 'phone', 'password'];
 
 /**
  * A teacher's own sign-in account, for the manager: make one (same password rules as staff
- * accounts), turn it off or on, give a new password, allow phone numbers, or delete it.
+ * accounts), turn it off or on, reset its password to a temporary one, allow phone numbers, or
+ * delete it.
  * With an account the teacher sees only their groups, attendance, marks and their own pay.
  */
 @Component({
   selector: 'app-teacher-account',
-  imports: [FieldErrorsComponent],
+  imports: [FieldErrorsComponent, TemporaryPasswordComponent],
   template: `
     <section class="card teacher-account" aria-labelledby="account-title">
       <div class="page-header">
@@ -98,8 +100,8 @@ const formFields = ['email', 'phone', 'password'];
                 يشوف أرقام موبايل الطلاب
               </label>
               <p class="muted">
-                الدخول بالموبايل أو بالبريد. أرسل كلمة المرور المؤقتة للمدرس بطريقة آمنة، واطلب منه
-                تغييرها بعد أول دخول.
+                الدخول بالموبايل أو بالبريد. أرسل كلمة المرور المؤقتة للمدرس بطريقة آمنة، وسيطلب منه
+                الموقع اختيار كلمة مرور خاصة به عند أول دخول.
               </p>
               <div class="actions">
                 <button type="submit" [disabled]="busy()">إنشاء الحساب</button>
@@ -123,39 +125,23 @@ const formFields = ['email', 'phone', 'password'];
             يشوف أرقام موبايل الطلاب
           </label>
 
-          @if (resetting()) {
-            <form class="reset" (submit)="$event.preventDefault(); savePassword()" novalidate>
-              <div class="field">
-                <label for="account-new-password">كلمة المرور المؤقتة الجديدة</label>
-                <input
-                  id="account-new-password"
-                  type="password"
-                  dir="ltr"
-                  autocomplete="new-password"
-                  [value]="password()"
-                  (input)="password.set($any($event.target).value)"
-                />
-                <app-field-errors [errors]="errors()" field="password" />
-              </div>
-              <div class="actions">
-                <button type="submit" [disabled]="busy()">حفظ كلمة المرور</button>
-                <button type="button" class="secondary" (click)="resetting.set(false)">
-                  إلغاء
-                </button>
-              </div>
-            </form>
-          } @else {
-            <div class="actions">
-              <button type="button" class="secondary" [disabled]="busy()" (click)="startReset()">
-                كلمة مرور جديدة
-              </button>
-              <button type="button" class="secondary" [disabled]="busy()" (click)="toggleActive(a)">
-                {{ a.isActive ? 'إيقاف الحساب' : 'تفعيل الحساب' }}
-              </button>
-              <button type="button" class="danger" [disabled]="busy()" (click)="remove()">
-                حذف الحساب
-              </button>
-            </div>
+          <div class="actions">
+            <button type="button" class="secondary" [disabled]="busy()" (click)="resetPassword()">
+              إعادة تعيين كلمة المرور
+            </button>
+            <button type="button" class="secondary" [disabled]="busy()" (click)="toggleActive(a)">
+              {{ a.isActive ? 'إيقاف الحساب' : 'تفعيل الحساب' }}
+            </button>
+            <button type="button" class="danger" [disabled]="busy()" (click)="remove()">
+              حذف الحساب
+            </button>
+          </div>
+          @if (temporary(); as t) {
+            <app-temporary-password
+              [name]="t.name"
+              [password]="t.password"
+              (closed)="temporary.set(null)"
+            />
           }
         }
       }
@@ -176,7 +162,8 @@ export class TeacherAccountComponent {
   protected readonly email = signal('');
   protected readonly password = signal('');
   protected readonly phones = signal(false);
-  protected readonly resetting = signal(false);
+  /** The temporary password just made, kept only while it is on the screen. */
+  protected readonly temporary = signal<{ name: string; password: string } | null>(null);
   protected readonly busy = signal(false);
   protected readonly errors = signal<FieldErrors>({});
   protected readonly problem = signal<string | null>(null);
@@ -200,7 +187,7 @@ export class TeacherAccountComponent {
     this.email.set('');
     this.password.set('');
     this.phones.set(false);
-    this.resetting.set(false);
+    this.temporary.set(null);
     this.errors.set({});
     this.problem.set(null);
     this.done.set(null);
@@ -233,22 +220,32 @@ export class TeacherAccountComponent {
     );
   }
 
-  protected startReset(): void {
-    this.password.set('');
-    this.errors.set({});
-    this.done.set(null);
-    this.resetting.set(true);
-  }
-
-  protected savePassword(): void {
-    if (!this.password()) {
-      this.errors.set({ password: ['required'] });
+  protected async resetPassword(): Promise<void> {
+    const teacher = this.teacher();
+    const ok = await this.confirm.ask(
+      `إعادة تعيين كلمة مرور ${teacher.fullName}؟ ستظهر لك كلمة مرور مؤقتة جديدة، ولن تعمل كلمته الحالية، وتنتهي جلساته المفتوحة خلال دقيقتين.`,
+      'إعادة التعيين',
+    );
+    if (!ok || this.busy() || this.teacher().id !== teacher.id) {
       return;
     }
-    this.run(
-      this.api.setAccountPassword(this.teacher().id, this.password()),
-      'تم حفظ كلمة المرور الجديدة.',
-    );
+    this.busy.set(true);
+    this.temporary.set(null);
+    this.problem.set(null);
+    this.done.set(null);
+    this.api.resetAccountPassword(teacher.id).subscribe({
+      next: ({ password }) => {
+        this.busy.set(false);
+        // Not under another teacher's name, opened meanwhile.
+        if (this.teacher().id === teacher.id) {
+          this.temporary.set({ name: teacher.fullName, password });
+        }
+      },
+      error: (error: unknown) => {
+        this.busy.set(false);
+        this.problem.set(failureText(error));
+      },
+    });
   }
 
   protected setPhones(show: boolean): void {
@@ -286,13 +283,13 @@ export class TeacherAccountComponent {
       return;
     }
     this.busy.set(true);
+    this.temporary.set(null);
     this.problem.set(null);
     this.done.set(null);
     request.subscribe({
       next: (account) => {
         this.busy.set(false);
         this.account.set(account);
-        this.resetting.set(false);
         this.password.set('');
         this.errors.set({});
         this.done.set(message);

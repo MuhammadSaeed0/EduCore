@@ -72,6 +72,18 @@ public sealed class ApiFixture : IAsyncLifetime
     public EduCoreDbContext CreateDbContext(Centre centre) =>
         new(new DbContextOptionsBuilder<EduCoreDbContext>().UseSqlServer(ConnectionString).Options, new FixedTenant(centre));
 
+    /// <summary>
+    /// Lets the accounts of a site (a centre's, or the platform's own) keep the passwords they were
+    /// made with, as if each person had chosen theirs. For tests about something else, before signing in.
+    /// </summary>
+    public async Task KeepPasswordsAsync(string host)
+    {
+        await using var db = CreateDbContext();
+        int? centreId = host == PlatformHost ? null : await db.CentreDomains.Where(d => d.HostName == host).Select(d => d.CentreId).SingleAsync();
+        await db.Users.Where(u => u.CentreId == centreId && u.MustChangePassword)
+            .ExecuteUpdateAsync(s => s.SetProperty(u => u.MustChangePassword, false));
+    }
+
     public async Task InitializeAsync()
     {
         await using (var db = CreateDbContext())

@@ -166,7 +166,7 @@ describe('TeachersPage', () => {
       expect(el.querySelector('.teacher-account')!.textContent).toContain('كلمة المرور ضعيفة');
     });
 
-    it('turns phone numbers on, gives a new password, and turns the account off after asking', async () => {
+    it('turns phone numbers on, resets the password, and turns the account off, asking first', async () => {
       const el = await openAccount(made);
       const phones = el.querySelector<HTMLInputElement>('.teacher-account input[type=checkbox]')!;
       phones.checked = true;
@@ -177,17 +177,27 @@ describe('TeachersPage', () => {
       setPhones.flush({ ...made, showStudentPhones: true });
       await settle();
 
-      button(el, 'كلمة مرور جديدة').click();
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false);
+      button(el, 'إعادة تعيين كلمة المرور').click();
       await settle();
-      type(el.querySelector<HTMLInputElement>('#account-new-password')!, 'New-pass-12');
-      button(el, 'حفظ كلمة المرور').click();
+      expect(ask.mock.calls[0][0]).toContain('أحمد علي');
+      http.expectNone('/api/teachers/1/account/password');
+
+      ask.mockResolvedValueOnce(true);
+      button(el, 'إعادة تعيين كلمة المرور').click();
       await settle();
       const reset = http.expectOne('/api/teachers/1/account/password');
-      expect(reset.request.body).toEqual({ password: 'New-pass-12' });
-      reset.flush(made);
+      expect([reset.request.method, reset.request.body]).toEqual(['POST', null]);
+      reset.flush({ password: 'abcd-2345-efgh' });
       await settle();
+      expect(el.querySelector('app-temporary-password h3')!.textContent).toContain('أحمد علي');
+      expect(el.querySelector('app-temporary-password code')!.textContent!.trim()).toBe(
+        'abcd-2345-efgh',
+      );
+      // The account's own details are still there.
+      expect(el.querySelector('.teacher-account dd')!.textContent).toBe('01000000009');
 
-      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false);
+      ask.mockResolvedValueOnce(false);
       button(el, 'إيقاف الحساب').click();
       await settle();
       expect(ask).toHaveBeenCalled();
@@ -198,9 +208,28 @@ describe('TeachersPage', () => {
       await settle();
       const off = http.expectOne('/api/teachers/1/account/active');
       expect(off.request.body).toEqual({ active: false });
+      expect(el.querySelector('app-temporary-password')).toBeNull();
       off.flush({ ...made, isActive: false });
       await settle();
       expect(button(el, 'تفعيل الحساب')).toBeTruthy();
+    });
+
+    it('drops a temporary password when another teacher is opened', async () => {
+      const el = await openAccount(made);
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(true);
+      button(el, 'إعادة تعيين كلمة المرور').click();
+      await settle();
+      http.expectOne('/api/teachers/1/account/password').flush({ password: 'abcd-2345-efgh' });
+      await settle();
+
+      Array.from(el.querySelectorAll('button'))
+        .filter((b) => b.textContent!.trim() === 'الحساب')[1]
+        .click();
+      await settle();
+      expect(el.textContent).not.toContain('abcd-2345-efgh');
+      http.expectOne('/api/teachers/2/account').flush({ ...made, teacherId: 2 });
+      await settle();
+      expect(el.querySelector('app-temporary-password')).toBeNull();
     });
 
     it('says why an account that recorded something cannot be deleted', async () => {

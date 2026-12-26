@@ -17,6 +17,9 @@ internal sealed class ApplicationUserConfiguration : IEntityTypeConfiguration<Ap
         builder.Property(u => u.PhoneNumber).HasMaxLength(20).IsUnicode(false);
         builder.Property(u => u.CreatedAtUtc).HasColumnType("datetime2(0)");
 
+        // The database's own default, so accounts that exist already keep their password.
+        builder.Property(u => u.MustChangePassword).HasDefaultValue(false);
+
         builder.HasOne(u => u.Centre)
             .WithMany()
             .HasForeignKey(u => u.CentreId)

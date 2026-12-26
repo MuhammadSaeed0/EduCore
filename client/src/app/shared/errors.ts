@@ -43,6 +43,7 @@ const messages: Record<string, string> = {
   invalid_email: 'البريد الإلكتروني غير صحيح.',
   weak_password: 'كلمة المرور ضعيفة: 8 أحرف على الأقل، منها رقم واحد على الأقل.',
   wrong_password: 'كلمة المرور الحالية غير صحيحة.',
+  same_password: 'اختر كلمة مرور مختلفة عن الحالية.',
   mismatch: 'كلمتا المرور غير متطابقتين.',
   invalid_color: 'اختر لونًا صحيحًا مثل #1f5fae.',
   low_contrast: 'اللون فاتح جدًا ولن يظهر بوضوح على الخلفية البيضاء. اختر لونًا أغمق.',
@@ -123,6 +124,9 @@ export function readApiFailure(error: unknown): ApiFailure {
     case 403:
       if (body?.code === 'read_only') {
         return { fields: {}, general: readOnlyMessage };
+      }
+      if (body?.code === 'must_change_password') {
+        return { fields: {}, general: 'كلمة مرورك مؤقتة. اختر كلمة مرور خاصة بك أولًا.' };
       }
       if (body?.code === 'permission_denied' && body.message) {
         // The server names the missing permission and who can give it.

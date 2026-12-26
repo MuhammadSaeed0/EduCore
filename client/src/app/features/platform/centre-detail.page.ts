@@ -1,5 +1,13 @@
 import { CardLabelsDirective } from '../../shared/card-labels';
-import { Component, OnInit, WritableSignal, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  OnInit,
+  WritableSignal,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -20,6 +28,7 @@ import { AuditTrailComponent } from '../../shared/audit-trail';
 import { BrandingEditorComponent } from '../../shared/branding-editor';
 import { FeaturesEditorComponent } from '../../shared/features-editor';
 import { LimitsEditorComponent } from '../../shared/limits-editor';
+import { TemporaryPasswordComponent } from '../../shared/temporary-password';
 import { HasUnsavedChanges } from '../../shared/unsaved-changes';
 import { ScrollRowDirective } from '../../shared/scroll-row';
 import { CentreBillingComponent } from './centre-billing';
@@ -58,6 +67,7 @@ function readTab(value: string | null): CentreTab {
     FeaturesEditorComponent,
     LimitsEditorComponent,
     ScrollRowDirective,
+    TemporaryPasswordComponent,
   ],
   template: `
     <p><a routerLink="/centres">كل السناتر</a></p>
@@ -292,6 +302,14 @@ function readTab(value: string | null): CentreTab {
                           >
                             {{ m.isActive ? 'إيقاف' : 'تفعيل' }}
                           </button>
+                          <button
+                            type="button"
+                            class="secondary reset"
+                            [disabled]="busy()"
+                            (click)="resetManager(c, m)"
+                          >
+                            إعادة تعيين كلمة المرور
+                          </button>
                           @if (!m.isOwner && m.isActive) {
                             <button
                               type="button"
@@ -326,6 +344,14 @@ function readTab(value: string | null): CentreTab {
               }
               @if (managerDone(); as message) {
                 <p class="status success" role="status">{{ message }}</p>
+              }
+
+              @if (temporary(); as t) {
+                <app-temporary-password
+                  [name]="t.name"
+                  [password]="t.password"
+                  (closed)="temporary.set(null)"
+                />
               }
 
               @if (editing(); as m) {
@@ -363,22 +389,8 @@ function readTab(value: string | null): CentreTab {
                         />
                         <app-field-errors [errors]="editErrors()" field="phone" />
                       </div>
-                      <div class="field">
-                        <label for="edit-manager-password">كلمة مرور مؤقتة جديدة</label>
-                        <input
-                          id="edit-manager-password"
-                          type="password"
-                          formControlName="password"
-                          dir="ltr"
-                          autocomplete="new-password"
-                        />
-                        <app-field-errors [errors]="editErrors()" field="password" />
-                      </div>
                     </div>
-                    <p class="muted">
-                      اترك كلمة المرور فارغة لتبقى كما هي. لو غيّرتها تنتهي جلسات المدير المفتوحة
-                      خلال دقيقتين.
-                    </p>
+                    <p class="muted">الدخول بالبريد أو بالموبايل، وكلمة المرور تبقى كما هي.</p>
                     <div class="actions">
                       <button type="submit" [disabled]="busy()">حفظ التعديل</button>
                       <button type="button" class="secondary" (click)="editing.set(null)">
@@ -426,7 +438,8 @@ function readTab(value: string | null): CentreTab {
                     </div>
                   </div>
                   <p class="muted">
-                    أرسل كلمة المرور المؤقتة للمدير بطريقة آمنة، واطلب منه تغييرها بعد أول دخول.
+                    أرسل كلمة المرور المؤقتة للمدير بطريقة آمنة، وسيطلب منه الموقع اختيار كلمة مرور
+                    خاصة به عند أول دخول.
                   </p>
                   <div class="actions">
                     <button type="submit" [disabled]="busy()">إضافة المدير</button>
@@ -504,6 +517,8 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
   protected readonly managerError = signal<string | null>(null);
   protected readonly managerDone = signal<string | null>(null);
   protected readonly editing = signal<PlatformManager | null>(null);
+  /** The temporary password just made, kept only while it is on the screen. */
+  protected readonly temporary = signal<{ name: string; password: string } | null>(null);
   protected readonly editErrors = signal<FieldErrors>({});
   protected readonly selectedPlan = signal<number | null>(null);
   protected readonly statusNames = centreStatusNames;
@@ -512,12 +527,15 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
   protected readonly domain = this.fb.group({ hostName: '' });
   protected readonly manager = this.fb.group({ fullName: '', email: '', phone: '', password: '' });
 
-  protected readonly managerEdit = this.fb.group({
-    fullName: '',
-    email: '',
-    phone: '',
-    password: '',
-  });
+  protected readonly managerEdit = this.fb.group({ fullName: '', email: '', phone: '' });
+
+  constructor() {
+    // Leaving the managers' tab, by any way, drops a temporary password shown there.
+    effect(() => {
+      this.current();
+      this.temporary.set(null);
+    });
+  }
 
   ngOnInit(): void {
     if (this.readOnly()) {
@@ -604,6 +622,7 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
     if (!value.password) {
       local['password'] = ['required'];
     }
+    this.temporary.set(null);
     this.managerDone.set(null);
     this.managerError.set(null);
     this.managerErrors.set(local);
@@ -636,6 +655,7 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
   }
 
   editManager(m: PlatformManager): void {
+    this.temporary.set(null);
     this.managerDone.set(null);
     this.managerError.set(null);
     this.editErrors.set({});
@@ -643,7 +663,6 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
       fullName: m.fullName,
       email: m.email ?? '',
       phone: m.phone ?? '',
-      password: '',
     });
     this.editing.set(m);
   }
@@ -660,7 +679,6 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
         fullName: value.fullName.trim(),
         email: value.email.trim() || null,
         phone: value.phone.trim() || null,
-        password: value.password || null,
       }),
       `تم حفظ بيانات ${value.fullName.trim()}.`,
       this.editErrors,
@@ -681,6 +699,31 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
       this.api.setManagerActive(c.id, m.id, !m.isActive),
       m.isActive ? `تم إيقاف حساب ${m.fullName}.` : `تم تفعيل حساب ${m.fullName}.`,
     );
+  }
+
+  async resetManager(c: PlatformCentre, m: PlatformManager): Promise<void> {
+    const ok = await this.confirm.ask(
+      `إعادة تعيين كلمة مرور ${m.fullName}؟ ستظهر لك كلمة مرور مؤقتة جديدة، ولن تعمل كلمته الحالية، وتنتهي جلساته المفتوحة خلال دقيقتين.`,
+      'إعادة التعيين',
+    );
+    if (!ok) {
+      return;
+    }
+    this.editing.set(null);
+    this.temporary.set(null);
+    this.managerDone.set(null);
+    this.managerError.set(null);
+    this.busy.set(true);
+    this.api.resetManagerPassword(c.id, m.id).subscribe({
+      next: ({ password }) => {
+        this.busy.set(false);
+        this.temporary.set({ name: m.fullName, password });
+      },
+      error: (error: unknown) => {
+        this.busy.set(false);
+        this.managerError.set(failureText(error));
+      },
+    });
   }
 
   async deleteManager(c: PlatformCentre, m: PlatformManager): Promise<void> {
@@ -749,6 +792,7 @@ export class PlatformCentreDetailPage implements OnInit, HasUnsavedChanges {
     general: WritableSignal<string | null> = this.actionError,
   ): void {
     this.busy.set(true);
+    this.temporary.set(null);
     general.set(null);
     fieldErrors?.set({});
     request.subscribe({

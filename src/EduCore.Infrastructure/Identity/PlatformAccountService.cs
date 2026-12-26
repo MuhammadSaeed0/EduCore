@@ -13,15 +13,14 @@ public sealed record PlatformAccountView(int Id, string FullName, string? Email,
 public sealed record NewPlatformAccountInput(string? FullName, string? Email, string? Password, string? Level);
 
 /// <param name="Level">Null keeps the current level.</param>
-/// <param name="Password">An empty password keeps the current one; a new one ends the person's sessions.</param>
-public sealed record PlatformAccountInput(string? FullName, string? Email, string? Level, string? Password = null);
+public sealed record PlatformAccountInput(string? FullName, string? Email, string? Level);
 
 public sealed record PlatformAccountActiveInput(bool? Active);
 
 /// <summary>
 /// The platform's own accounts (accounts with no centre), managed by the accounts with full access:
 /// add one with an e-mail and a temporary password, choose its level (<see cref="PlatformLevels"/>),
-/// edit it, deactivate or reactivate it, and delete one that recorded nothing (rows such as the
+/// edit it, reset its password to a new temporary one, deactivate or reactivate it, and delete one that recorded nothing (rows such as the
 /// platform's billing name the account that made them, so such an account is deactivated instead).
 /// <para>
 /// Who may change whom: every account with full access runs the operators and the viewers; only the
@@ -97,7 +96,7 @@ public sealed class PlatformAccountService(
             }
 
             var result = await accounts.CreatePlatformAdminAsync(
-                new NewUser(fullName, input.Email, null, input.Password!, Roles.PlatformAdmin), ct);
+                new NewUser(fullName, input.Email, null, input.Password!, Roles.PlatformAdmin, MustChangePassword: true), ct);
             if (!result.Succeeded)
             {
                 var failures = new ValidationErrors();
@@ -121,7 +120,7 @@ public sealed class PlatformAccountService(
         }, cancellationToken);
     }
 
-    /// <summary>Changes the name, the e-mail, the level and, when one is given, the password.</summary>
+    /// <summary>Changes the name, the e-mail and the level.</summary>
     public async Task<Result<PlatformAccountView>> UpdateAsync(int id, PlatformAccountInput input, int actorId, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(input);
@@ -149,12 +148,6 @@ public sealed class PlatformAccountService(
                 errors.Add(field, code);
             }
 
-            var newPassword = !string.IsNullOrEmpty(input.Password);
-            if (newPassword && !await accounts.IsPasswordAllowedAsync(user, input.Password!))
-            {
-                errors.Add("password", ErrorCodes.WeakPassword);
-            }
-
             if (errors.Any)
             {
                 return Result<PlatformAccountView>.Invalid(errors);
@@ -164,7 +157,6 @@ public sealed class PlatformAccountService(
             [
                 .. profile.Changed,
                 .. level != current ? ["level"] : Array.Empty<string>(),
-                .. newPassword ? ["password"] : Array.Empty<string>(),
             ];
             if (changed.Length == 0)
             {
@@ -172,12 +164,6 @@ public sealed class PlatformAccountService(
             }
 
             Check(await users.UpdateAsync(user));
-            if (newPassword)
-            {
-                // Also ends the person's open sessions (new security stamp).
-                await accounts.ReplacePasswordAsync(user, input.Password!);
-            }
-
             if (level != current)
             {
                 await SetLevelAsync(user, current, level);
@@ -193,6 +179,20 @@ public sealed class PlatformAccountService(
             }, ct);
             return null;
         }, cancellationToken);
+    }
+
+    /// <summary>Replaces a forgotten password with a temporary one (<see cref="UserAccountService.ResetPasswordAsync"/>).</summary>
+    public async Task<Result<TemporaryPassword>> ResetPasswordAsync(int id, int actorId, CancellationToken cancellationToken = default)
+    {
+        TemporaryPassword? temporary = null;
+        var result = await ChangeAsync(id, actorId, async (change, ct) =>
+        {
+            var user = change.User;
+            temporary = await accounts.ResetPasswordAsync(user);
+            await audit.RecordNowAsync(AuditActions.AccountPasswordSet, "user", user.Id, new { user.FullName }, ct);
+            return null;
+        }, cancellationToken);
+        return result.Succeeded ? Result<TemporaryPassword>.Ok(temporary!) : result.As<TemporaryPassword>();
     }
 
     public async Task<Result<PlatformAccountView>> SetActiveAsync(

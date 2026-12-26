@@ -14,6 +14,7 @@ import {
 } from '../../shared/errors';
 import { FieldErrorsComponent } from '../../shared/field-errors';
 import { platformLevelName } from '../../shared/format';
+import { TemporaryPasswordComponent } from '../../shared/temporary-password';
 import { HasUnsavedChanges } from '../../shared/unsaved-changes';
 
 interface LevelOption {
@@ -49,7 +50,12 @@ const levelOptions: LevelOption[] = [
  */
 @Component({
   selector: 'app-platform-accounts-page',
-  imports: [CardLabelsDirective, ReactiveFormsModule, FieldErrorsComponent],
+  imports: [
+    CardLabelsDirective,
+    ReactiveFormsModule,
+    FieldErrorsComponent,
+    TemporaryPasswordComponent,
+  ],
   template: `
     <div class="page-header">
       <h1>حسابات المنصة</h1>
@@ -112,6 +118,14 @@ const levelOptions: LevelOption[] = [
                   </button>
                   <button
                     type="button"
+                    class="secondary reset"
+                    [disabled]="busy()"
+                    (click)="resetPassword(a)"
+                  >
+                    إعادة تعيين كلمة المرور
+                  </button>
+                  <button
+                    type="button"
                     class="danger delete"
                     [disabled]="busy()"
                     (click)="remove(a)"
@@ -140,6 +154,14 @@ const levelOptions: LevelOption[] = [
         <p class="status success" role="status">{{ message }}</p>
       }
 
+      @if (temporary(); as t) {
+        <app-temporary-password
+          [name]="t.name"
+          [password]="t.password"
+          (closed)="temporary.set(null)"
+        />
+      }
+
       @if (editing(); as a) {
         <form class="edit-account" [formGroup]="editForm" (ngSubmit)="save(a)" novalidate>
           <h3>تعديل حساب {{ a.fullName }}</h3>
@@ -159,17 +181,6 @@ const levelOptions: LevelOption[] = [
                 autocomplete="off"
               />
               <app-field-errors [errors]="editErrors()" field="email" />
-            </div>
-            <div class="field">
-              <label for="edit-account-password">كلمة مرور مؤقتة جديدة</label>
-              <input
-                id="edit-account-password"
-                type="password"
-                formControlName="password"
-                dir="ltr"
-                autocomplete="new-password"
-              />
-              <app-field-errors [errors]="editErrors()" field="password" />
             </div>
           </div>
           <fieldset class="levels">
@@ -199,8 +210,8 @@ const levelOptions: LevelOption[] = [
             />
           </fieldset>
           <p class="muted">
-            اترك كلمة المرور فارغة لتبقى كما هي. تغيير كلمة المرور أو الصلاحية ينهي جلسات الحساب
-            المفتوحة خلال دقيقتين، فيدخل من جديد بما أصبح له.
+            كلمة المرور تبقى كما هي. تغيير الصلاحية ينهي جلسات الحساب المفتوحة خلال دقيقتين، فيدخل
+            من جديد بما أصبح له.
           </p>
           <div class="actions">
             <button type="submit" [disabled]="busy()">حفظ التعديل</button>
@@ -268,7 +279,8 @@ const levelOptions: LevelOption[] = [
           <p class="status error" role="alert">{{ message }}</p>
         }
         <p class="muted">
-          أرسل كلمة المرور المؤقتة لصاحب الحساب بطريقة آمنة، واطلب منه تغييرها بعد أول دخول.
+          أرسل كلمة المرور المؤقتة لصاحب الحساب بطريقة آمنة، وسيطلب منه الموقع اختيار كلمة مرور خاصة
+          به عند أول دخول.
         </p>
         <div class="actions">
           <button type="submit" [disabled]="busy()">إضافة الحساب</button>
@@ -333,6 +345,8 @@ export class PlatformAccountsPage implements OnInit, HasUnsavedChanges {
   protected readonly addErrors = signal<FieldErrors>({});
   protected readonly editErrors = signal<FieldErrors>({});
   protected readonly editing = signal<PlatformAccount | null>(null);
+  /** The temporary password just made, kept only while it is on the screen. */
+  protected readonly temporary = signal<{ name: string; password: string } | null>(null);
 
   protected readonly myId = computed(() => this.auth.user()?.id ?? null);
   private readonly isOwner = this.auth.isPlatformOwner;
@@ -347,7 +361,6 @@ export class PlatformAccountsPage implements OnInit, HasUnsavedChanges {
   protected readonly editForm = this.fb.group({
     fullName: '',
     email: '',
-    password: '',
     level: 'viewer' as AssignablePlatformLevel,
   });
 
@@ -401,6 +414,7 @@ export class PlatformAccountsPage implements OnInit, HasUnsavedChanges {
     if (!value.password) {
       local['password'] = ['required'];
     }
+    this.temporary.set(null);
     this.done.set(null);
     this.addError.set(null);
     this.addErrors.set(local);
@@ -441,13 +455,13 @@ export class PlatformAccountsPage implements OnInit, HasUnsavedChanges {
   }
 
   edit(a: PlatformAccount): void {
+    this.temporary.set(null);
     this.done.set(null);
     this.listError.set(null);
     this.editErrors.set({});
     this.editForm.reset({
       fullName: a.fullName,
       email: a.email ?? '',
-      password: '',
       level: a.level === 'owner' ? 'full' : a.level,
     });
     this.editing.set(a);
@@ -483,7 +497,6 @@ export class PlatformAccountsPage implements OnInit, HasUnsavedChanges {
         fullName: value.fullName.trim(),
         email: value.email.trim(),
         level: value.level,
-        password: value.password || null,
       }),
       `تم حفظ حساب ${value.fullName.trim()}.`,
       this.editErrors,
@@ -504,6 +517,31 @@ export class PlatformAccountsPage implements OnInit, HasUnsavedChanges {
       this.api.setActive(a.id, !a.isActive),
       a.isActive ? `تم إيقاف حساب ${a.fullName}.` : `تم تفعيل حساب ${a.fullName}.`,
     );
+  }
+
+  async resetPassword(a: PlatformAccount): Promise<void> {
+    const ok = await this.confirm.ask(
+      `إعادة تعيين كلمة مرور ${a.fullName}؟ ستظهر لك كلمة مرور مؤقتة جديدة، ولن تعمل كلمته الحالية، وتنتهي جلساته المفتوحة خلال دقيقتين.`,
+      'إعادة التعيين',
+    );
+    if (!ok) {
+      return;
+    }
+    this.stopEditing();
+    this.temporary.set(null);
+    this.done.set(null);
+    this.listError.set(null);
+    this.busy.set(true);
+    this.api.resetPassword(a.id).subscribe({
+      next: ({ password }) => {
+        this.busy.set(false);
+        this.temporary.set({ name: a.fullName, password });
+      },
+      error: (error: unknown) => {
+        this.busy.set(false);
+        this.listError.set(failureText(error, platformAccountMessages));
+      },
+    });
   }
 
   async remove(a: PlatformAccount): Promise<void> {
@@ -530,6 +568,7 @@ export class PlatformAccountsPage implements OnInit, HasUnsavedChanges {
     fieldErrors?: WritableSignal<FieldErrors>,
   ): void {
     this.busy.set(true);
+    this.temporary.set(null);
     this.done.set(null);
     this.listError.set(null);
     fieldErrors?.set({});

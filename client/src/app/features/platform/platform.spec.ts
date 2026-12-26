@@ -545,7 +545,13 @@ describe('platform pages', () => {
       ).toEqual(['أحمد', 'a@alnoor.com', 'نشط']);
       expect(
         Array.from(manager.querySelectorAll('button')).map((b) => b.textContent!.trim()),
-      ).toEqual(['تعديل', 'إيقاف', 'اجعله المدير الماستر الأساسي', 'حذف']);
+      ).toEqual([
+        'تعديل',
+        'إيقاف',
+        'إعادة تعيين كلمة المرور',
+        'اجعله المدير الماستر الأساسي',
+        'حذف',
+      ]);
     });
 
     it('adds a domain and clears the field; shows why one was refused', async () => {
@@ -682,12 +688,13 @@ describe('platform pages', () => {
     const managersSection = (el: Element) =>
       el.querySelector('section[aria-labelledby="managers-title"]')!;
 
-    it('edits a manager, keeping the password when it is left empty', async () => {
+    it('edits a manager, which never touches their password', async () => {
       const { harness, el } = await openDetail('managers');
       button(managersSection(el), 'تعديل').click();
       await harness.fixture.whenStable();
       const name = el.querySelector<HTMLInputElement>('#edit-manager-name')!;
       expect(name.value).toBe('أحمد');
+      expect(el.querySelector('.edit-manager input[type=password]')).toBeNull();
       expect(el.querySelector<HTMLInputElement>('#edit-manager-email')!.value).toBe('a@alnoor.com');
 
       type(name, 'أحمد علي');
@@ -699,7 +706,6 @@ describe('platform pages', () => {
         fullName: 'أحمد علي',
         email: 'a@alnoor.com',
         phone: '01011112222',
-        password: null,
       });
       refused.flush(
         { status: 400, errors: { phone: ['duplicate'] } },
@@ -721,6 +727,50 @@ describe('platform pages', () => {
       expect(managersSection(el).querySelector('[role="status"]')!.textContent).toContain(
         'أحمد علي',
       );
+    });
+
+    it('resets a manager’s password after confirmation, and shows the temporary one once', async () => {
+      const { harness, el } = await openDetail('managers');
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false);
+      const reset = () => button(managersSection(el), 'إعادة تعيين كلمة المرور').click();
+      const panel = () => el.querySelector('app-temporary-password');
+      reset();
+      await harness.fixture.whenStable();
+      expect(ask.mock.calls[0][0]).toContain('أحمد');
+      http.expectNone('/api/platform/centres/5/managers/3/password');
+
+      ask.mockResolvedValue(true);
+      reset();
+      await harness.fixture.whenStable();
+      const post = http.expectOne('/api/platform/centres/5/managers/3/password');
+      expect([post.request.method, post.request.body]).toEqual(['POST', null]);
+      post.flush({ password: 'abcd-2345-efgh' });
+      await harness.fixture.whenStable();
+      expect(panel()!.querySelector('h3')!.textContent).toContain('أحمد');
+      expect(panel()!.querySelector('code')!.textContent!.trim()).toBe('abcd-2345-efgh');
+
+      // It is gone for good once the tab is left.
+      const tab = (label: string) =>
+        Array.from(el.querySelectorAll<HTMLElement>('[role="tab"]')).find(
+          (t) => t.textContent!.trim() === label,
+        )!;
+      tab('البيانات').click();
+      await harness.fixture.whenStable();
+      tab('المديرون').click();
+      await harness.fixture.whenStable();
+      expect(managersSection(el)).not.toBeNull();
+      expect(panel()).toBeNull();
+
+      reset();
+      await harness.fixture.whenStable();
+      http
+        .expectOne('/api/platform/centres/5/managers/3/password')
+        .flush(null, { status: 404, statusText: 'Not Found' });
+      await harness.fixture.whenStable();
+      expect(managersSection(el).querySelector('[role="alert"]')!.textContent).toContain(
+        'غير موجود',
+      );
+      expect(panel()).toBeNull();
     });
 
     it('stops a manager after confirmation, warning that nobody else manages the centre', async () => {

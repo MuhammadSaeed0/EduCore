@@ -27,6 +27,12 @@ public sealed class PlatformAccountsController(PlatformAccountService accounts) 
     public async Task<ActionResult<PlatformAccountView>> Update(int id, PlatformAccountInput request, CancellationToken cancellationToken) =>
         FromResult(await accounts.UpdateAsync(id, request, CurrentActor().UserId, cancellationToken));
 
+    /// <summary>The only time the temporary password is shown.</summary>
+    [HttpPost("{id:int}/password")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<TemporaryPassword>> ResetPassword(int id, CancellationToken cancellationToken) =>
+        FromResult(await accounts.ResetPasswordAsync(id, CurrentActor().UserId, cancellationToken));
+
     [HttpPut("{id:int}/active")]
     public async Task<ActionResult<PlatformAccountView>> SetActive(int id, PlatformAccountActiveInput request, CancellationToken cancellationToken) =>
         FromResult(await accounts.SetActiveAsync(id, request, CurrentActor().UserId, cancellationToken));

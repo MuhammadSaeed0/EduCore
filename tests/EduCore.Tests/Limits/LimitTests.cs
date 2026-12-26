@@ -68,6 +68,7 @@ public sealed class LimitTests(ApiFixture fixture)
             await admin.PostAsync($"{Centres}/{centre.Id}/managers", new { fullName = "Limits Manager", email, password = TestUsers.Password }),
             HttpStatusCode.Created);
 
+        await fixture.KeepPasswordsAsync(slug + ".test");
         var manager = new BrowserSession(fixture.Factory, slug + ".test");
         using (var login = await manager.LoginAsync(email, TestUsers.Password))
         {

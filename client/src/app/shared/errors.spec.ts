@@ -45,6 +45,11 @@ describe('readApiFailure', () => {
     );
   });
 
+  it('tells someone with a temporary password to choose their own', () => {
+    expect(failure(403, { code: 'must_change_password' }).general).toContain('كلمة مرور خاصة بك');
+    expect(errorMessage('same_password')).toContain('مختلفة');
+  });
+
   it('gives a general message for other failures', () => {
     expect(failure(403).general).toContain('صلاحية');
     expect(failure(404).general).toContain('غير موجود');

@@ -9,7 +9,13 @@ import {
   provideRouter,
 } from '@angular/router';
 import { Observable, firstValueFrom } from 'rxjs';
-import { authGuard, guestGuard, platformEditorGuard, platformSuperAdminGuard } from './auth.guard';
+import {
+  authGuard,
+  guestGuard,
+  newPasswordGuard,
+  platformEditorGuard,
+  platformSuperAdminGuard,
+} from './auth.guard';
 import { authInterceptor } from './auth.interceptor';
 import { AuthService } from './auth.service';
 
@@ -51,6 +57,26 @@ describe('auth guards and interceptor', () => {
   it('lets signed-in users through', async () => {
     session = { authenticated: true, user: { id: 1, roles: [] } };
     expect(await run(authGuard)).toBe(true);
+  });
+
+  it('sends someone with a temporary password to choose their own first', async () => {
+    session = { authenticated: true, user: { id: 1, roles: [], mustChangePassword: true } };
+    const result = await run(authGuard);
+    expect(router.serializeUrl(result as UrlTree)).toBe('/new-password');
+  });
+
+  it('opens the page for choosing a password only to someone who must', async () => {
+    session = { authenticated: true, user: { id: 1, roles: [], mustChangePassword: true } };
+    expect(await run(newPasswordGuard)).toBe(true);
+  });
+
+  it.each([
+    [{ authenticated: false, user: null }, '/login'],
+    [{ authenticated: true, user: { id: 1, roles: [], mustChangePassword: false } }, '/'],
+  ])('sends %j away from the page for choosing a password', async (value, to) => {
+    session = value;
+    const result = await run(newPasswordGuard);
+    expect(router.serializeUrl(result as UrlTree)).toBe(to);
   });
 
   it('opens the platform settings to the platform owner only', async () => {
@@ -102,6 +128,24 @@ describe('auth guards and interceptor', () => {
 
     expect(auth.user()).toBeNull();
     expect(navigate).toHaveBeenCalledWith('/login');
+  });
+
+  it('goes to choose a password when the API says the one in use is temporary', async () => {
+    const auth = TestBed.inject(AuthService);
+    session = { authenticated: true, user: { id: 1, roles: [], mustChangePassword: false } };
+    await run(authGuard);
+    const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    const request = firstValueFrom(TestBed.inject(HttpClient).get('/api/users')).catch(() => null);
+    http
+      .expectOne('/api/users')
+      .flush({ code: 'must_change_password' }, { status: 403, statusText: 'Forbidden' });
+    await request;
+
+    // The guards see it too, so nothing sends the person back.
+    expect(auth.user()!.mustChangePassword).toBe(true);
+    expect((await firstValueFrom(auth.session()))!.mustChangePassword).toBe(true);
+    expect(navigate).toHaveBeenCalledWith('/new-password');
   });
 
   it('does not redirect when the sign-in request itself is rejected', async () => {

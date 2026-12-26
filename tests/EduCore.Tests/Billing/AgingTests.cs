@@ -73,6 +73,7 @@ public sealed class AgingTests(ApiFixture fixture)
             Charge(paid, -1, 20000)); // next month's, generated early: not due yet
         await db.SaveChangesAsync();
 
+        await fixture.KeepPasswordsAsync(host);
         var session = new BrowserSession(fixture.Factory, host);
         using (var login = await session.LoginAsync($"manager@{host}", TestUsers.Password))
         {

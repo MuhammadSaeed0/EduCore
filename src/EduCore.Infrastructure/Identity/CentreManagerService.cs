@@ -6,8 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EduCore.Infrastructure.Identity;
 
-/// <summary>An empty password keeps the current one.</summary>
-public sealed record ManagerInput(string? FullName, string? Email, string? Phone, string? Password);
+public sealed record ManagerInput(string? FullName, string? Email, string? Phone);
 
 public sealed record ManagerActiveInput(bool? Active);
 
@@ -36,37 +35,33 @@ public sealed class CentreManagerService(
                 errors.Add(field, code);
             }
 
-            var newPassword = !string.IsNullOrEmpty(input.Password);
-            if (newPassword && !await accounts.IsPasswordAllowedAsync(user, input.Password!))
-            {
-                errors.Add("password", ErrorCodes.WeakPassword);
-            }
-
             if (errors.Any)
             {
                 return Result<bool>.Invalid(errors);
             }
 
-            string[] changed =
-            [
-                .. profile.Changed,
-                .. newPassword ? ["password"] : Array.Empty<string>(),
-            ];
-            if (changed.Length == 0)
+            if (profile.Changed.Count == 0)
             {
                 return Result<bool>.Ok(true);
             }
 
             Check(await users.UpdateAsync(user));
-            if (newPassword)
-            {
-                // Also ends the person's open sessions (new security stamp).
-                await accounts.ReplacePasswordAsync(user, input.Password!);
-            }
-
-            await audit.RecordNowAsync(AuditActions.ManagerUpdated, "user", user.Id, new { user.FullName, Changed = changed }, cancellationToken);
+            await audit.RecordNowAsync(AuditActions.ManagerUpdated, "user", user.Id, new { user.FullName, profile.Changed }, cancellationToken);
             return Result<bool>.Ok(true);
         }, cancellationToken);
+    }
+
+    /// <summary>Replaces a forgotten password with a temporary one (<see cref="UserAccountService.ResetPasswordAsync"/>).</summary>
+    public async Task<Result<TemporaryPassword>> ResetPasswordAsync(int userId, CancellationToken cancellationToken = default)
+    {
+        TemporaryPassword? temporary = null;
+        var result = await ChangeAsync(userId, async user =>
+        {
+            temporary = await accounts.ResetPasswordAsync(user);
+            await audit.RecordNowAsync(AuditActions.ManagerPasswordSet, "user", user.Id, new { user.FullName }, cancellationToken);
+            return Result<bool>.Ok(true);
+        }, cancellationToken);
+        return result.Succeeded ? Result<TemporaryPassword>.Ok(temporary!) : result.As<TemporaryPassword>();
     }
 
     public Task<Result<bool>> SetActiveAsync(int userId, ManagerActiveInput input, CancellationToken cancellationToken = default)

@@ -15,6 +15,7 @@ import {
   PlatformManagerInput,
   PlatformPlan,
   SubscriptionPeriodInput,
+  TemporaryPassword,
 } from './models';
 
 /** Platform administration of centres (platform site only). */
@@ -82,6 +83,14 @@ export class PlatformApi {
     return this.http.put<PlatformCentre>(
       `${this.base}/centres/${id}/managers/${managerId}/active`,
       { active },
+    );
+  }
+
+  /** Makes a temporary password; the person chooses their own when they sign in with it. */
+  resetManagerPassword(id: number, managerId: number): Observable<TemporaryPassword> {
+    return this.http.post<TemporaryPassword>(
+      `${this.base}/centres/${id}/managers/${managerId}/password`,
+      null,
     );
   }
 

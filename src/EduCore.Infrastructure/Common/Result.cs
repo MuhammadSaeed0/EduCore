@@ -141,6 +141,12 @@ public static class ErrorCodes
     public const string InvalidEmail = "invalid_email";
     public const string WeakPassword = "weak_password";
 
+    /// <summary>The new password is the one the account already has.</summary>
+    public const string SamePassword = "same_password";
+
+    /// <summary>The account still has a password someone else gave it; its person chooses their own first.</summary>
+    public const string MustChangePassword = "must_change_password";
+
     /// <summary>The change would apply to the signed-in user's own account.</summary>
     public const string Self = "self";
 

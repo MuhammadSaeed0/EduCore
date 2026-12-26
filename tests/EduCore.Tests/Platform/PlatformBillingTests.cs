@@ -192,6 +192,7 @@ public sealed class PlatformBillingTests(ApiFixture fixture)
         var email = $"manager@{centre.Slug}.test";
         await ReadAsync<ManagerView>(await admin.PostAsync($"{Centres}/{centre.Id}/managers",
             new { fullName = "Billing Manager", email, password = TestUsers.Password }), HttpStatusCode.Created);
+        await fixture.KeepPasswordsAsync(centre.Slug + ".test");
         using var manager = new BrowserSession(fixture.Factory, centre.Slug + ".test");
         using (var login = await manager.LoginAsync(email, TestUsers.Password))
         {

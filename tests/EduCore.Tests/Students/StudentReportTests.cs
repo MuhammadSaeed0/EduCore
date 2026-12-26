@@ -44,6 +44,7 @@ public sealed class StudentReportTests(ApiFixture fixture)
             await admin.PostAsync($"/api/platform/centres/{detail.Id}/managers", new { fullName = "Report Manager", email, password = TestUsers.Password }),
             HttpStatusCode.Created);
 
+        await fixture.KeepPasswordsAsync(slug + ".test");
         var manager = new BrowserSession(fixture.Factory, slug + ".test");
         using (var login = await manager.LoginAsync(email, TestUsers.Password))
         {

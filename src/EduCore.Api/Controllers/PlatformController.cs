@@ -153,6 +153,13 @@ public sealed class PlatformController(PlatformCentreService centres, AuditLog a
     public Task<ActionResult<CentreDetail>> UpdateManager(int id, int userId, ManagerInput request, CancellationToken cancellationToken) =>
         ChangeManagerAsync(id, managers => managers.UpdateAsync(userId, request, cancellationToken), cancellationToken);
 
+    /// <summary>The only time the temporary password is shown.</summary>
+    [HttpPost("centres/{id:int}/managers/{userId:int}/password")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<TemporaryPassword>> ResetManagerPassword(int id, int userId, CancellationToken cancellationToken) =>
+        FromResult(await centres.InCentreAsync(id, services =>
+            services.GetRequiredService<CentreManagerService>().ResetPasswordAsync(userId, cancellationToken), cancellationToken));
+
     [HttpPut("centres/{id:int}/managers/{userId:int}/active")]
     public Task<ActionResult<CentreDetail>> SetManagerActive(int id, int userId, ManagerActiveInput request, CancellationToken cancellationToken) =>
         ChangeManagerAsync(id, managers => managers.SetActiveAsync(userId, request, cancellationToken), cancellationToken);

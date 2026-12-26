@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { archivedParam } from './catalog.api';
-import { Teacher, TeacherInput } from './models';
+import { Teacher, TeacherInput, TemporaryPassword } from './models';
 
 /** A teacher's own sign-in account; `exists` false when the manager has not made one. */
 export interface TeacherAccount {
@@ -55,8 +55,9 @@ export class TeachersApi {
     return this.http.put<TeacherAccount>(`/api/teachers/${id}/account/active`, { active });
   }
 
-  setAccountPassword(id: number, password: string): Observable<TeacherAccount> {
-    return this.http.put<TeacherAccount>(`/api/teachers/${id}/account/password`, { password });
+  /** Makes a temporary password; the person chooses their own when they sign in with it. */
+  resetAccountPassword(id: number): Observable<TemporaryPassword> {
+    return this.http.post<TemporaryPassword>(`/api/teachers/${id}/account/password`, null);
   }
 
   setAccountPhones(id: number, showStudentPhones: boolean): Observable<TeacherAccount> {

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using EduCore.Api.Auth;
 using EduCore.Infrastructure.Auditing;
+using EduCore.Infrastructure.Common;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.Antiforgery;
@@ -19,9 +20,11 @@ public sealed record LoginRequest(string? Login, string? Password);
 /// <param name="ManagerLevel">For a centre manager: owner, master or manager; null for everyone else.</param>
 /// <param name="PlatformLevel">For a platform account: owner, full, centres or viewer (<see cref="PlatformLevels"/>);
 /// null for everyone else. For the menu and buttons only; the server checks each request.</param>
+/// <param name="MustChangePassword">Signed in with a password someone else gave them: until they choose their own,
+/// the server refuses everything else (<see cref="MustChangePasswordMiddleware"/>).</param>
 public sealed record CurrentUserResponse(
     int Id, string FullName, string? Email, string? Phone, IReadOnlyList<string> Roles, bool IsPlatformAdmin, IReadOnlyList<string> Permissions,
-    string? ManagerLevel = null, string? PlatformLevel = null);
+    string? ManagerLevel = null, string? PlatformLevel = null, bool MustChangePassword = false);
 
 public sealed record SessionResponse(bool Authenticated, CurrentUserResponse? User);
 
@@ -118,9 +121,10 @@ public sealed class AuthController(
     /// <summary>
     /// Changes the signed-in user's own password. The security stamp changes with it, so other
     /// sessions of the user end at their next check (SecurityStampValidatorOptions); this one is
-    /// signed in again and stays open.
+    /// signed in again and stays open. A temporary password is replaced here before anything else.
     /// </summary>
     [HttpPost("password")]
+    [AllowTemporaryPassword]
     [AllowReadOnlyAccounts]
     [EnableRateLimiting(AuthSetup.LoginRateLimitPolicy)]
     public async Task<IActionResult> ChangePassword(ChangePasswordRequest request)
@@ -147,8 +151,19 @@ public sealed class AuthController(
             errors["newPassword"] = ["too_long"];
         }
 
+        if (errors.Count == 0 && string.Equals(request.CurrentPassword, request.NewPassword, StringComparison.Ordinal))
+        {
+            var (field, code) = await userManager.CheckPasswordAsync(user, request.CurrentPassword!)
+                ? ("newPassword", ErrorCodes.SamePassword)
+                : ("currentPassword", "wrong_password");
+            errors[field] = [code];
+        }
+
         if (errors.Count == 0)
         {
+            // Saved together with the new password, and put back when that is refused.
+            var mustChange = user.MustChangePassword;
+            user.MustChangePassword = false;
             var result = await userManager.ChangePasswordAsync(user, request.CurrentPassword!, request.NewPassword!);
             if (result.Succeeded)
             {
@@ -160,6 +175,7 @@ public sealed class AuthController(
                 return NoContent();
             }
 
+            user.MustChangePassword = mustChange;
             if (result.Errors.Any(e => e.Code == nameof(IdentityErrorDescriber.PasswordMismatch)))
             {
                 errors["currentPassword"] = ["wrong_password"];
@@ -194,7 +210,7 @@ public sealed class AuthController(
         var platformLevel = user.IsPlatformAdmin ? PlatformLevels.Of(user.ManagerLevel, roles) : null;
         return new(
             user.Id, user.FullName, user.Email, user.PhoneNumber, [.. roles], user.IsPlatformAdmin, StaffPermissions.Keys(permissions),
-            level, platformLevel);
+            level, platformLevel, user.MustChangePassword);
     }
 
     private ObjectResult InvalidCredentials() => Problem(

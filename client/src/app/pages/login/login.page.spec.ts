@@ -96,6 +96,57 @@ describe('LoginPage', () => {
     expect(el.querySelector('.brand-mark')).toBeNull();
   });
 
+  describe('forgotten password', () => {
+    const toggle = (el: Element) => el.querySelector<HTMLButtonElement>('button.forgot')!;
+    const help = (el: Element) =>
+      el.querySelector('#forgot-help')?.textContent?.replace(/\s+/g, ' ').trim();
+
+    async function openHelp(platform: boolean) {
+      const fixture = TestBed.createComponent(LoginPage);
+      TestBed.inject(CentreService).isPlatform.set(platform);
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(toggle(el).textContent!.trim()).toBe('نسيت كلمة المرور؟');
+      expect(toggle(el).type).toBe('button');
+      expect(toggle(el).getAttribute('aria-expanded')).toBe('false');
+      expect(help(el)).toBeUndefined();
+      toggle(el).click();
+      await fixture.whenStable();
+      expect(toggle(el).getAttribute('aria-expanded')).toBe('true');
+      return { fixture, el };
+    }
+
+    it('sends a centre’s staff to its manager, with the centre’s phone', async () => {
+      useCentre();
+      const { fixture, el } = await openHelp(false);
+      expect(help(el)).toContain('مدير السنتر');
+      expect(help(el)).toContain('إدارة المنصة');
+      const phone = el.querySelector<HTMLAnchorElement>('#forgot-help a')!;
+      expect(phone.textContent!.trim()).toBe('0221234567');
+      expect(phone.getAttribute('href')).toBe('tel:0221234567');
+
+      toggle(el).click();
+      await fixture.whenStable();
+      expect(help(el)).toBeUndefined();
+    });
+
+    it('leaves the phone out when the centre has none', async () => {
+      useCentre();
+      const centres = TestBed.inject(CentreService);
+      centres.centre.update((c) => ({ ...c!, phone: null }));
+      const { el } = await openHelp(false);
+      expect(help(el)).toContain('مدير السنتر');
+      expect(help(el)).not.toContain('رقم السنتر');
+      expect(el.querySelector('#forgot-help a')).toBeNull();
+    });
+
+    it('sends a platform account to the platform’s owner', async () => {
+      const { el } = await openHelp(true);
+      expect(help(el)).toContain('مالك المنصة');
+      expect(help(el)).not.toContain('السنتر');
+    });
+  });
+
   it('labels the field as phone number or e-mail', async () => {
     const fixture = TestBed.createComponent(LoginPage);
     await fixture.whenStable();

@@ -95,6 +95,7 @@ public sealed class TeacherAccountTests(ApiFixture fixture)
 
     private async Task<BrowserSession> SignInAsync(string host, string login)
     {
+        await fixture.KeepPasswordsAsync(host);
         var browser = new BrowserSession(fixture.Factory, host);
         using var response = await browser.LoginAsync(login, TestUsers.Password);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -202,7 +203,7 @@ public sealed class TeacherAccountTests(ApiFixture fixture)
         Assert.True(employee.Id > 0);
 
         // Password, phones, off and on again; each audited.
-        Assert.Equal(HttpStatusCode.OK, await StatusAsync(centre.Manager, HttpMethod.Put, $"{path}/password", new { password = "Another-pass-456" }));
+        Assert.Equal(HttpStatusCode.OK, await StatusAsync(centre.Manager, HttpMethod.Post, $"{path}/password"));
         Assert.True((await ReadAsync<TeacherAccountView>(await centre.Manager.SendAsync(HttpMethod.Put, $"{path}/phones", new { showStudentPhones = true }))).ShowStudentPhones);
         Assert.False((await ReadAsync<TeacherAccountView>(await centre.Manager.SendAsync(HttpMethod.Put, $"{path}/active", new { active = false }))).IsActive);
         Assert.True((await ReadAsync<TeacherAccountView>(await centre.Manager.SendAsync(HttpMethod.Put, $"{path}/active", new { active = true }))).IsActive);

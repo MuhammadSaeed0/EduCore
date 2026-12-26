@@ -5,7 +5,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EduCore.Infrastructure.Identity;
 
-public sealed record NewUser(string FullName, string? Email, string? Phone, string Password, string Role);
+/// <param name="MustChangePassword">The password was chosen by someone else, so the person replaces it at first sign-in.</param>
+public sealed record NewUser(
+    string FullName, string? Email, string? Phone, string Password, string Role, bool MustChangePassword = false);
 
 public sealed record AccountResult(bool Succeeded, ApplicationUser? User, IReadOnlyList<string> Errors)
 {
@@ -177,16 +179,27 @@ public sealed class UserAccountService(UserManager<ApplicationUser> users, EduCo
         return true;
     }
 
-    /// <summary>Sets an allowed password. The security stamp changes, so the person's open sessions end.</summary>
-    public async Task ReplacePasswordAsync(ApplicationUser user, string password)
+    /// <summary>
+    /// Gives an account a new temporary password and returns it, for whoever reset the account to pass
+    /// on. The person chooses their own at the next sign-in, a lock left by wrong passwords is lifted,
+    /// and the security stamp changes, so their open sessions end. The caller audits it, without the password.
+    /// </summary>
+    public async Task<TemporaryPassword> ResetPasswordAsync(ApplicationUser user)
     {
-        foreach (var result in new[] { await users.RemovePasswordAsync(user), await users.AddPasswordAsync(user, password) })
+        ArgumentNullException.ThrowIfNull(user);
+        var temporary = TemporaryPassword.Generate();
+        user.MustChangePassword = true;
+        user.LockoutEnd = null;
+        user.AccessFailedCount = 0;
+        foreach (var result in new[] { await users.RemovePasswordAsync(user), await users.AddPasswordAsync(user, temporary.Password) })
         {
             if (!result.Succeeded)
             {
                 throw new InvalidOperationException("Identity refused a password: " + string.Join(", ", result.Errors.Select(e => e.Code)));
             }
         }
+
+        return temporary;
     }
 
     private sealed record Profile(string FullName, string? Email, string? Phone, List<string> Errors);
@@ -260,6 +273,7 @@ public sealed class UserAccountService(UserManager<ApplicationUser> users, EduCo
             Email = profile.Email,
             PhoneNumber = profile.Phone,
             IsActive = true,
+            MustChangePassword = input.MustChangePassword,
         };
         configure?.Invoke(user);
 

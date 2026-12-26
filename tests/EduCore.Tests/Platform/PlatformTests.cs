@@ -80,6 +80,7 @@ public sealed class PlatformTests(ApiFixture fixture)
                 new { fullName = "New Manager", email, password = TestUsers.Password }),
             HttpStatusCode.Created);
 
+        await fixture.KeepPasswordsAsync(centre.Slug + ".test");
         var browser = new BrowserSession(fixture.Factory, centre.Slug + ".test");
         using var response = await browser.LoginAsync(email, TestUsers.Password);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -392,25 +393,19 @@ public sealed class PlatformTests(ApiFixture fixture)
         using var _ = await CentreManagerAsync(admin, centre);
         var id = (await ReadAsync<CentreDetail>(await admin.GetAsync($"{Centres}/{centre.Id}"))).Managers.Single().Id;
 
-        // An empty password keeps the current one.
+        // The password stays as it is: a new one is made by a reset, never typed here.
         var edited = await ReadAsync<CentreDetail>(await ManagerAsync(admin, HttpMethod.Put, centre, id,
-            new { fullName = " Sara ", email = "sara@x.test", phone = "01055556666", password = "" }));
+            new { fullName = " Sara ", email = "sara@x.test", phone = "01055556666" }));
         // The centre's first manager is its owner.
         Assert.Equal(new ManagerView(id, "Sara", "sara@x.test", "01055556666", true, IsOwner: true), Assert.Single(edited.Managers));
         Assert.Equal(HttpStatusCode.OK, await SignInAsync(centre, "sara@x.test", TestUsers.Password));
         Assert.Equal(HttpStatusCode.OK, await SignInAsync(centre, "01055556666", TestUsers.Password));
         Assert.NotEqual(HttpStatusCode.OK, await SignInAsync(centre, $"manager@{centre.Slug}.test", TestUsers.Password));
 
-        await ReadAsync<CentreDetail>(await ManagerAsync(admin, HttpMethod.Put, centre, id,
-            new { fullName = "Sara", email = "sara@x.test", password = "New-pass-456" }));
-        Assert.Equal(HttpStatusCode.OK, await SignInAsync(centre, "sara@x.test", "New-pass-456"));
-        Assert.NotEqual(HttpStatusCode.OK, await SignInAsync(centre, "sara@x.test", TestUsers.Password));
-
         var trail = await admin.GetAsync($"{Centres}/{centre.Id}/audit?area=platform");
         var body = await trail.Content.ReadAsStringAsync();
         trail.Dispose();
         Assert.Contains(AuditActions.ManagerUpdated, body, StringComparison.Ordinal);
-        Assert.DoesNotContain("New-pass-456", body, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -428,8 +423,6 @@ public sealed class PlatformTests(ApiFixture fixture)
             new { fullName = " ", email = "second@x.test" }), HttpStatusCode.BadRequest, "fullName"));
         Assert.Equal(["required"], await ErrorCodesAsync(await ManagerAsync(admin, HttpMethod.Put, centre, second.Id,
             new { fullName = "Second" }), HttpStatusCode.BadRequest, "email"));
-        Assert.Equal(["weak_password"], await ErrorCodesAsync(await ManagerAsync(admin, HttpMethod.Put, centre, second.Id,
-            new { fullName = "Changed", email = "changed@x.test", password = "short" }), HttpStatusCode.BadRequest, "password"));
 
         var detail = await ReadAsync<CentreDetail>(await admin.GetAsync($"{Centres}/{centre.Id}"));
         Assert.Contains(second, detail.Managers);

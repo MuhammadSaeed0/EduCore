@@ -1,7 +1,13 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { NewStaffInput, StaffDetailsInput, StaffTitle, StaffUser } from './models';
+import {
+  NewStaffInput,
+  StaffDetailsInput,
+  StaffTitle,
+  StaffUser,
+  TemporaryPassword,
+} from './models';
 
 /** The centre's staff accounts (managers only). */
 @Injectable({ providedIn: 'root' })
@@ -38,8 +44,9 @@ export class UsersApi {
     return this.http.put<StaffUser>(`/api/users/${id}/permissions`, { permissions });
   }
 
-  setPassword(id: number, password: string): Observable<StaffUser> {
-    return this.http.put<StaffUser>(`/api/users/${id}/password`, { password });
+  /** Makes a temporary password; the person chooses their own when they sign in with it. */
+  resetPassword(id: number): Observable<TemporaryPassword> {
+    return this.http.post<TemporaryPassword>(`/api/users/${id}/password`, null);
   }
 
   /** The owner only: makes a manager a master manager, or an ordinary one again. */

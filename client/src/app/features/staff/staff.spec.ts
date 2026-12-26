@@ -259,10 +259,10 @@ describe('staff page', () => {
     // Only one form is open at a time.
     button(el, 2, 'edit')!.click();
     await harness.fixture.whenStable();
-    button(el, 3, 'password')!.click();
+    button(el, 3, 'permissions')!.click();
     await harness.fixture.whenStable();
     expect(el.querySelector('form.edit')).toBeNull();
-    expect(el.querySelector('form.reset')).not.toBeNull();
+    expect(el.querySelector('form.permissions')).not.toBeNull();
   });
 
   it('deletes only after confirming, and says why an account must stay', async () => {
@@ -345,35 +345,76 @@ describe('staff page', () => {
     expect(el.querySelector('form.permissions')).not.toBeNull();
   });
 
-  it('gives an account a new temporary password', async () => {
-    const { harness, el } = await open();
-    button(el, 2, 'password')!.click();
-    await harness.fixture.whenStable();
-    expect(text(el, 'form.reset h3')).toBe('كلمة مرور مؤقتة جديدة لـ منى السيد');
+  describe('resetting a password', () => {
+    const panel = (el: Element) => el.querySelector('app-temporary-password');
 
-    el.querySelector<HTMLFormElement>('form.reset')!.dispatchEvent(new Event('submit'));
-    await harness.fixture.whenStable();
-    http.expectNone('/api/users/2/password');
-    expect(text(el, '#reset-password + app-field-errors')).toBe('هذا الحقل مطلوب.');
+    async function reset(password = 'abcd-2345-efgh') {
+      const { harness, el } = await open();
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      button(el, 2, 'password')!.click();
+      await harness.fixture.whenStable();
+      const post = http.expectOne('/api/users/2/password');
+      expect([post.request.method, post.request.body]).toEqual(['POST', null]);
+      post.flush({ password });
+      await harness.fixture.whenStable();
+      return { harness, el, ask };
+    }
 
-    type(el.querySelector<HTMLInputElement>('#reset-password')!, 'short');
-    el.querySelector<HTMLFormElement>('form.reset')!.dispatchEvent(new Event('submit'));
-    const weak = http.expectOne('/api/users/2/password');
-    expect([weak.request.method, weak.request.body]).toEqual(['PUT', { password: 'short' }]);
-    weak.flush(
-      { errors: { password: ['weak_password'] } },
-      { status: 400, statusText: 'Bad Request' },
-    );
-    await harness.fixture.whenStable();
-    expect(text(el, '#reset-password + app-field-errors')).toContain('كلمة المرور ضعيفة');
+    it('asks first, and sends nothing when the answer is no', async () => {
+      const { harness, el } = await open();
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
+      expect(button(el, 2, 'password')!.textContent!.trim()).toBe('إعادة تعيين كلمة المرور');
+      button(el, 2, 'password')!.click();
+      await harness.fixture.whenStable();
+      expect(ask.mock.calls[0][0]).toContain('منى السيد');
+      http.expectNone('/api/users/2/password');
+      expect(panel(el)).toBeNull();
+    });
 
-    type(el.querySelector<HTMLInputElement>('#reset-password')!, 'Temp-pass-2');
-    el.querySelector<HTMLFormElement>('form.reset')!.dispatchEvent(new Event('submit'));
-    http.expectOne('/api/users/2/password').flush(staff[1]);
-    http.expectOne('/api/users').flush(staff);
-    await harness.fixture.whenStable();
-    expect(el.querySelector('form.reset')).toBeNull();
-    expect(text(el, '[role=status]')).toBe('تم حفظ كلمة المرور المؤقتة لـ منى السيد.');
+    it('shows the temporary password once, until it is closed', async () => {
+      const { harness, el } = await reset();
+      expect(text(el, 'app-temporary-password h3')).toContain('منى السيد');
+      expect(text(el, 'app-temporary-password code')).toBe('abcd-2345-efgh');
+
+      panel(el)!.querySelector<HTMLButtonElement>('button.done')!.click();
+      await harness.fixture.whenStable();
+      expect(panel(el)).toBeNull();
+      expect(el.textContent).not.toContain('abcd-2345-efgh');
+    });
+
+    it('drops it when another form opens or another change runs', async () => {
+      const { harness, el } = await reset();
+      button(el, 3, 'edit')!.click();
+      await harness.fixture.whenStable();
+      expect(panel(el)).toBeNull();
+
+      button(el, 2, 'password')!.click();
+      await harness.fixture.whenStable();
+      http.expectOne('/api/users/2/password').flush({ password: 'wxyz-6789-stuv' });
+      await harness.fixture.whenStable();
+      expect(el.querySelector('form.edit')).toBeNull();
+      expect(text(el, 'app-temporary-password code')).toBe('wxyz-6789-stuv');
+
+      button(el, 3, 'active')!.click();
+      await harness.fixture.whenStable();
+      expect(panel(el)).toBeNull();
+      http.expectOne('/api/users/3/active').flush(staff[2]);
+      http.expectOne('/api/users').flush(staff);
+    });
+
+    it('says why the server refused', async () => {
+      const { harness, el } = await open();
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      button(el, 2, 'password')!.click();
+      await harness.fixture.whenStable();
+      http
+        .expectOne('/api/users/2/password')
+        .flush({ errors: { id: ['not_master'] } }, { status: 409, statusText: 'Conflict' });
+      await harness.fixture.whenStable();
+      expect(text(el, '[role=alert]')).toContain('للمدير الماستر فقط');
+      expect(panel(el)).toBeNull();
+      expect(button(el, 2, 'password')!.disabled).toBe(false);
+    });
   });
 
   const managers: StaffUser[] = [
@@ -613,7 +654,7 @@ describe('staff audit entries', () => {
     ).toBe('منى: من موظف إلى مدير');
     expect(auditActionName('settings.staff_deactivated')).toBe('إيقاف حساب');
     expect(auditActionName('settings.staff_reactivated')).toBe('تفعيل حساب');
-    expect(auditActionName('settings.staff_password_set')).toBe('كلمة مرور مؤقتة لحساب');
+    expect(auditActionName('settings.staff_password_set')).toBe('إعادة تعيين كلمة مرور حساب');
     expect(auditActionName('settings.staff_updated')).toBe('تعديل بيانات حساب');
     expect(
       describeAudit(

@@ -90,6 +90,7 @@ public static class AuditActions
     public const string DomainPrimarySet = "platform.domain_primary_set";
     public const string ManagerAdded = "platform.manager_added";
     public const string ManagerUpdated = "platform.manager_updated";
+    public const string ManagerPasswordSet = "platform.manager_password_set";
     public const string ManagerDeactivated = "platform.manager_deactivated";
     public const string ManagerReactivated = "platform.manager_reactivated";
     public const string ManagerRemoved = "platform.manager_removed";
@@ -100,6 +101,7 @@ public static class AuditActions
     /// <summary>The platform's own accounts (no centre): recorded in the platform's trail.</summary>
     public const string AccountAdded = "platform.account_added";
     public const string AccountUpdated = "platform.account_updated";
+    public const string AccountPasswordSet = "platform.account_password_set";
     public const string AccountDeactivated = "platform.account_deactivated";
     public const string AccountReactivated = "platform.account_reactivated";
     public const string AccountRemoved = "platform.account_removed";

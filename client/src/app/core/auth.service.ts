@@ -12,6 +12,8 @@ export interface CurrentUser {
   isPlatformAdmin: boolean;
   /** What the person may do; every key for a manager. For the screen only: the API checks each request. */
   permissions: string[];
+  /** Signed in with a password someone else gave them: they choose their own before anything else. */
+  mustChangePassword?: boolean;
   /** For a centre manager: the owner, a master manager or an ordinary one. */
   managerLevel?: 'owner' | 'master' | 'manager' | null;
   /** For a platform account: what it may do on the platform site (see {@link PlatformLevel}). */
@@ -133,6 +135,17 @@ export class AuthService {
   /** Forgets the local user, e.g. after the server answered 401. */
   signedOut(): void {
     this.setUser(null);
+  }
+
+  /**
+   * Whether the signed-in person must choose their own password first: cleared once they did, and
+   * set when the API refuses a request for it. The guards follow it from the next navigation.
+   */
+  setMustChangePassword(must: boolean): void {
+    const user = this.current();
+    if (user) {
+      this.setUser({ ...user, mustChangePassword: must });
+    }
   }
 
   private setUser(user: CurrentUser | null): void {

@@ -3,6 +3,7 @@ import {
   authGuard,
   guestGuard,
   managerGuard,
+  newPasswordGuard,
   permissionGuard,
   platformEditorGuard,
   platformSuperAdminGuard,
@@ -22,6 +23,12 @@ export const routes: Routes = [
     path: 'login',
     canActivate: [guestGuard],
     loadComponent: () => import('./pages/login/login.page').then((m) => m.LoginPage),
+  },
+  {
+    path: 'new-password',
+    canActivate: [newPasswordGuard],
+    loadComponent: () =>
+      import('./pages/new-password/new-password.page').then((m) => m.NewPasswordPage),
   },
   {
     // The platform administration site (platform hosts only).

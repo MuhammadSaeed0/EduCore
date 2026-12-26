@@ -55,4 +55,7 @@ public static class EduCoreClaims
     public const string CentreId = "educore:centre_id";
 
     public const string FullName = "educore:full_name";
+
+    /// <summary>Present while the person must choose their own password before anything else.</summary>
+    public const string MustChangePassword = "educore:must_change_password";
 }

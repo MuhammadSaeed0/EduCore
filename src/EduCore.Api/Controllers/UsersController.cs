@@ -45,9 +45,11 @@ public sealed class UsersController(StaffService staff) : EduCoreControllerBase
     public async Task<ActionResult<StaffView>> SetTitle(int id, StaffTitleInput request, CancellationToken cancellationToken) =>
         FromResult(await staff.SetTitleAsync(id, request, CurrentActor().UserId, cancellationToken));
 
-    [HttpPut("{id:int}/password")]
-    public async Task<ActionResult<StaffView>> SetPassword(int id, StaffPasswordInput request, CancellationToken cancellationToken) =>
-        FromResult(await staff.SetPasswordAsync(id, request, CurrentActor().UserId, cancellationToken));
+    /// <summary>The only time the temporary password is shown.</summary>
+    [HttpPost("{id:int}/password")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<TemporaryPassword>> ResetPassword(int id, CancellationToken cancellationToken) =>
+        FromResult(await staff.ResetPasswordAsync(id, CurrentActor().UserId, cancellationToken));
 }
 
 /// <summary>The centre's job titles for employees and what each may do. Managers only.</summary>

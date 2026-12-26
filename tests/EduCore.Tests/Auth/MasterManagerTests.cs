@@ -55,6 +55,7 @@ public sealed class MasterManagerTests(ApiFixture fixture)
 
     private async Task<BrowserSession> SignInAsync(string host, string login, string password)
     {
+        await fixture.KeepPasswordsAsync(host);
         var browser = new BrowserSession(fixture.Factory, host);
         using var response = await browser.LoginAsync(login, password);
         Assert.True(HttpStatusCode.OK == response.StatusCode, $"Sign-in as {login} failed: {response.StatusCode}");
@@ -121,7 +122,7 @@ public sealed class MasterManagerTests(ApiFixture fixture)
             plain.SendAsync(HttpMethod.Put, $"/api/users/{centre.OwnerId}/active", new { active = false })));
         var other = await ReadAsync<StaffView>(await AddAsync(owner, "01000000015", Roles.Manager, "Other Manager"), HttpStatusCode.Created);
         Assert.Equal([ErrorCodes.NotMaster], await ConflictAsync(
-            plain.SendAsync(HttpMethod.Put, $"/api/users/{other.Id}/password", new { password = "Other-pass-456" })));
+            plain.PostAsync($"/api/users/{other.Id}/password")));
         Assert.Equal([ErrorCodes.NotMaster], await ConflictAsync(plain.SendAsync(HttpMethod.Delete, $"/api/users/{other.Id}", null)));
     }
 

@@ -25,6 +25,7 @@ public sealed class SetupTests(ApiFixture fixture)
 
     private async Task<BrowserSession> SignInAsync(string host, string login)
     {
+        await fixture.KeepPasswordsAsync(host);
         var browser = new BrowserSession(fixture.Factory, host);
         using var response = await browser.LoginAsync(login, TestUsers.Password);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

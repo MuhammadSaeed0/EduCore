@@ -1190,6 +1190,16 @@ fieldset.schedules > button {
   margin-top: 0.5rem;
 }
 
+/* Who to ask for a new password; there is no e-mail or SMS to send one. */
+.card.login #forgot-help {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.card.login #forgot-help p {
+  margin: 0;
+}
+
 table.data {
   width: 100%;
   border-collapse: separate;

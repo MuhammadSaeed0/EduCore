@@ -46,6 +46,7 @@ public sealed class StaffTests(ApiFixture fixture)
 
     private async Task<BrowserSession> SignInAsync(string host, string login, string password)
     {
+        await fixture.KeepPasswordsAsync(host);
         var browser = new BrowserSession(fixture.Factory, host);
         using var response = await browser.LoginAsync(login, password);
         Assert.True(HttpStatusCode.OK == response.StatusCode, $"Sign-in as {login} failed: {response.StatusCode}");
@@ -200,25 +201,21 @@ public sealed class StaffTests(ApiFixture fixture)
     }
 
     [Fact]
-    public async Task A_new_temporary_password_replaces_the_old_one()
+    public async Task A_reset_password_replaces_the_old_one()
     {
         var centre = await CentreAsync();
         using var manager = centre.Manager;
         var added = await ReadAsync<StaffView>(await AddAsync(manager), HttpStatusCode.Created);
 
-        Assert.Contains(ErrorCodes.WeakPassword, await ErrorsAsync(
-            await manager.SendAsync(HttpMethod.Put, $"/api/users/{added.Id}/password", new { password = "short" }), "password"));
-        Assert.Contains(ErrorCodes.Required, await ErrorsAsync(
-            await manager.SendAsync(HttpMethod.Put, $"/api/users/{added.Id}/password", new { password = "" }), "password"));
         Assert.Equal(HttpStatusCode.OK, await SignInStatusAsync(centre.Host, "01000000005", Temporary));
 
-        await ReadAsync<StaffView>(await manager.SendAsync(HttpMethod.Put, $"/api/users/{added.Id}/password", new { password = "Another-pass-9" }));
+        var temporary = (await ReadAsync<TemporaryPassword>(await manager.PostAsync($"/api/users/{added.Id}/password"))).Password;
         Assert.Equal(HttpStatusCode.Unauthorized, await SignInStatusAsync(centre.Host, "01000000005", Temporary));
-        Assert.Equal(HttpStatusCode.OK, await SignInStatusAsync(centre.Host, "01000000005", "Another-pass-9"));
+        Assert.Equal(HttpStatusCode.OK, await SignInStatusAsync(centre.Host, "01000000005", temporary));
 
         var trail = await ReadAsync<PagedResult<AuditItem>>(await manager.GetAsync("/api/audit?area=settings"));
         Assert.Equal(AuditActions.StaffPasswordSet, trail.Items[0].Action);
-        Assert.DoesNotContain("Another-pass-9", trail.Items[0].Details ?? "", StringComparison.Ordinal);
+        Assert.DoesNotContain(temporary, trail.Items[0].Details ?? "", StringComparison.Ordinal);
     }
 
     [Fact]
@@ -304,7 +301,7 @@ public sealed class StaffTests(ApiFixture fixture)
         {
             (HttpMethod.Put, "/role", new { role = Roles.Employee }),
             (HttpMethod.Put, "/active", new { active = false }),
-            (HttpMethod.Put, "/password", new { password = "Another-pass-9" }),
+            (HttpMethod.Post, "/password", null),
             (HttpMethod.Put, "", new { fullName = "Someone", phone = "01000000009" }),
             (HttpMethod.Delete, "", null),
         })
@@ -378,7 +375,7 @@ public sealed class StaffTests(ApiFixture fixture)
             Assert.Equal([ErrorCodes.NotManager], await ErrorsAsync(
                 await other.SendAsync(HttpMethod.Put, $"/api/users/{centre.ManagerId}/active", new { active = false }), "id", HttpStatusCode.Conflict));
             Assert.Equal([ErrorCodes.NotManager], await ErrorsAsync(
-                await other.SendAsync(HttpMethod.Put, $"/api/users/{centre.ManagerId}/password", new { password = "Other-pass-456" }), "id", HttpStatusCode.Conflict));
+                await other.PostAsync($"/api/users/{centre.ManagerId}/password"), "id", HttpStatusCode.Conflict));
         }
 
         // The first manager is untouched, and no account was added.

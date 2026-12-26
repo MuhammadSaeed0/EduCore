@@ -1,7 +1,12 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { NewPlatformAccount, PlatformAccount, PlatformAccountInput } from './models';
+import {
+  NewPlatformAccount,
+  PlatformAccount,
+  PlatformAccountInput,
+  TemporaryPassword,
+} from './models';
 
 /** The platform's own accounts (platform site, accounts with full access only). */
 @Injectable({ providedIn: 'root' })
@@ -23,6 +28,11 @@ export class PlatformAccountsApi {
 
   setActive(id: number, active: boolean): Observable<PlatformAccount> {
     return this.http.put<PlatformAccount>(`${this.base}/${id}/active`, { active });
+  }
+
+  /** Makes a temporary password; the person chooses their own when they sign in with it. */
+  resetPassword(id: number): Observable<TemporaryPassword> {
+    return this.http.post<TemporaryPassword>(`${this.base}/${id}/password`, null);
   }
 
   /** Refused with `has_records` for an account that recorded something on the platform. */

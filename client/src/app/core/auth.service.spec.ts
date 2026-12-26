@@ -39,6 +39,19 @@ describe('AuthService', () => {
     expect(auth.isManager()).toBe(true);
   });
 
+  it('remembers that the person chose their own password', async () => {
+    const session = firstValueFrom(auth.session());
+    http
+      .expectOne('/api/auth/session')
+      .flush({ authenticated: true, user: { ...manager, mustChangePassword: true } });
+    await session;
+
+    auth.setMustChangePassword(false);
+
+    expect(auth.user()).toEqual({ ...manager, mustChangePassword: false });
+    expect((await firstValueFrom(auth.session()))!.mustChangePassword).toBe(false);
+  });
+
   it.each([
     ['owner', ['PlatformAdmin', 'PlatformSuperAdmin'], true, true, false],
     ['full', ['PlatformAdmin', 'PlatformSuperAdmin'], true, false, false],

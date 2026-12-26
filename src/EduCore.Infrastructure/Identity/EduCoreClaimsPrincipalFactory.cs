@@ -5,7 +5,10 @@ using Microsoft.Extensions.Options;
 
 namespace EduCore.Infrastructure.Identity;
 
-/// <summary>Adds the user's centre and display name to the sign-in cookie.</summary>
+/// <summary>
+/// Adds the user's centre and display name to the sign-in cookie, and whether they still have to
+/// choose their own password.
+/// </summary>
 internal sealed class EduCoreClaimsPrincipalFactory(
     UserManager<ApplicationUser> userManager,
     RoleManager<IdentityRole<int>> roleManager,
@@ -21,6 +24,11 @@ internal sealed class EduCoreClaimsPrincipalFactory(
         }
 
         identity.AddClaim(new Claim(EduCoreClaims.FullName, user.FullName));
+        if (user.MustChangePassword)
+        {
+            identity.AddClaim(new Claim(EduCoreClaims.MustChangePassword, "true"));
+        }
+
         return identity;
     }
 }

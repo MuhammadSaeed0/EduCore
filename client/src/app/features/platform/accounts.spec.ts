@@ -80,9 +80,10 @@ describe('platform accounts page', () => {
     expect(row(el, 1).querySelector('button')).toBeNull();
     expect(text(row(el, 1).querySelector('.why-not'))).toContain('صفحة تغيير كلمة المرور');
     for (const id of [2, 3, 4]) {
-      expect(row(el, id).querySelectorAll('button.edit, button.toggle, button.delete').length).toBe(
-        3,
-      );
+      expect(
+        row(el, id).querySelectorAll('button.edit, button.toggle, button.reset, button.delete')
+          .length,
+      ).toBe(4);
     }
     expect(text(row(el, 4).querySelector('button.toggle'))).toBe('تفعيل');
     // The owner gives full access too; the new account is view-only unless chosen.
@@ -192,7 +193,7 @@ describe('platform accounts page', () => {
     expect(text(form.querySelector('[role="alert"]'))).toContain('لم يعد لحسابك صلاحية كاملة');
   });
 
-  it('edits an account, keeping the password when it is left empty', async () => {
+  it('edits an account, which never touches its password', async () => {
     await signInAs('PlatformSuperAdmin');
     const { fixture, el } = await open();
     button(row(el, 3), 'تعديل').click();
@@ -203,6 +204,7 @@ describe('platform accounts page', () => {
     expect(el.querySelector<HTMLInputElement>('#edit-account-email')!.value).toBe(
       'user3@platform.test',
     );
+    expect(form.querySelector('input[type=password]')).toBeNull();
     expect(radio(el, 'edit-level', 'centres').checked).toBe(true);
     type(el.querySelector<HTMLInputElement>('#edit-account-name')!, 'حساب ثلاثة');
     radio(el, 'edit-level', 'viewer').click();
@@ -214,13 +216,48 @@ describe('platform accounts page', () => {
       fullName: 'حساب ثلاثة',
       email: 'user3@platform.test',
       level: 'viewer',
-      password: null,
     });
     put.flush({ ...account(3, 'viewer'), fullName: 'حساب ثلاثة' });
     http.expectOne(base).flush(ownerView);
     await fixture.whenStable();
     expect(el.querySelector('form.edit-account')).toBeNull();
     expect(text(el.querySelector('[role="status"]'))).toBe('تم حفظ حساب حساب ثلاثة.');
+  });
+
+  it('resets a password after confirmation, and shows the temporary one once', async () => {
+    await signInAs('PlatformSuperAdmin');
+    const { fixture, el } = await open();
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false);
+    button(row(el, 3), 'إعادة تعيين كلمة المرور').click();
+    await fixture.whenStable();
+    expect(ask.mock.calls[0][0]).toContain('حساب 3');
+    http.expectNone(`${base}/3/password`);
+
+    ask.mockResolvedValue(true);
+    button(row(el, 3), 'إعادة تعيين كلمة المرور').click();
+    await fixture.whenStable();
+    const post = http.expectOne(`${base}/3/password`);
+    expect([post.request.method, post.request.body]).toEqual(['POST', null]);
+    post.flush({ password: 'abcd-2345-efgh' });
+    await fixture.whenStable();
+    expect(text(el.querySelector('app-temporary-password h3'))).toContain('حساب 3');
+    expect(text(el.querySelector('app-temporary-password code'))).toBe('abcd-2345-efgh');
+
+    // Another account's form takes its place.
+    button(row(el, 2), 'تعديل').click();
+    await fixture.whenStable();
+    expect(el.querySelector('app-temporary-password')).toBeNull();
+    expect(el.textContent).not.toContain('abcd-2345-efgh');
+
+    // A refusal is worded for the platform, and shows no password.
+    button(row(el, 2), 'إعادة تعيين كلمة المرور').click();
+    await fixture.whenStable();
+    http
+      .expectOne(`${base}/2/password`)
+      .flush({ errors: { id: ['not_owner'] } }, { status: 409, statusText: 'Conflict' });
+    await fixture.whenStable();
+    expect(text(el.querySelector('.accounts-list ~ [role="alert"]'))).toContain('لمالك المنصة فقط');
+    expect(el.querySelector('app-temporary-password')).toBeNull();
   });
 
   it('stops an account after confirmation, and starts one again without asking', async () => {

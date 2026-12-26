@@ -58,11 +58,13 @@ public sealed class TeachersController(TeacherService teachers) : EduCoreControl
         int id, StaffActiveInput request, [FromServices] TeacherAccountService accounts, CancellationToken cancellationToken) =>
         FromResult(await accounts.SetActiveAsync(id, request, CurrentActor().UserId, cancellationToken));
 
-    [HttpPut("{id:int}/account/password")]
+    /// <summary>The only time the temporary password is shown.</summary>
+    [HttpPost("{id:int}/account/password")]
     [Authorize(Roles = Roles.Manager)]
-    public async Task<ActionResult<TeacherAccountView>> SetAccountPassword(
-        int id, StaffPasswordInput request, [FromServices] TeacherAccountService accounts, CancellationToken cancellationToken) =>
-        FromResult(await accounts.SetPasswordAsync(id, request, CurrentActor().UserId, cancellationToken));
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<TemporaryPassword>> ResetAccountPassword(
+        int id, [FromServices] TeacherAccountService accounts, CancellationToken cancellationToken) =>
+        FromResult(await accounts.ResetPasswordAsync(id, CurrentActor().UserId, cancellationToken));
 
     [HttpPut("{id:int}/account/phones")]
     [Authorize(Roles = Roles.Manager)]
