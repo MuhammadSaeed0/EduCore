@@ -266,6 +266,15 @@ public sealed class FeatureTests(ApiFixture fixture)
         typeof(StaffTitlesController),
         // A copy of the centre's own data is part of every plan: it is the centre's data.
         typeof(CentreExportController),
+        // The bell is core; the service leaves out the alerts of features the centre does not have.
+        typeof(AlertsController),
+        // A link shows the student's own report, core like the report in StudentsController, whose
+        // sections are left out when their feature is off.
+        typeof(ReportLinksController),
+        // Cancelled and make-up sessions are part of a group's schedule, core like the groups.
+        typeof(SessionChangesController),
+        // The home page's six months; the service leaves out the series of features that are off.
+        typeof(TrendController),
     ];
 
     [Fact]
