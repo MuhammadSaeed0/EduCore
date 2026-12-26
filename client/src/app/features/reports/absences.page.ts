@@ -1,6 +1,6 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ExportButtonComponent } from '../../shared/export-button';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, ParamMap, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { AttendanceApi } from '../../core/api/attendance.api';
 import { GroupsApi } from '../../core/api/groups.api';
@@ -169,15 +169,17 @@ import { ReportTabsComponent } from './report-tabs';
       </table>
     </div>
     <p class="muted absences-note">
-      يُحسب الغياب في المجموعات التي ما زال الطالب فيها فقط. المتتالي: حصتان أو أكثر متتاليتان بدون
-      عذر في نفس المجموعة.
+      يُحسب الغياب في المجموعات التي ما زال الطالب فيها فقط. المتتالي:
+      {{ sessions(report()?.consecutive ?? 2) }} أو أكثر بدون عذر وراء بعضها في نفس المجموعة.
     </p>
   `,
 })
 export class AbsencesPage implements OnInit, OnDestroy {
   private readonly api = inject(AttendanceApi);
   private readonly groupsApi = inject(GroupsApi);
+  private readonly route = inject(ActivatedRoute);
   private request: Subscription | null = null;
+  private address: Subscription | null = null;
 
   protected readonly thisMonth = inject(Clock).today().slice(0, 7);
   protected readonly minimums = [1, 2, 3, 4, 5];
@@ -196,6 +198,7 @@ export class AbsencesPage implements OnInit, OnDestroy {
       groupId: q.groupId,
       minAbsences: q.minAbsences,
       consecutiveOnly: q.consecutiveOnly || null,
+      consecutive: q.consecutive ?? null,
     };
   });
   protected readonly groups = signal<Group[]>([]);
@@ -206,10 +209,14 @@ export class AbsencesPage implements OnInit, OnDestroy {
       next: (groups) => this.groups.set(groups.filter((g) => g.isActive)),
       error: (error: unknown) => this.error.set(readApiFailure(error).general),
     });
-    this.load();
+    this.address = this.route.queryParamMap.subscribe((params) => {
+      this.query.update((q) => ({ ...q, ...linked(params) }));
+      this.load();
+    });
   }
 
   ngOnDestroy(): void {
+    this.address?.unsubscribe();
     this.request?.unsubscribe();
   }
 
@@ -247,6 +254,10 @@ export class AbsencesPage implements OnInit, OnDestroy {
     return countOf(count, 'students');
   }
 
+  protected sessions(count: number): string {
+    return countOf(count, 'sessions');
+  }
+
   protected monthName(month: string): string {
     return formatMonth(month);
   }
@@ -254,4 +265,12 @@ export class AbsencesPage implements OnInit, OnDestroy {
   protected date(value: string): string {
     return formatDate(value);
   }
+}
+
+/** `?consecutive=3`, from the bell: only those absent that many sessions in a row (2 to 10). */
+function linked(params: ParamMap): Partial<AbsenceQuery> {
+  const consecutive = Number(params.get('consecutive'));
+  return Number.isInteger(consecutive) && consecutive >= 2 && consecutive <= 10
+    ? { consecutive, consecutiveOnly: true }
+    : {};
 }

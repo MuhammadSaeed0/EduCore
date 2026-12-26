@@ -23,7 +23,8 @@ public static class BackupTables
 {
     /// <summary>
     /// Centre rows that are the platform's business, not the centre's: what the platform bills it,
-    /// the plan limits and switches the platform sets, and image bytes (the files themselves).
+    /// the plan limits and switches the platform sets, image bytes (the files themselves), and which
+    /// alerts each person has put away.
     /// </summary>
     private static readonly HashSet<Type> NotInCentreExport =
     [
@@ -32,6 +33,7 @@ public static class BackupTables
         typeof(CentreLimit),
         typeof(CentreFeature),
         typeof(CentreImage),
+        typeof(Domain.Alerts.AlertDismissal),
     ];
 
     /// <summary>Every table in the model (identity tables included), each once, in a stable order.</summary>

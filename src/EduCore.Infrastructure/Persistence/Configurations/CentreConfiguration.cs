@@ -14,6 +14,12 @@ internal sealed class CentreConfiguration : IEntityTypeConfiguration<Centre>
             "([SiblingDiscountKind] = 1 AND [SiblingDiscountValue] BETWEEN 1 AND 10000) OR " +
             "([SiblingDiscountKind] = 2 AND [SiblingDiscountValue] > 0)"));
 
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_Centres_AlertAbsencesInARow", "[AlertAbsencesInARow] BETWEEN 2 AND 10");
+            t.HasCheckConstraint("CK_Centres_AlertDueAfterDay", "[AlertDueAfterDay] BETWEEN 1 AND 28");
+        });
+
         builder.Property(c => c.Slug).HasMaxLength(Centre.SlugMaxLength).IsRequired();
         builder.Property(c => c.Name).HasMaxLength(Centre.NameMaxLength).IsRequired();
         builder.Property(c => c.Phone).HasMaxLength(Centre.PhoneMaxLength);

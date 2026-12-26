@@ -461,6 +461,8 @@ fieldset.schedules > button {
   gap: 1rem;
   position: sticky;
   top: 0;
+  /* Over the page, for the bell's panel. */
+  z-index: 2;
   height: 100vh;
   padding: 1.25rem 0.75rem 1rem;
   border-inline-end: 1px solid var(--sidebar-border);
@@ -497,6 +499,114 @@ fieldset.schedules > button {
 
 .sidebar .brand-text small {
   color: var(--sidebar-muted);
+}
+
+/* The bell beside the centre's name, and the panel it opens over the page. */
+.sidebar .brand-text {
+  flex: 1;
+}
+
+app-alert-bell {
+  flex: none;
+}
+
+.sidebar .bell {
+  position: relative;
+  justify-content: center;
+  width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0;
+  color: inherit;
+}
+
+.sidebar .bell:hover {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: inherit;
+}
+
+.bell-count {
+  position: absolute;
+  inset-block-start: 0.1rem;
+  inset-inline-end: 0.1rem;
+  min-width: 1.15rem;
+  padding: 0 0.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--danger);
+  color: var(--danger-contrast);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.15rem;
+  text-align: center;
+}
+
+.alert-panel {
+  position: fixed;
+  inset-block-start: 1rem;
+  inset-inline-start: calc(var(--sidebar-width) + 0.75rem);
+  z-index: 4;
+  display: grid;
+  gap: 0.5rem;
+  width: 24rem;
+  max-width: calc(100vw - 1.5rem);
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+}
+
+.alert-panel h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.alert-panel ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.alert-panel li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  padding-block: 0.65rem;
+}
+
+.alert-panel li + li {
+  border-top: 1px solid var(--border);
+}
+
+.alert-panel li a {
+  display: grid;
+  flex: 1;
+  gap: 0.15rem;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.alert-panel li a strong {
+  color: var(--link, var(--primary));
+  font-weight: 600;
+}
+
+.alert-panel li a:hover strong {
+  text-decoration: underline;
+}
+
+.alert-panel li a span {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.layout.topnav .alert-panel {
+  inset-block-start: 4rem;
+  inset-inline-start: 1.25rem;
 }
 
 /* The centre's mark when it has no logo: its initial on its own colour. */
@@ -847,6 +957,14 @@ fieldset.schedules > button {
   .layout.topnav .sidebar .brand {
     flex: 1;
     padding: 0;
+  }
+
+  .alert-panel,
+  .layout.topnav .alert-panel {
+    inset-block-start: 3.75rem;
+    inset-inline: 0.75rem;
+    width: auto;
+    max-height: calc(100vh - 8.5rem);
   }
 
   .sidebar .brand-mark {

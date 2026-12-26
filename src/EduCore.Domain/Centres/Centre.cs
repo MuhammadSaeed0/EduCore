@@ -44,6 +44,12 @@ public class Centre
     /// <summary>Every sibling gets the discount; otherwise from the second one on.</summary>
     public bool SiblingDiscountForAll { get; set; }
 
+    /// <summary>Absences in a row the bell tells about; null uses the default.</summary>
+    public int? AlertAbsencesInARow { get; set; }
+
+    /// <summary>The day of the month after which the bell tells about money still due for it; null uses the default.</summary>
+    public int? AlertDueAfterDay { get; set; }
+
     /// <summary>ISO 4217 currency code.</summary>
     public string Currency { get; set; } = "EGP";
 

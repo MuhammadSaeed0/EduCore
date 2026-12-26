@@ -925,6 +925,8 @@ export interface AbsenceQuery {
   groupId: number | null;
   minAbsences: number;
   consecutiveOnly: boolean;
+  /** Absences in a row that raise the flag; the server's own number (2) unless given. */
+  consecutive?: number;
 }
 
 /** The student's sessions in one group in the month. */

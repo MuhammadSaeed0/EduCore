@@ -98,6 +98,19 @@ describe('absence report', () => {
     return { harness, el: harness.routeNativeElement! };
   }
 
+  it('opens on the long runs the bell tells about', async () => {
+    await signInAs('Employee');
+    const harness = await RouterTestingHarness.create('/reports/absences?consecutive=3');
+    http.expectOne('/api/groups').flush(groups);
+    http
+      .expectOne(url('&minAbsences=2&consecutiveOnly=true&consecutive=3'))
+      .flush({ ...report, consecutive: 3 });
+    await harness.fixture.whenStable();
+    const el = harness.routeNativeElement!;
+    expect(el.querySelector<HTMLInputElement>('#absences-consecutive')!.checked).toBe(true);
+    expect(el.querySelector('.absences-note')!.textContent).toContain('3 حصص أو أكثر');
+  });
+
   const cell = (row: Element, name: string) => row.querySelector(`td.${name}`)!.textContent!.trim();
 
   it('lists the month’s absences with the guardian to call or message', async () => {

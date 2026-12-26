@@ -85,6 +85,9 @@ public static class DependencyInjection
         services.AddScoped<CentreManagerService>();
         services.AddScoped<BillingReportService>();
         services.AddScoped<TrendService>();
+        services.AddSingleton(sp => new Alerts.AlertCache(
+            sp.GetRequiredService<TimeProvider>(), TimeSpan.FromSeconds(configuration.GetValue("Alerts:CacheSeconds", 60))));
+        services.AddScoped<Alerts.AlertService>();
         services.AddScoped<ReminderService>();
         services.AddScoped<ReminderQueueService>();
         services.AddScoped<AbsenceReportService>();

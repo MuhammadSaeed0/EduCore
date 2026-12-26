@@ -82,6 +82,7 @@ The connection string is `ConnectionStrings:EduCore`. Development uses the Local
 | `Platform:Hosts` | Host names of the platform admin site (empty by default: no platform sign-in) |
 | `Security:LoginAttemptsPerMinute` | Sign-in attempts allowed per IP and host per minute (default 10) |
 | `Security:SharedReportsPerMinute` | Openings of shared report links allowed per IP and host per minute (default 120; the page and its data count together) |
+| `Alerts:CacheSeconds` | How long a centre's alerts are kept before they are worked out again (default 60, 0 for never) |
 | `OfflineCopies:PublicKey:X`, `:Y` | Public key the offline copies trust (built in; set only to try the page with another key, see [Offline copy](#offline-copy)) |
 
 Sign-in uses an HttpOnly cookie (`EduCore.Auth`). Unsafe requests need the `X-XSRF-TOKEN` header
@@ -396,6 +397,7 @@ throws on any update or delete of one.
 | --- | --- |
 | `payments` | `created`, `voided`, `refunded` (receipt number, amount, reason; for a refund also its date, method and month) |
 | `charges` | `generated` (month, how many), `discount_set` (charge, amount, reason), `sibling_discount_set` (the rule), `sibling_discount_student_set` (student, taken out or back in) |
+| `alerts` | `settings_set` (absences in a row, day of the month) |
 | `books` | `month_closed` (month), `month_reopened` (month, reason) |
 | `students` | student and group archived / restored (only when the state changes), enrollment ended, `report_link_created` and `report_link_revoked` (month), `session_cancelled`, `session_make_up_added` and `session_change_undone` (group, date, times, reason), `waiting_added` and `waiting_removed` (student, group, note) |
 | `settings` | `feature_set`, `password_changed`, branding, staff accounts (`staff_added`, `staff_role_set`, `staff_deactivated`, `staff_reactivated`, `staff_password_set`) |
@@ -752,6 +754,29 @@ below the students already there: nobody is removed, and nobody joins until ther
   taken off by hand. The order is not enforced: staff may enrol somebody else into a free seat.
 - In the client the group page offers "تسجيل" and "واتساب" for the first in line once a seat is
   free, and enrolling into a full group, there or on the student's page, offers the list instead.
+
+## Alerts
+
+The bell in the top bar tells the centre's staff what needs attention now. Nothing runs in the
+background: `GET /api/alerts` works the alerts out when asked (one set per centre, kept in memory
+for `Alerts:CacheSeconds`) and then leaves out what the person may not see or has dismissed.
+Teachers and the platform site have no bell.
+
+| Kind | Shown when | Who | Opens |
+| --- | --- | --- | --- |
+| `absences` | students missed N sessions in a row without an excuse this month (the absence report's own rule) | staff, `attendance` feature | `/reports/absences?consecutive=N` |
+| `money_due` | after day X, something is left of this month's charges | staff, `billing` feature | `/reports/overdue` |
+| `groups` | groups are full or have at most 2 seats left | staff | the group, or `/groups` |
+| `limits` | students, groups or staff accounts reached 80%, 90% or 100% of the centre's limit | managers | `/settings?tab=limits` |
+
+- N (2 to 10, default 3) and X (1 to 28, default 10) are `Centres.AlertAbsencesInARow` and
+  `AlertDueAfterDay`, null for the default. Managers change them with `PUT /api/alerts/settings`
+  (settings tab "التنبيهات").
+- `POST /api/alerts/{kind}/dismiss` with the `version` the person saw hides it for that person only
+  (`AlertDismissals`) until something new is in it: another student or a longer run, another group
+  or one that filled up, a higher band of a limit. What is due is dismissed for the whole month.
+  A version that has changed since is not dismissed. What went away is forgotten, so it is new if it
+  comes back.
 
 ## Exams
 

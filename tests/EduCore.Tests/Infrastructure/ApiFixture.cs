@@ -102,6 +102,8 @@ public sealed class ApiFixture : IAsyncLifetime
             web.UseSetting("Security:ExportsPerHour", "10000");
             web.UseSetting("Security:ListExportsPerHour", "10000");
             web.UseSetting("Security:SharedReportsPerMinute", "10000");
+            // The bell answers from the database each time; the minute it is kept has its own test.
+            web.UseSetting("Alerts:CacheSeconds", "0");
             web.UseSetting("OfflineCopies:PublicKey:X", OfflineKey.X);
             web.UseSetting("OfflineCopies:PublicKey:Y", OfflineKey.Y);
             web.ConfigureTestServices(services =>

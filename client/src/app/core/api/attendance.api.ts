@@ -30,6 +30,9 @@ export class AttendanceApi {
     if (query.consecutiveOnly) {
       params = params.set('consecutiveOnly', true);
     }
+    if (query.consecutive) {
+      params = params.set('consecutive', query.consecutive);
+    }
     return this.http.get<AbsenceReport>('/api/reports/absences', { params });
   }
 

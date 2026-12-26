@@ -50,6 +50,7 @@ export const actionNames: Record<string, string> = {
   'charges.discount_set': 'تعديل خصم',
   'charges.sibling_discount_set': 'تعديل خصم الإخوة',
   'charges.sibling_discount_student_set': 'خصم الإخوة لطالب',
+  'alerts.settings_set': 'تعديل إعدادات التنبيهات',
   'books.month_closed': 'إقفال شهر',
   'books.month_reopened': 'إعادة فتح شهر',
   'students.student_created': 'إضافة طالب',
@@ -333,6 +334,8 @@ function describe(item: AuditItem): string {
         : 'إلغاء خصم الإخوة';
     case 'charges.sibling_discount_student_set':
       return `${text(d['name'])}: ${d['excluded'] ? 'مستثنى من خصم الإخوة' : 'رجع لخصم الإخوة'}`;
+    case 'alerts.settings_set':
+      return `غياب ${count(d['absencesInARow'], 'ofSessions')} ورا بعض، والباقي من الاشتراكات بعد يوم ${text(d['dueAfterDay'])}`;
     case 'books.month_closed':
       return `شهر ${formatMonth(ref)}`;
     case 'books.month_reopened':

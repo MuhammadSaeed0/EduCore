@@ -7,6 +7,7 @@ import { Permission, PermissionKey } from '../core/permissions';
 import { ConfirmDialogComponent } from '../shared/confirm';
 import { platformLevelName, roleName } from '../shared/format';
 import { platformTitle } from '../core/site';
+import { AlertBellComponent } from './alert-bell';
 import { centreInitial } from '../core/branding';
 import { IconComponent, IconName } from '../shared/icon';
 import { ThemeService } from '../core/theme.service';
@@ -181,7 +182,14 @@ const teacherNavItems: NavItem[] = [
 /** Frame of the signed-in app: centre name, navigation, user and sign-out. */
 @Component({
   selector: 'app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, ConfirmDialogComponent, IconComponent],
+  imports: [
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    AlertBellComponent,
+    ConfirmDialogComponent,
+    IconComponent,
+  ],
   template: `
     <div class="layout" [class.topnav]="topNav()">
       <header class="sidebar">
@@ -197,6 +205,9 @@ const teacherNavItems: NavItem[] = [
               centres.isPlatform() ? 'كل السناتر على المنصة' : 'نظام إدارة السنتر'
             }}</small>
           </span>
+          @if (hasAlerts()) {
+            <app-alert-bell />
+          }
         </div>
 
         <nav
@@ -297,6 +308,11 @@ export class ShellComponent {
 
   protected initial(): string {
     return centreInitial(this.centres.centre()?.name ?? '');
+  }
+
+  /** The bell is for the centre's own staff: neither its teachers nor the platform. */
+  protected hasAlerts(): boolean {
+    return !this.centres.isPlatform() && !this.auth.isTeacher();
   }
 
   /**

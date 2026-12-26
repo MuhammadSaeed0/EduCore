@@ -216,6 +216,14 @@ describe('audit descriptions', () => {
     expect(
       describeAudit(
         entry({
+          action: 'alerts.settings_set',
+          details: JSON.stringify({ absencesInARow: 2, dueAfterDay: 15 }),
+        }),
+      ),
+    ).toBe('غياب حصتين ورا بعض، والباقي من الاشتراكات بعد يوم 15');
+    expect(
+      describeAudit(
+        entry({
           action: 'students.enrollment_ended',
           details: JSON.stringify({ studentName: 'سارة', leftOn: '2026-12-10' }),
         }),

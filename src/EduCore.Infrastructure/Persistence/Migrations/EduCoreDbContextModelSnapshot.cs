@@ -238,6 +238,47 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.ToTable("Teachers", (string)null);
                 });
 
+            modelBuilder.Entity("EduCore.Domain.Alerts.AlertDismissal", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("DismissedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<string>("Members")
+                        .IsRequired()
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(max)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_AlertDismissals_CentreId_Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("CentreId", "UserId", "Kind")
+                        .IsUnique();
+
+                    b.ToTable("AlertDismissals", (string)null);
+                });
+
             modelBuilder.Entity("EduCore.Domain.Attendance.AttendanceRecord", b =>
                 {
                     b.Property<int>("Id")
@@ -1119,6 +1160,12 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("nvarchar(300)");
 
+                    b.Property<int?>("AlertAbsencesInARow")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("AlertDueAfterDay")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2(0)");
 
@@ -1185,6 +1232,10 @@ namespace EduCore.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Centres", null, t =>
                         {
+                            t.HasCheckConstraint("CK_Centres_AlertAbsencesInARow", "[AlertAbsencesInARow] BETWEEN 2 AND 10");
+
+                            t.HasCheckConstraint("CK_Centres_AlertDueAfterDay", "[AlertDueAfterDay] BETWEEN 1 AND 28");
+
                             t.HasCheckConstraint("CK_Centres_SiblingDiscount", "([SiblingDiscountKind] IS NULL AND [SiblingDiscountValue] IS NULL) OR ([SiblingDiscountKind] = 1 AND [SiblingDiscountValue] BETWEEN 1 AND 10000) OR ([SiblingDiscountKind] = 2 AND [SiblingDiscountValue] > 0)");
                         });
                 });
@@ -2654,6 +2705,21 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("CentreId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EduCore.Domain.Alerts.AlertDismissal", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

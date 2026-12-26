@@ -102,6 +102,7 @@ public static class ExportNames
         ["charges.discount_set"] = "تعديل خصم",
         ["charges.sibling_discount_set"] = "تعديل خصم الإخوة",
         ["charges.sibling_discount_student_set"] = "خصم الإخوة لطالب",
+        ["alerts.settings_set"] = "تعديل إعدادات التنبيهات",
         ["books.month_closed"] = "إقفال شهر",
         ["books.month_reopened"] = "إعادة فتح شهر",
         ["students.student_created"] = "إضافة طالب",
