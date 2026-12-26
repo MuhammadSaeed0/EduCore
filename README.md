@@ -306,7 +306,8 @@ actions.
   the reminder's wording with its placeholders; a blank wording goes back to the default. Recorded
   as `platform.billing_settings_set`.
 
-View-only platform accounts see all of it, receipts included, and get none of the buttons.
+View-only platform accounts see the billing pages and the receipts, without the buttons. The
+settings, reads included, are for `PlatformSuperAdmin` only.
 
 ## Centre limits
 

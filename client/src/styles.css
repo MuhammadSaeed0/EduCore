@@ -2237,7 +2237,22 @@ tr.inline-edit td {
 
   /* As wide as the page: a hair inside it, or the edge cuts the frame. */
   .centre-receipt {
+    gap: 0.6rem;
     margin-inline: 1px;
+  }
+
+  /* A payment for a whole year of months still ends on its one page. */
+  .centre-receipt header {
+    margin-bottom: 0;
+  }
+
+  .centre-receipt dl.details {
+    row-gap: 0.3rem;
+  }
+
+  .centre-receipt table.data :is(th, td) {
+    height: auto;
+    padding-block: 0.4rem;
   }
 
   .layout,
