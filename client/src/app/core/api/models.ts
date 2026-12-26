@@ -938,6 +938,16 @@ export interface StudentMonthlyReport {
   money: ReportMoney | null;
 }
 
+/** The guardian's report as a link shows it: the same, without the ids of anything. */
+export interface SharedReport extends Omit<
+  StudentMonthlyReport,
+  'studentId' | 'attendance' | 'exams' | 'money'
+> {
+  attendance: Omit<ReportAttendance, 'groupId'>[] | null;
+  exams: Omit<ReportExam, 'examId'>[] | null;
+  money: (Omit<ReportMoney, 'lines'> & { lines: Omit<ReportCharge, 'chargeId'>[] }) | null;
+}
+
 /** Where a centre stands with the platform: 0 none, 1 active, 2 ending soon, 3 expired, 4 upcoming. */
 export type SubscriptionState = 0 | 1 | 2 | 3 | 4;
 

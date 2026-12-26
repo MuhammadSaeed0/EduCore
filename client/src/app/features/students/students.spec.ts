@@ -454,6 +454,26 @@ describe('student pages', () => {
       },
     ];
 
+    /** The report links that still open are asked for on a manager's screen only. */
+    function flushLinks(role: 'Manager' | 'Employee') {
+      const asked = http.match('/api/students/7/report-links');
+      expect(asked).toHaveLength(role === 'Manager' ? 1 : 0);
+      asked[0]?.flush([
+        {
+          id: 3,
+          month: '2026-11-01',
+          createdByName: 'المدير',
+          createdAtUtc: '2026-12-01T10:00:00Z',
+          expiresAtUtc: '2026-12-31T10:00:00Z',
+        },
+      ]);
+    }
+
+    it('shows managers the report links that still open', async () => {
+      const { el } = await openDetail('Manager');
+      expect(el.querySelector('app-report-links tbody')!.textContent).toContain('نوفمبر 2026');
+    });
+
     async function openDetail(role: 'Manager' | 'Employee', value: Student = student) {
       await signInAs(role);
       const harness = await RouterTestingHarness.create('/students/7');
@@ -462,6 +482,8 @@ describe('student pages', () => {
       http.expectOne('/api/students/7/attendance').flush(attendance);
       http.expectOne('/api/students/7/exams').flush(examResults);
       http.expectOne('/api/students/7/balance').flush(balance);
+      await harness.fixture.whenStable();
+      flushLinks(role);
       await harness.fixture.whenStable();
       return { harness, el: harness.routeNativeElement! };
     }
@@ -635,6 +657,7 @@ describe('student pages', () => {
       http.expectOne('/api/students/7/exams').flush(examResults);
       http.expectOne('/api/students/7/balance').flush({ ...balance, siblingDiscount });
       await harness.fixture.whenStable();
+      flushLinks(role);
       return { harness, el: harness.routeNativeElement! };
     }
 

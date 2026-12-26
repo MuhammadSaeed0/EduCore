@@ -4275,6 +4275,24 @@ button.theme-option[aria-pressed='true'] {
   white-space: pre-line;
 }
 
+/* The report opened from a guardian's link: the sheet alone, close to the edges on a phone. */
+.shared-report {
+  display: block;
+  max-width: 52rem;
+  margin-inline: auto;
+  padding: 1.5rem 1rem;
+}
+
+.shared-report h1 {
+  font-size: 1.35rem;
+}
+
+@media (max-width: 30rem) {
+  .shared-report {
+    padding: 0.75rem 0.5rem;
+  }
+}
+
 /* Laid out as printed (added on print): compact, then scaled to fit the page if still too tall. */
 .guardian-report.print-fit {
   gap: 3mm;

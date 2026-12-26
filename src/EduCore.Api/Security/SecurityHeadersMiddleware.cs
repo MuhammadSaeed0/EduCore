@@ -28,7 +28,12 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next)
 
             headers.XContentTypeOptions = "nosniff";
             headers.XFrameOptions = "DENY";
-            headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+            // A page whose address is itself a secret (a report link) sends no referrer at all.
+            if (string.IsNullOrEmpty(headers["Referrer-Policy"]))
+            {
+                headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+            }
+
             // The camera reads attendance cards at the door (own pages only); the rest stays off.
             headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=(), payment=()";
             headers["Cross-Origin-Opener-Policy"] = "same-origin";

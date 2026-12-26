@@ -1,24 +1,15 @@
 import { DOCUMENT } from '@angular/common';
-import {
-  Component,
-  ElementRef,
-  OnDestroy,
-  OnInit,
-  computed,
-  inject,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { formatScore } from '../../core/api/exams.api';
 import { StudentMonthlyReport } from '../../core/api/models';
+import { ReportLinksApi } from '../../core/api/report-links.api';
 import { StudentsApi } from '../../core/api/students.api';
-import { CentreService } from '../../core/centre.service';
-import { CardLabelsDirective } from '../../shared/card-labels';
 import { Clock } from '../../shared/clock';
-import { readApiFailure } from '../../shared/errors';
-import { formatDate, formatMoney, formatMonth } from '../../shared/format';
+import { failureText, readApiFailure } from '../../shared/errors';
+import { formatDate } from '../../shared/format';
 import { MonthPicker } from '../../shared/month-picker';
+import { ReportSheetComponent } from '../../shared/report-sheet';
+import { openWhatsApp } from '../../shared/whatsapp-reminder';
 
 /** The longest note the front desk may add before printing. */
 const noteMaxLength = 500;
@@ -34,7 +25,7 @@ const printableMm = { width: 210 - 24 - 2, height: 297 - 24 - 4 };
  */
 @Component({
   selector: 'app-student-report-page',
-  imports: [CardLabelsDirective, MonthPicker, RouterLink],
+  imports: [MonthPicker, ReportSheetComponent, RouterLink],
   template: `
     <div class="page-header no-print">
       <p><a [routerLink]="['/students', id]">العودة إلى الطالب</a></p>
@@ -45,9 +36,27 @@ const printableMm = { width: 210 - 24 - 2, height: 297 - 24 - 4 };
           label="شهر التقرير"
           (valueChange)="pickMonth($event)"
         />
+        <button
+          type="button"
+          class="secondary send-link"
+          (click)="send()"
+          [disabled]="!report() || sending()"
+        >
+          إرسال لولي الأمر
+        </button>
         <button type="button" (click)="print()" [disabled]="!report()">طباعة</button>
       </div>
     </div>
+
+    @if (sendError(); as message) {
+      <p class="status error no-print" role="alert">{{ message }}</p>
+    }
+    @if (sentUntil(); as until) {
+      <p class="status no-print link-sent" role="status">
+        واتساب مفتوح برسالة فيها رابط التقرير. الرابط يفتح هذا التقرير وحده بدون تسجيل دخول حتى
+        {{ until }}، ويمكن للمدير إيقافه من صفحة الطالب.
+      </p>
+    }
 
     @if (error(); as message) {
       <p class="status error" role="alert">{{ message }}</p>
@@ -55,7 +64,7 @@ const printableMm = { width: 210 - 24 - 2, height: 297 - 24 - 4 };
 
     @if (report(); as r) {
       <label class="report-note-field no-print">
-        ملاحظة لولي الأمر تظهر في الطباعة ولا تُحفظ
+        ملاحظة لولي الأمر تظهر في الطباعة فقط، ولا تُحفظ ولا تصل مع الرابط
         <textarea
           id="report-note"
           rows="2"
@@ -65,160 +74,14 @@ const printableMm = { width: 210 - 24 - 2, height: 297 - 24 - 4 };
         ></textarea>
       </label>
 
-      <article #sheet class="card receipt guardian-report" aria-labelledby="report-title">
-        <header>
-          @if (centre.centre()?.branding?.logoUrl; as logo) {
-            <img class="logo" [src]="logo" alt="" />
-          }
-          <p class="centre-name">{{ centre.centre()?.name }}</p>
-          @if (contact(); as line) {
-            <p class="contact">{{ line }}</p>
-          }
-          <h1 id="report-title">تقرير شهر {{ monthName(r.month) }}</h1>
-        </header>
-
-        <dl class="details">
-          <dt>الطالب</dt>
-          <dd class="student-name">{{ r.fullName }}</dd>
-          <dt>الصف</dt>
-          <dd>{{ r.gradeName }}</dd>
-          @if (r.guardianName) {
-            <dt>ولي الأمر</dt>
-            <dd>{{ r.guardianName }}</dd>
-          }
-        </dl>
-
-        @if (r.attendance; as rows) {
-          <section class="report-attendance" aria-labelledby="report-attendance-title">
-            <h2 id="report-attendance-title">الحضور</h2>
-            @if (rows.length) {
-              <table appCardLabels class="data compact">
-                <thead>
-                  <tr>
-                    <th scope="col">المجموعة</th>
-                    <th scope="col">حضر</th>
-                    <th scope="col">غاب</th>
-                    <th scope="col">بعذر</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (a of rows; track a.groupId) {
-                    <tr [attr.data-group]="a.groupId">
-                      <td class="phone-head">{{ a.groupName }}</td>
-                      <td class="present phone-meta">{{ a.present }}</td>
-                      <td class="absent phone-meta">{{ a.absent }}</td>
-                      <td class="excused phone-meta">{{ a.excused }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            } @else {
-              <p class="muted">لا توجد حصص في هذا الشهر.</p>
-            }
-          </section>
-        }
-
-        @if (r.exams; as exams) {
-          <section class="report-exams" aria-labelledby="report-exams-title">
-            <h2 id="report-exams-title">الامتحانات</h2>
-            @if (exams.length) {
-              <table appCardLabels class="data compact">
-                <thead>
-                  <tr>
-                    <th scope="col">التاريخ</th>
-                    <th scope="col">الامتحان</th>
-                    <th scope="col">المجموعة</th>
-                    <th scope="col">الدرجة</th>
-                    <th scope="col">متوسط المجموعة</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (x of exams; track x.examId) {
-                    <tr [attr.data-exam]="x.examId">
-                      <td class="phone-meta">{{ date(x.heldOn) }}</td>
-                      <td class="phone-head">{{ x.title }}</td>
-                      <td class="phone-meta">{{ x.groupName }}</td>
-                      <td class="score phone-key">
-                        {{ x.isAbsent ? 'غائب' : outOf(x.score ?? 0, x.maxScore) }}
-                      </td>
-                      <td class="average phone-meta">
-                        {{ x.average === null ? '—' : outOf(x.average, x.maxScore) }}
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            } @else {
-              <p class="muted">لا توجد امتحانات في هذا الشهر.</p>
-            }
-          </section>
-        }
-
-        @if (r.money; as money) {
-          <section class="report-money" aria-labelledby="report-money-title">
-            <h2 id="report-money-title">الحساب</h2>
-            @if (money.lines.length) {
-              <table appCardLabels class="data compact">
-                <thead>
-                  <tr>
-                    <th scope="col">المجموعة</th>
-                    <th scope="col">الاشتراك</th>
-                    <th scope="col">المدفوع</th>
-                    <th scope="col">الباقي</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (l of money.lines; track l.chargeId) {
-                    <tr [attr.data-charge]="l.chargeId">
-                      <td class="phone-head">{{ l.groupName }}</td>
-                      <td class="phone-meta">{{ amount(l.netPiasters) }}</td>
-                      <td class="phone-meta">{{ amount(l.paidPiasters) }}</td>
-                      <td class="phone-key">{{ amount(l.remainingPiasters) }}</td>
-                    </tr>
-                  }
-                </tbody>
-                @if (money.lines.length > 1) {
-                  <tfoot>
-                    <tr>
-                      <th scope="row">الإجمالي</th>
-                      <td>{{ amount(money.duePiasters) }}</td>
-                      <td>{{ amount(money.paidPiasters) }}</td>
-                      <td>{{ amount(money.remainingPiasters) }}</td>
-                    </tr>
-                  </tfoot>
-                }
-              </table>
-            } @else {
-              <p class="muted">لا يوجد اشتراك لهذا الشهر.</p>
-            }
-            <dl class="details money-totals">
-              @if (money.arrearsPiasters > 0) {
-                <dt>متأخرات من شهور سابقة</dt>
-                <dd class="arrears">{{ amount(money.arrearsPiasters) }}</dd>
-              }
-              <dt>المطلوب الآن</dt>
-              <dd class="owed">{{ amount(money.remainingPiasters + money.arrearsPiasters) }}</dd>
-            </dl>
-          </section>
-        }
-
-        @if (note().trim(); as text) {
-          <section class="report-note" aria-labelledby="report-note-title">
-            <h2 id="report-note-title">ملاحظة</h2>
-            <p>{{ text }}</p>
-          </section>
-        }
-
-        @if (centre.centre()?.branding?.receiptFooter; as footer) {
-          <p class="footer">{{ footer }}</p>
-        }
-      </article>
+      <app-report-sheet [report]="r" [note]="note()" />
     }
   `,
 })
 export class StudentReportPage implements OnInit, OnDestroy {
-  protected readonly centre = inject(CentreService);
   private readonly api = inject(StudentsApi);
+  private readonly linksApi = inject(ReportLinksApi);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly doc = inject(DOCUMENT);
@@ -230,11 +93,10 @@ export class StudentReportPage implements OnInit, OnDestroy {
   protected readonly report = signal<StudentMonthlyReport | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly note = signal('');
-  protected readonly contact = computed(() => {
-    const c = this.centre.centre();
-    return [c?.address, c?.phone].filter(Boolean).join(' · ');
-  });
-  private readonly sheet = viewChild<ElementRef<HTMLElement>>('sheet');
+  protected readonly sending = signal(false);
+  /** After WhatsApp opened with a link: until when it opens. */
+  protected readonly sentUntil = signal<string | null>(null);
+  protected readonly sendError = signal<string | null>(null);
   private pageStyle: HTMLStyleElement | null = null;
   private readonly fit = () => this.fitToPage();
   private readonly unfit = () => this.clearFit();
@@ -253,12 +115,34 @@ export class StudentReportPage implements OnInit, OnDestroy {
 
   protected pickMonth(month: string): void {
     this.month.set(month);
+    this.sentUntil.set(null);
+    this.sendError.set(null);
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { month },
       replaceUrl: true,
     });
     this.load();
+  }
+
+  /**
+   * Makes a read-only link for the month shown and opens WhatsApp with it. The server builds the
+   * message, and the staff member presses send there.
+   */
+  protected send(): void {
+    this.sendError.set(null);
+    this.sentUntil.set(null);
+    this.sending.set(true);
+    openWhatsApp(this.linksApi.create(this.id, this.month())).subscribe({
+      next: (message) => {
+        this.sending.set(false);
+        this.sentUntil.set(formatDate(message.expiresAtUtc.slice(0, 10)));
+      },
+      error: (error: unknown) => {
+        this.sending.set(false);
+        this.sendError.set(failureText(error));
+      },
+    });
   }
 
   protected print(): void {
@@ -274,7 +158,7 @@ export class StudentReportPage implements OnInit, OnDestroy {
    * it is not measured there and only the compact layout applies.
    */
   private fitToPage(): void {
-    const sheet = this.sheet()?.nativeElement;
+    const sheet = this.sheet();
     if (!sheet) {
       return;
     }
@@ -292,27 +176,15 @@ export class StudentReportPage implements OnInit, OnDestroy {
     }
   }
 
+  private sheet(): HTMLElement | null {
+    return this.host.nativeElement.querySelector('.guardian-report');
+  }
+
   private clearFit(): void {
-    const sheet = this.sheet()?.nativeElement;
+    const sheet = this.sheet();
     sheet?.classList.remove('print-fit');
     sheet?.style.removeProperty('width');
     sheet?.style.removeProperty('zoom');
-  }
-
-  protected monthName(value: string): string {
-    return formatMonth(value);
-  }
-
-  protected date(value: string): string {
-    return formatDate(value);
-  }
-
-  protected amount(piasters: number): string {
-    return formatMoney(piasters);
-  }
-
-  protected outOf(score: number, max: number): string {
-    return `${formatScore(score)} من ${formatScore(max)}`;
   }
 
   /** The month in the address when it is a real month up to this one, else this month. */

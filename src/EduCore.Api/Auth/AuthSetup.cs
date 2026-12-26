@@ -31,6 +31,12 @@ public sealed class SecurityOptions
 
     /// <summary>List exports to Excel each user may make in an hour, all lists together.</summary>
     public int ListExportsPerHour { get; set; } = 60;
+
+    /// <summary>
+    /// Requests for report links (the page and its data) allowed per client IP and host per minute.
+    /// Mobile networks put many guardians behind one address, so it is wider than sign-in's.
+    /// </summary>
+    public int SharedReportsPerMinute { get; set; } = 120;
 }
 
 public static class AuthSetup
@@ -38,6 +44,7 @@ public static class AuthSetup
     public const string LoginRateLimitPolicy = "login";
     public const string ExportRateLimitPolicy = "export";
     public const string ListExportRateLimitPolicy = "list-export";
+    public const string SharedReportRateLimitPolicy = "shared-report";
     public const string XsrfCookieName = "XSRF-TOKEN";
     public const string XsrfHeaderName = "X-XSRF-TOKEN";
 
@@ -109,6 +116,18 @@ public static class AuthSetup
             {
                 var limit = context.RequestServices
                     .GetRequiredService<Microsoft.Extensions.Options.IOptions<SecurityOptions>>().Value.LoginAttemptsPerMinute;
+                var key = $"{context.Connection.RemoteIpAddress}|{context.Request.Host.Host}";
+                return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = limit,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                });
+            });
+            options.AddPolicy(SharedReportRateLimitPolicy, context =>
+            {
+                var limit = context.RequestServices
+                    .GetRequiredService<Microsoft.Extensions.Options.IOptions<SecurityOptions>>().Value.SharedReportsPerMinute;
                 var key = $"{context.Connection.RemoteIpAddress}|{context.Request.Host.Host}";
                 return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
                 {

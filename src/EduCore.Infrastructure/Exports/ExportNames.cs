@@ -118,6 +118,8 @@ public static class ExportNames
         ["students.attendance_saved"] = "تسجيل الحضور",
         ["students.attendance_scanned"] = "حضور بالكارت",
         ["students.absence_reminder_sent"] = "تذكير بالغياب على واتساب",
+        ["students.report_link_created"] = "إرسال رابط تقرير شهري",
+        ["students.report_link_revoked"] = "إيقاف رابط تقرير شهري",
         ["settings.feature_set"] = "تغيير ميزة",
         ["settings.password_changed"] = "تغيير كلمة المرور",
         ["settings.branding_set"] = "تعديل شكل السنتر",

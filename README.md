@@ -81,6 +81,7 @@ The connection string is `ConnectionStrings:EduCore`. Development uses the Local
 | --- | --- |
 | `Platform:Hosts` | Host names of the platform admin site (empty by default: no platform sign-in) |
 | `Security:LoginAttemptsPerMinute` | Sign-in attempts allowed per IP and host per minute (default 10) |
+| `Security:SharedReportsPerMinute` | Openings of shared report links allowed per IP and host per minute (default 120; the page and its data count together) |
 | `OfflineCopies:PublicKey:X`, `:Y` | Public key the offline copies trust (built in; set only to try the page with another key, see [Offline copy](#offline-copy)) |
 
 Sign-in uses an HttpOnly cookie (`EduCore.Auth`). Unsafe requests need the `X-XSRF-TOKEN` header
@@ -396,7 +397,7 @@ throws on any update or delete of one.
 | `payments` | `created`, `voided`, `refunded` (receipt number, amount, reason; for a refund also its date, method and month) |
 | `charges` | `generated` (month, how many), `discount_set` (charge, amount, reason), `sibling_discount_set` (the rule), `sibling_discount_student_set` (student, taken out or back in) |
 | `books` | `month_closed` (month), `month_reopened` (month, reason) |
-| `students` | student and group archived / restored (only when the state changes), enrollment ended |
+| `students` | student and group archived / restored (only when the state changes), enrollment ended, `report_link_created` and `report_link_revoked` (month) |
 | `settings` | `feature_set`, `password_changed`, branding, staff accounts (`staff_added`, `staff_role_set`, `staff_deactivated`, `staff_reactivated`, `staff_password_set`) |
 | `platform` | centre created / updated, status, plan, domains, manager added, `manager_password_set`, `limit_set` (key, old, new); with no centre: `account_*` (`account_password_set` among them), `offline_key_set`, `offline_key_removed`, `offline_code_made` (customer, device, last day), `offline_codes_imported` (how many), `offline_package_set` (file name) |
 
@@ -783,6 +784,23 @@ are listed to be called.
   current month, for that student only: a family stays on the list until every student who owes was
   named in a reminder (`students[].reminded`). The log is the record; only that button also writes
   to the audit trail.
+
+### Report link for the guardian
+
+**إرسال لولي الأمر** on a student's monthly report makes a link and opens WhatsApp with it typed in.
+The guardian opens `/r/{token}` on the centre's own address, without an account, and sees that
+student's report for that month only.
+
+- `POST /api/students/{id}/report-links?month=yyyy-MM` (staff) answers with the message and the
+  number; a student without a guardian's mobile is refused (`no_mobile`) and no link is made.
+- `GET /api/students/{id}/report-links` and `DELETE …/{linkId}` (managers) list the open links and
+  stop one, from the student's page.
+- `GET /api/shared-reports/{token}` (anonymous) returns the report without any ids. An unknown,
+  stopped, expired or other centre's token all answer the same 404.
+- The token is 32 random bytes and works for 30 days (`ReportLinkService.DaysOpen`). The report is
+  the live one, not a copy: a later payment shows in it. Every press makes a new link.
+- The page and its data are `no-store`, `noindex` and `Referrer-Policy: no-referrer`, and rate
+  limited by `Security:SharedReportsPerMinute`.
 
 ### Setup checklist
 

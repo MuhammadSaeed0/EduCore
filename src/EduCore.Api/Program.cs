@@ -2,6 +2,7 @@ using EduCore.Api.Auth;
 using EduCore.Api.Backups;
 using EduCore.Api.Development;
 using EduCore.Api.Platform;
+using EduCore.Api.Reports;
 using EduCore.Api.Security;
 using EduCore.Api.Tenancy;
 using EduCore.Infrastructure;
@@ -64,6 +65,8 @@ app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapControllers();
+// The guardian's read-only report link.
+app.MapSharedReportPage();
 
 // Unknown API routes return 404 instead of falling through to the Angular shell.
 app.MapFallback("/api/{*path}", () => Results.NotFound()).AllowAnonymous();

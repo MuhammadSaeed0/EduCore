@@ -53,6 +53,7 @@ public sealed class TenantIsolationApiTests(ApiFixture fixture)
     [InlineData("/api/groups/{group}/sessions/2026-09-05")]
     [InlineData("/api/students/{student}/attendance")]
     [InlineData("/api/students/{student}/balance")]
+    [InlineData("/api/students/{student}/report-links")]
     [InlineData("/api/charges/{charge}")]
     [InlineData("/api/payments/{payment}")]
     public async Task Other_centres_rows_are_not_found_by_id(string template)

@@ -31,6 +31,12 @@ export const routes: Routes = [
       import('./pages/new-password/new-password.page').then((m) => m.NewPasswordPage),
   },
   {
+    // A student's monthly report from the link sent to the guardian: no sign-in, outside the site.
+    path: 'r/:token',
+    loadComponent: () =>
+      import('./pages/shared-report/shared-report.page').then((m) => m.SharedReportPage),
+  },
+  {
     // The platform administration site (platform hosts only).
     path: '',
     canMatch: [siteMatch('platform')],

@@ -60,6 +60,8 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
 
     public DbSet<Student> Students => Set<Student>();
 
+    public DbSet<ReportLink> ReportLinks => Set<ReportLink>();
+
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
 
     public DbSet<GroupSession> GroupSessions => Set<GroupSession>();

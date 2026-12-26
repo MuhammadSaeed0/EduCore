@@ -32,6 +32,7 @@ import {
 } from '../../shared/format';
 import { siblingDiscountValue } from '../../shared/sibling-discount';
 import { DateInput } from '../../shared/date-input';
+import { ReportLinksComponent } from './report-links';
 import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/whatsapp-reminder';
 
 /** One student: details, guardian, groups, account and attendance; enroll in or leave groups. */
@@ -42,6 +43,7 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
     DateInput,
     RouterLink,
     EndEnrollmentComponent,
+    ReportLinksComponent,
     WhatsAppReminderComponent,
   ],
   template: `
@@ -419,6 +421,10 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
             </tbody>
           </table>
         </section>
+      }
+
+      @if (auth.isManager()) {
+        <app-report-links [studentId]="s.id" />
       }
     }
   `,

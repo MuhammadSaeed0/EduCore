@@ -101,6 +101,7 @@ public sealed class ApiFixture : IAsyncLifetime
             web.UseSetting("Security:LoginAttemptsPerMinute", "10000");
             web.UseSetting("Security:ExportsPerHour", "10000");
             web.UseSetting("Security:ListExportsPerHour", "10000");
+            web.UseSetting("Security:SharedReportsPerMinute", "10000");
             web.UseSetting("OfflineCopies:PublicKey:X", OfflineKey.X);
             web.UseSetting("OfflineCopies:PublicKey:Y", OfflineKey.Y);
             web.ConfigureTestServices(services =>

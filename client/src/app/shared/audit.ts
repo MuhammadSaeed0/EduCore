@@ -65,6 +65,8 @@ export const actionNames: Record<string, string> = {
   'students.attendance_saved': 'تسجيل الحضور',
   'students.attendance_scanned': 'حضور بالكارت',
   'students.absence_reminder_sent': 'تذكير بالغياب على واتساب',
+  'students.report_link_created': 'إرسال رابط تقرير شهري',
+  'students.report_link_revoked': 'إيقاف رابط تقرير شهري',
   'settings.feature_set': 'تغيير ميزة',
   'settings.password_changed': 'تغيير كلمة المرور',
   'settings.branding_set': 'تعديل شكل السنتر',
@@ -280,6 +282,9 @@ function describe(item: AuditItem): string {
       return `${text(d['fullName'])}، المستحق ${money(d['remainingPiasters'])}`;
     case 'students.absence_reminder_sent':
       return `${text(d['fullName'])}، غياب ${countOf(Number(d['absent']), 'sessions')} بدون عذر في ${formatMonth(text(d['month']))}`;
+    case 'students.report_link_created':
+    case 'students.report_link_revoked':
+      return `${text(d['fullName'])}، ${formatMonth(text(d['month']))}`;
     case 'settings.list_exported':
       return `قائمة ${exportListNames[text(d['list'])] ?? text(d['list'])}، عدد الصفوف ${text(d['rows'])}`;
     case 'settings.reminder_template_set':
