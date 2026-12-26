@@ -133,6 +133,19 @@ describe('unknown and unavailable addresses', () => {
     ]);
   });
 
+  it('closes a teacher’s screens, but not their password, when the plan has no teacher accounts', async () => {
+    useCentre(allFeatures.filter((f) => f !== Feature.teacherAccounts));
+    await signInAs('Teacher');
+    const { harness, el } = await open('/groups');
+    expect(TestBed.inject(Location).path()).toBe('/groups');
+    expect(landed()).toBe('unavailable');
+    expect(el.querySelector('h1')!.textContent).toContain('حسابات المدرسين');
+    await harness.navigateByUrl('/exams/4');
+    expect(landed()).toBe('unavailable');
+    await harness.navigateByUrl('/password');
+    expect(landed()).toBe('password');
+  });
+
   it('tells an employee who can switch the feature on, without reading the plan', async () => {
     useCentre(allFeatures.filter((f) => f !== Feature.exams));
     await signInAs('Employee');

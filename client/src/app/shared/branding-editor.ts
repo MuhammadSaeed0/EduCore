@@ -31,6 +31,7 @@ import {
   BrandingTokens,
   LoginStyle,
   contrast,
+  emptyTokens,
   isReadable,
   styleText,
   textOn,
@@ -39,7 +40,7 @@ import {
 import { CentreService } from '../core/centre.service';
 import { PlatformBrandingService } from '../core/platform-branding.service';
 import { Feature } from '../core/features';
-import { Theme, ThemeService, isThemeId, themes } from '../core/theme.service';
+import { Theme, ThemeService, defaultThemeId, isThemeId, themes } from '../core/theme.service';
 import { AppIconDrawer } from '../core/app-icons';
 import { BrandingPreviewComponent } from './branding-preview';
 import { FieldErrors, errorMessage, readApiFailure } from './errors';
@@ -107,6 +108,15 @@ function draftsOf(s: BrandingSettings): Drafts {
     },
   };
 }
+
+/** What the pages show while the centre's own look is off: the design, not the choices kept for later. */
+const designAlone = (s: BrandingSettings): BrandingSettings => ({
+  ...s,
+  primaryColor: null,
+  density: 1,
+  tokens: emptyTokens,
+  themes: { ...s.themes, default: defaultThemeId },
+});
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -178,6 +188,12 @@ function ownLookCleared(s: BrandingSettings): BrandingInput {
               </button>
             }
           </div>
+
+          @if (!s.lookEnabled) {
+            <p class="muted look-note">
+              ألوان السنتر وخطوطه وتصميماته متاحة من الخطة المتوسطة، ما دامت ميزتها مفعلة.
+            </p>
+          }
 
           <div class="branding-grid">
             <div
@@ -931,6 +947,12 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
         { id: 'shape', label: 'الحواف والكثافة' },
       ];
     }
+    if (this.settings()?.lookEnabled === false) {
+      return [
+        { id: 'logo', label: 'الشعار' },
+        { id: 'general', label: 'التخطيط والدخول' },
+      ];
+    }
     return [
       { id: 'themes', label: 'الثيمات الجاهزة' },
       { id: 'colors', label: 'الألوان الأساسية' },
@@ -1446,9 +1468,13 @@ export class BrandingEditorComponent implements OnInit, OnDestroy {
     }
   }
 
-  private show(settings: BrandingSettings): void {
+  private show(saved: BrandingSettings): void {
+    const settings = saved.lookEnabled ? saved : designAlone(saved);
     this.settings.set(settings);
     this.draft.set(draftsOf(settings));
+    if (!this.tabs().some((t) => t.id === this.current())) {
+      this.current.set(this.tabs()[0].id);
+    }
   }
 
   /** On the centre's own site, reload the centre so the new look applies at once. */

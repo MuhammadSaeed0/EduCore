@@ -22,7 +22,8 @@ import { StudentDetailPage } from './student-detail.page';
 import { StudentFormPage } from './student-form.page';
 import { StudentsPage } from './students.page';
 import { StudentExamItem } from '../../core/api/exams.api';
-import { useCentre } from '../../testing/centre';
+import { Feature } from '../../core/features';
+import { allFeatures, useCentre } from '../../testing/centre';
 
 const grades = [
   { id: 10, name: 'الصف الأول الثانوي', sortOrder: 10, isActive: true },
@@ -472,6 +473,31 @@ describe('student pages', () => {
     it('shows managers the report links that still open', async () => {
       const { el } = await openDetail('Manager');
       expect(el.querySelector('app-report-links tbody')!.textContent).toContain('نوفمبر 2026');
+    });
+
+    it('asks for no report links when the plan does not have them', async () => {
+      useCentre(allFeatures.filter((f) => f !== Feature.reportLink));
+      await signInAs('Manager');
+      const harness = await RouterTestingHarness.create('/students/7');
+      http.expectOne('/api/students/7').flush(student);
+      http.match(() => true);
+      await harness.fixture.whenStable();
+      expect(harness.routeNativeElement!.querySelector('app-report-links')).toBeNull();
+      http.expectNone('/api/students/7/report-links');
+    });
+
+    it('just says the group is full when the plan has no waiting lists', async () => {
+      useCentre(allFeatures.filter((f) => f !== Feature.waitingList));
+      const { harness, el } = await openDetail('Employee');
+      choose(el.querySelector<HTMLSelectElement>('#enroll-group')!, 'فيزياء أولى · منى حسن');
+      await harness.fixture.whenStable();
+      el.querySelector('form')!.dispatchEvent(new Event('submit'));
+      http
+        .expectOne('/api/groups/6/enrollments')
+        .flush({ errors: { groupId: ['group_full'] } }, { status: 409, statusText: 'Conflict' });
+      await harness.fixture.whenStable();
+      expect(el.textContent).toContain('المجموعة مكتملة، ولا يوجد فيها مكان حاليًا.');
+      expect(el.querySelector('app-join-waiting')).toBeNull();
     });
 
     async function openDetail(role: 'Manager' | 'Employee', value: Student = student) {

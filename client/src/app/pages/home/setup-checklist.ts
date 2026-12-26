@@ -37,7 +37,7 @@ const steps: Record<SetupStepKey, StepView> = {
     link: '/students/new',
   },
   branding: {
-    title: 'شعار السنتر أو لونه',
+    title: 'شعار السنتر وشكله',
     hint: 'يظهر في الصفحات والإيصالات.',
     link: '/settings',
     query: { tab: 'branding' },

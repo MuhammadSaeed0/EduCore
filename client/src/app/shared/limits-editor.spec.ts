@@ -9,8 +9,15 @@ describe('LimitsEditorComponent', () => {
   let http: HttpTestingController;
 
   const limits: LimitState[] = [
-    { key: 'students', name: 'الطلاب', usage: 3, value: 5, isUnlimited: false },
-    { key: 'teachers', name: 'المدرسون', usage: 7, value: null, isUnlimited: true },
+    { key: 'students', name: 'الطلاب', usage: 3, value: 5, isUnlimited: false, planValue: 150 },
+    {
+      key: 'teachers',
+      name: 'المدرسون',
+      usage: 7,
+      value: null,
+      isUnlimited: true,
+      planValue: null,
+    },
   ];
 
   beforeEach(() => {
@@ -52,6 +59,12 @@ describe('LimitsEditorComponent', () => {
     expect(el(fixture).querySelector('input')).toBeNull();
     expect(el(fixture).querySelector('.save-row')).toBeNull();
     expect(el(fixture).textContent).toContain('تحددها إدارة المنصة');
+  });
+
+  it('tells the platform what the plan sets by itself', async () => {
+    const fixture = await render(4);
+    expect(row(fixture, 'students').textContent).toContain('حد الخطة 150');
+    expect(row(fixture, 'teachers').textContent).not.toContain('حد الخطة');
   });
 
   it('lets the platform change a limit and make another unlimited', async () => {

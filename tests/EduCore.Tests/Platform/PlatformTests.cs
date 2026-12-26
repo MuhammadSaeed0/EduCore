@@ -522,10 +522,10 @@ public sealed class PlatformTests(ApiFixture fixture)
         using var manager = await CentreManagerAsync(admin, centre);
 
         var list = await ReadAsync<CentreFeatures>(await manager.GetAsync("/api/features"));
-        Assert.Equal([FeatureKeys.AdvancedBranding, FeatureKeys.TeacherPayroll], list.Features.Where(f => !f.InPlan).Select(f => f.Key).Order());
-        // What it adds starts off, like everything above the basic plan.
-        Assert.Equal([FeatureKeys.Attendance, FeatureKeys.AuditLog, FeatureKeys.Billing, FeatureKeys.MonthlyReport],
-            list.Features.Where(f => f.IsEnabled).Select(f => f.Key).Order());
+        Assert.Equal([FeatureKeys.AdvancedBranding, FeatureKeys.AuditLog, FeatureKeys.TeacherPayroll], list.Features.Where(f => !f.InPlan).Select(f => f.Key).Order());
+        // Exams and expenses wait for the centre to switch them on; the rest works from the first day.
+        Assert.Equal([FeatureKeys.Exams, FeatureKeys.Expenses, FeatureKeys.ThemeSwitcher],
+            list.Features.Where(f => f.InPlan && !f.IsEnabled).Select(f => f.Key).Order());
 
         foreach (var key in new[] { FeatureKeys.Exams, FeatureKeys.Expenses })
         {

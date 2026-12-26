@@ -62,7 +62,8 @@ public static class LimitKeys
 }
 
 /// <summary>A limit as the screens show it. <see cref="Value"/> is null while unlimited.</summary>
-public sealed record LimitState(string Key, string Name, int Usage, int? Value, bool IsUnlimited);
+/// <param name="PlanValue">What the centre's plan sets by itself; null where it sets nothing.</param>
+public sealed record LimitState(string Key, string Name, int Usage, int? Value, bool IsUnlimited, int? PlanValue = null);
 
 public sealed record LimitInput(string? Key, int? Value, bool IsUnlimited);
 
@@ -70,41 +71,50 @@ public sealed record LimitsInput(IReadOnlyList<LimitInput>? Limits);
 
 /// <summary>
 /// The centre's caps on what it creates, checked on the server in each create path before the
-/// insert. Only the platform sets them (through a scope bound to the centre); the centre reads them.
-/// Editing and deleting are never limited, and a cap below the current usage deletes nothing.
+/// insert, and before an archived student or a stopped staff account comes back. They come from its
+/// plan (<see cref="PlanLimits"/>) unless the platform sets its own through a scope bound to the
+/// centre; the centre reads them. Editing and deleting are never limited, and a cap below the
+/// current usage deletes nothing.
 /// </summary>
 public sealed class LimitService(EduCoreDbContext db, ITenantContext tenant, AuditLog audit)
 {
     /// <summary>Every limit with the centre's usage next to it.</summary>
     public async Task<IReadOnlyList<LimitState>> ListAsync(CancellationToken cancellationToken = default)
     {
-        var rows = await db.CentreLimits.AsNoTracking().ToDictionaryAsync(l => l.Key, cancellationToken);
+        var plan = await PlanAsync(cancellationToken);
+        var rows = await db.CentreLimits.AsNoTracking()
+            .ToDictionaryAsync(l => l.Key, l => new OwnLimit(l.Value, l.IsUnlimited), cancellationToken);
         var list = new List<LimitState>(LimitKeys.All.Count);
         foreach (var definition in LimitKeys.All)
         {
             var usage = await definition.Usage(db, tenant.CentreId, cancellationToken);
-            var row = rows.GetValueOrDefault(definition.Key);
-            var unlimited = row is null || row.IsUnlimited;
-            list.Add(new LimitState(definition.Key, definition.Name, usage, unlimited ? null : row!.Value, unlimited));
+            var cap = plan.Cap(definition.Key, rows.GetValueOrDefault(definition.Key));
+            list.Add(new LimitState(definition.Key, definition.Name, usage, cap, cap is null, plan.Default(definition.Key)));
         }
 
         return list;
+    }
+
+    /// <summary>The cap on <paramref name="key"/> now; null while unlimited.</summary>
+    public async Task<int?> CapAsync(string key, CancellationToken cancellationToken = default)
+    {
+        var own = await db.CentreLimits.AsNoTracking()
+            .Where(l => l.Key == key)
+            .Select(l => new OwnLimit(l.Value, l.IsUnlimited))
+            .FirstOrDefaultAsync(cancellationToken);
+        return (await PlanAsync(cancellationToken)).Cap(key, own);
     }
 
     /// <summary>How many more records of <paramref name="key"/> fit; null while unlimited.</summary>
     public async Task<int?> RoomAsync(string key, CancellationToken cancellationToken = default)
     {
         var definition = LimitKeys.Find(key) ?? throw new ArgumentException($"Unknown limit '{key}'.", nameof(key));
-        var row = await db.CentreLimits.AsNoTracking()
-            .Where(l => l.Key == key)
-            .Select(l => new { l.Value, l.IsUnlimited })
-            .FirstOrDefaultAsync(cancellationToken);
-        if (row is null || row.IsUnlimited)
+        if (await CapAsync(key, cancellationToken) is not { } cap)
         {
             return null;
         }
 
-        return Math.Max(0, row.Value - await definition.Usage(db, tenant.CentreId, cancellationToken));
+        return Math.Max(0, cap - await definition.Usage(db, tenant.CentreId, cancellationToken));
     }
 
     /// <summary>
@@ -119,25 +129,21 @@ public sealed class LimitService(EduCoreDbContext db, ITenantContext tenant, Aud
         }
 
         var definition = LimitKeys.Find(key) ?? throw new ArgumentException($"Unknown limit '{key}'.", nameof(key));
-        var row = await db.CentreLimits.AsNoTracking()
-            .Where(l => l.Key == key)
-            .Select(l => new { l.Value, l.IsUnlimited })
-            .FirstOrDefaultAsync(cancellationToken);
-        if (row is null || row.IsUnlimited)
+        if (await CapAsync(key, cancellationToken) is not { } cap)
         {
             return null;
         }
 
         var usage = await definition.Usage(db, tenant.CentreId, cancellationToken);
-        if (usage + adding <= row.Value)
+        if (usage + adding <= cap)
         {
             return null;
         }
 
-        var message = $"وصلت للحد المسموح: {Arabic(row.Value)} {definition.Unit}.";
+        var message = $"وصلت للحد المسموح: {Arabic(cap)} {definition.Unit}.";
         if (adding > 1)
         {
-            var left = Math.Max(0, row.Value - usage);
+            var left = Math.Max(0, cap - usage);
             message += $" المطلوب إضافة {Arabic(adding)} والمتبقي {Arabic(left)} فقط، فلم يُضف شيء.";
         }
 
@@ -181,28 +187,40 @@ public sealed class LimitService(EduCoreDbContext db, ITenantContext tenant, Aud
             return Result<IReadOnlyList<LimitState>>.Invalid(errors);
         }
 
+        var plan = await PlanAsync(cancellationToken);
         var rows = await db.CentreLimits.ToDictionaryAsync(l => l.Key, cancellationToken);
         foreach (var limit in limits)
         {
             var row = rows.GetValueOrDefault(limit.Key!);
-            var oldUnlimited = row is null || row.IsUnlimited;
-            var oldValue = oldUnlimited ? (int?)null : row!.Value;
+            var oldValue = plan.Cap(limit.Key!, row is null ? null : new OwnLimit(row.Value, row.IsUnlimited));
             var newValue = limit.IsUnlimited ? (int?)null : limit.Value;
+            if (newValue == plan.Default(limit.Key!))
+            {
+                // What the plan sets anyway: the centre follows its plan again, whichever it moves to.
+                if (row is not null)
+                {
+                    db.CentreLimits.Remove(row);
+                }
+            }
+            else if (oldValue != newValue)
+            {
+                if (row is null)
+                {
+                    row = new CentreLimit { Key = limit.Key! };
+                    db.CentreLimits.Add(row);
+                }
+
+                row.IsUnlimited = limit.IsUnlimited;
+                row.Value = limit.Value ?? 0;
+                row.UpdatedByUserId = actorUserId;
+                row.UpdatedAtUtc = DateTime.UtcNow;
+            }
+
             if (oldValue == newValue)
             {
                 continue;
             }
 
-            if (row is null)
-            {
-                row = new CentreLimit { Key = limit.Key! };
-                db.CentreLimits.Add(row);
-            }
-
-            row.IsUnlimited = limit.IsUnlimited;
-            row.Value = limit.Value ?? 0;
-            row.UpdatedByUserId = actorUserId;
-            row.UpdatedAtUtc = DateTime.UtcNow;
             audit.Record(AuditActions.LimitSet, "limit", limit.Key, new
             {
                 LimitKeys.Find(limit.Key!)!.Name,
@@ -213,6 +231,22 @@ public sealed class LimitService(EduCoreDbContext db, ITenantContext tenant, Aud
 
         await db.SaveChangesAsync(cancellationToken);
         return Result<IReadOnlyList<LimitState>>.Ok(await ListAsync(cancellationToken));
+    }
+
+    private async Task<CentrePlan> PlanAsync(CancellationToken cancellationToken)
+    {
+        var centreId = tenant.CentreId;
+        return await db.Centres.AsNoTracking()
+            .Where(c => c.Id == centreId)
+            .Select(c => new CentrePlan(c.PlanId, c.IsEarlyCentre))
+            .FirstAsync(cancellationToken);
+    }
+
+    private sealed record CentrePlan(int PlanId, bool IsEarlyCentre)
+    {
+        public int? Default(string key) => PlanLimits.Of(PlanId, IsEarlyCentre, key);
+
+        public int? Cap(string key, OwnLimit? own) => PlanLimits.Effective(PlanId, IsEarlyCentre, key, own);
     }
 
     private static string Describe(int? value) =>

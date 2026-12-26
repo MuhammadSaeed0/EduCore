@@ -35,7 +35,8 @@ public sealed record BrandingSettings(
     BrandingTokens Tokens,
     BrandingThemeChoice Themes,
     bool ThemeSwitcherEnabled,
-    bool HasAppIcons);
+    bool HasAppIcons,
+    bool LookEnabled);
 
 public sealed record StoredImage(string ContentType, byte[] Data, int Version);
 
@@ -58,9 +59,9 @@ public static class BrandingKeys
 }
 
 /// <summary>
-/// The look of the request's centre. Every centre has a colour, a logo, a density and a receipt
-/// footer; the top navigation layout and the sign-in picture need the advanced branding feature.
-/// Choices outside the feature are kept but not applied while it is off, like features on a plan
+/// The look of the request's centre. Every centre has a logo and a receipt footer; colours, fonts,
+/// shape and design need the centre look feature, and the top navigation layout and the sign-in
+/// picture need the advanced branding feature. Choices outside a feature are kept but not applied while it is off, like features on a plan
 /// change. Platform admins use this service through a scope bound to the centre.
 /// <para>
 /// <see cref="ForPlatform"/> gives the same service over the platform site's own look instead,
@@ -133,7 +134,7 @@ public sealed class BrandingService
     /// <summary>The look of the installed app, for its manifest and icons.</summary>
     public async Task<AppLook> GetAppLookAsync(CancellationToken cancellationToken = default)
     {
-        var branding = await StoredAsync(cancellationToken) ?? Blank();
+        var branding = Shown(await StoredAsync(cancellationToken) ?? Blank(), await EnabledAsync(FeatureKeys.CentreLook, cancellationToken));
         return new AppLook(
             branding.PrimaryColor is { } color ? BrandingColors.Palette(color) : null,
             branding.PageColor,
@@ -144,7 +145,7 @@ public sealed class BrandingService
     {
         var branding = await StoredAsync(cancellationToken) ?? Blank();
         return Effective(
-            branding,
+            Shown(branding, await EnabledAsync(FeatureKeys.CentreLook, cancellationToken)),
             await EnabledAsync(FeatureKeys.AdvancedBranding, cancellationToken),
             await EnabledAsync(FeatureKeys.ThemeSwitcher, cancellationToken));
     }
@@ -154,6 +155,7 @@ public sealed class BrandingService
         var branding = await StoredAsync(cancellationToken) ?? Blank();
         var advanced = await EnabledAsync(FeatureKeys.AdvancedBranding, cancellationToken);
         var switcher = await EnabledAsync(FeatureKeys.ThemeSwitcher, cancellationToken);
+        var look = await EnabledAsync(FeatureKeys.CentreLook, cancellationToken);
         return new BrandingSettings(
             branding.PrimaryColor,
             branding.Layout,
@@ -163,11 +165,12 @@ public sealed class BrandingService
             branding.LogoVersion is not null,
             branding.LoginImageVersion is not null,
             advanced,
-            Effective(branding, advanced, switcher),
+            Effective(Shown(branding, look), advanced, switcher),
             BrandingTokens.From(branding),
             BrandingThemeChoice.Stored(branding),
             switcher,
-            branding.LogoVersion is not null && await HasAppIconsAsync(cancellationToken));
+            branding.LogoVersion is not null && await HasAppIconsAsync(cancellationToken),
+            look);
     }
 
     /// <summary>
@@ -180,6 +183,28 @@ public sealed class BrandingService
         ArgumentNullException.ThrowIfNull(input);
         var errors = new ValidationErrors();
         var advanced = await EnabledAsync(FeatureKeys.AdvancedBranding, cancellationToken);
+        if (!await EnabledAsync(FeatureKeys.CentreLook, cancellationToken))
+        {
+            foreach (var (given, field) in new[]
+            {
+                (input.Colors is not null, "colors"),
+                (input.TextColors is not null, "textColors"),
+                (input.Fonts is not null, "fonts"),
+                (input.Shape is not null, "shape"),
+                (input.Themes is not null, "themes"),
+            })
+            {
+                if (given)
+                {
+                    errors.Add(field, ErrorCodes.NotInPlan);
+                }
+            }
+
+            if (errors.Any)
+            {
+                return Result<BrandingSettings>.Invalid(errors);
+            }
+        }
 
         (BrandingLayout Layout, LoginStyle LoginStyle, string? Footer)? general = null;
         if (input.General is { } g)
@@ -557,6 +582,17 @@ public sealed class BrandingService
             BrandingTokens.From(branding),
             Themes(branding, switcher));
     }
+
+    /// <summary>The stored look as it applies: only the parts every centre has while the centre look is off.</summary>
+    private static BrandingLook Shown(BrandingLook stored, bool look) => look ? stored : new CentreBranding
+    {
+        Layout = stored.Layout,
+        LoginStyle = stored.LoginStyle,
+        ReceiptFooter = stored.ReceiptFooter,
+        LogoVersion = stored.LogoVersion,
+        LoginImageVersion = stored.LoginImageVersion,
+        AllowedThemes = BrandingThemes.Default,
+    };
 
     /// <summary>The designs the centre sees: the stored list while the switcher is on, else only the default.</summary>
     private static BrandingThemeChoice Themes(BrandingLook branding, bool switcher)

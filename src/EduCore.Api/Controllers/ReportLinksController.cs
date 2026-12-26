@@ -1,6 +1,8 @@
 using EduCore.Api.Auth;
+using EduCore.Api.Features;
 using EduCore.Api.Reports;
 using EduCore.Infrastructure.Common;
+using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Students;
 using Microsoft.AspNetCore.Authorization;
@@ -20,6 +22,7 @@ public sealed class ReportLinksController(ReportLinkService links, CentreClock c
 {
     /// <summary>A new link for the month (yyyy-MM), in a WhatsApp message to the guardian. The link is answered once.</summary>
     [HttpPost("students/{id:int}/report-links")]
+    [RequireFeature(FeatureKeys.ReportLink)]
     public async Task<ActionResult<ReportLinkMessage>> Create(int id, [FromQuery] string? month, CancellationToken cancellationToken)
     {
         if (!TryParseMonth(month, out var value) || value < Months.Earliest || value > Months.Start(clock.Today))
@@ -34,11 +37,13 @@ public sealed class ReportLinksController(ReportLinkService links, CentreClock c
 
     /// <summary>The student's links that still open.</summary>
     [HttpGet("students/{id:int}/report-links")]
+    [RequireFeature(FeatureKeys.ReportLink)]
     [Authorize(Roles = Roles.Manager)]
     public async Task<ActionResult<IReadOnlyList<ReportLinkView>>> List(int id, CancellationToken cancellationToken) =>
         FromResult(await links.ListAsync(id, cancellationToken));
 
     [HttpDelete("students/{id:int}/report-links/{linkId:int}")]
+    [RequireFeature(FeatureKeys.ReportLink)]
     [Authorize(Roles = Roles.Manager)]
     public async Task<IActionResult> Revoke(int id, int linkId, CancellationToken cancellationToken)
     {

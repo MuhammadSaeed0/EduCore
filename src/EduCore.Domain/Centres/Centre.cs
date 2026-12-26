@@ -60,6 +60,12 @@ public class Centre
 
     public Plan? Plan { get; set; }
 
+    /// <summary>
+    /// The centre joined before the plans were split anew (December 2026): on any plan it keeps what
+    /// every centre had then, and its plan sets no limits. Set once, by the migration.
+    /// </summary>
+    public bool IsEarlyCentre { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 
     public DateTime? UpdatedAtUtc { get; set; }

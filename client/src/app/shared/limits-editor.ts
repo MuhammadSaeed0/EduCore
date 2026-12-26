@@ -23,7 +23,7 @@ interface Draft {
       @if (centreId() !== null) {
         <p class="muted">
           الحد يمنع إضافة عناصر جديدة فقط. تقليله تحت الاستخدام الحالي لا يحذف شيئًا، والتعديل والحذف
-          مسموحان دائمًا.
+          مسموحان دائمًا. الرقم المختلف عن حد الخطة يبقى للسنتر حتى لو تغيرت خطته.
         </p>
       } @else {
         <p class="muted">هذه الحدود تحددها إدارة المنصة. للتغيير تواصل معها.</p>
@@ -65,6 +65,9 @@ interface Draft {
                     [disabled]="draft(l.key).isUnlimited || busy()"
                     (input)="setValue(l.key, $any($event.target).value)"
                   />
+                  @if (l.planValue !== null) {
+                    <p class="muted plan-value">حد الخطة {{ format(l.planValue) }}</p>
+                  }
                   @if (fieldError(l.key); as message) {
                     <p class="field-error">{{ message }}</p>
                   }
@@ -104,6 +107,10 @@ interface Draft {
     }
     .limits input[type='number'] {
       inline-size: 9rem;
+    }
+    .plan-value {
+      margin: 0.25rem 0 0;
+      font-size: 0.875rem;
     }
     .usage.over {
       color: var(--danger, #b3261e);

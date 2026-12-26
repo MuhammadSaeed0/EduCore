@@ -14,6 +14,12 @@ export const Feature = {
   auditLog: 'audit_log',
   advancedBranding: 'advanced_branding',
   themeSwitcher: 'theme_switcher',
+  teacherAccounts: 'teacher_accounts',
+  reportLink: 'report_link',
+  alerts: 'alerts',
+  trend: 'trend',
+  waitingList: 'waiting_list',
+  centreLook: 'centre_look',
 } as const;
 
 export const featureNames: Record<string, string> = {
@@ -26,6 +32,12 @@ export const featureNames: Record<string, string> = {
   audit_log: 'سجل العمليات',
   advanced_branding: 'تخصيص الشكل المتقدم',
   theme_switcher: 'تبديل التصميم',
+  teacher_accounts: 'حسابات المدرسين',
+  report_link: 'رابط تقرير ولي الأمر',
+  alerts: 'التنبيهات',
+  trend: 'رسم آخر ستة أشهر',
+  waiting_list: 'قوائم الانتظار',
+  centre_look: 'ألوان السنتر وخطوطه وتصميماته',
 };
 
 /**

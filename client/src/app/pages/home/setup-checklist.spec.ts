@@ -69,7 +69,7 @@ describe('SetupChecklistComponent', () => {
       { done: false, title: 'طالب مسجّل في مجموعة', href: '/students/new', state: '، لم تتم' },
       {
         done: false,
-        title: 'شعار السنتر أو لونه',
+        title: 'شعار السنتر وشكله',
         href: '/settings?tab=branding',
         state: '، لم تتم',
       },

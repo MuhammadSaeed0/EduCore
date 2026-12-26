@@ -97,7 +97,7 @@ export class SettingsPage implements HasUnsavedChanges {
   private readonly siblings = viewChild(SiblingDiscountEditorComponent);
   private readonly alerts = viewChild(AlertSettingsEditorComponent);
 
-  /** The WhatsApp reminder wording and the siblings discount belong to billing: hidden with it off. */
+  /** The WhatsApp reminder wording and the siblings discount belong to billing: hidden with it off, like the alerts. */
   protected readonly tabs = computed<{ id: SettingsTab; label: string }[]>(() => [
     { id: 'features', label: 'الميزات' },
     { id: 'branding', label: 'شكل السنتر' },
@@ -108,7 +108,9 @@ export class SettingsPage implements HasUnsavedChanges {
           { id: 'siblings' as const, label: 'خصم الإخوة' },
         ]
       : []),
-    { id: 'alerts', label: 'التنبيهات' },
+    ...(this.centres.hasFeature(Feature.alerts)
+      ? [{ id: 'alerts' as const, label: 'التنبيهات' }]
+      : []),
     { id: 'limits', label: 'الحدود والاستخدام' },
     { id: 'data', label: 'نسخة من البيانات' },
   ]);

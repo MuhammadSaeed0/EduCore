@@ -33,6 +33,7 @@ internal sealed class CentreConfiguration : IEntityTypeConfiguration<Centre>
         builder.Property(c => c.SetupChecklistHiddenAtUtc).HasColumnType("datetime2(0)");
 
         builder.Property(c => c.SiblingDiscountForAll).HasDefaultValue(false);
+        builder.Property(c => c.IsEarlyCentre).HasDefaultValue(false);
 
         builder.HasIndex(c => c.Slug).IsUnique();
 

@@ -39,7 +39,7 @@ public sealed class InstallableAppTests(ApiFixture fixture)
         using var admin = await AdminAsync();
         var slug = "p" + Guid.NewGuid().ToString("N")[..12];
         var detail = await ReadAsync<CentreDetail>(
-            await admin.PostAsync("/api/platform/centres", new { slug, name, hostName = slug + ".test", planId = Plan.BasicId }),
+            await admin.PostAsync("/api/platform/centres", new { slug, name, hostName = slug + ".test", planId = Plan.StandardId }),
             HttpStatusCode.Created);
         var email = $"manager@{slug}.test";
         await ReadAsync<ManagerView>(

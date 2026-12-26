@@ -25,6 +25,7 @@ const settings: BrandingSettings = {
   tokens: emptyTokens,
   themes: { allowed: themes.map((t) => t.id), default: 'tabler' },
   themeSwitcherEnabled: false,
+  lookEnabled: true,
 };
 
 const centre = {
@@ -613,6 +614,48 @@ describe('BrandingEditorComponent', () => {
       put.flush({ ...settings, themes: { allowed: themes.map((t) => t.id), default: 'sneat' } });
       await fixture.whenStable();
       http.expectOne('/api/platform/branding/view').flush({});
+    });
+  });
+
+  describe('on a plan without the centre’s own look', () => {
+    // What an earlier, bigger plan left behind: kept on the server, not shown.
+    const kept: BrandingSettings = {
+      ...settings,
+      lookEnabled: false,
+      primaryColor: '#7a1f5c',
+      density: 2,
+      tokens: { ...emptyTokens, font: 2, radius: 12 },
+      themes: { ...settings.themes, default: 'shams' },
+    };
+
+    it('offers the logo and the footer only, and says where the rest is', async () => {
+      const fixture = await render(kept);
+      expect(tabs(fixture).map((t) => t.textContent!.trim())).toEqual([
+        'الشعار',
+        'التخطيط والدخول',
+      ]);
+      expect(tabs(fixture)[0].getAttribute('aria-selected')).toBe('true');
+      expect(el(fixture).querySelector('.look-note')!.textContent).toContain('الخطة المتوسطة');
+    });
+
+    it('previews the design as it is and saves the footer alone', async () => {
+      const fixture = await render(kept);
+      const preview = el(fixture).querySelector('app-branding-preview')!;
+      expect(preview.innerHTML).not.toContain('#7a1f5c');
+      expect(el(fixture).textContent).toContain(`معاينة بتصميم «${themes[0].nameAr}»`);
+
+      await openTab(fixture, 'التخطيط والدخول');
+      type(el(fixture).querySelector<HTMLInputElement>('#brand-footer')!, 'شكرًا');
+      await fixture.whenStable();
+      save(fixture).click();
+      const put = http.expectOne('/api/branding');
+      expect(put.request.body).toEqual({
+        general: { layout: 1, loginStyle: 1, receiptFooter: 'شكرًا' },
+      });
+      put.flush({ ...kept, receiptFooter: 'شكرًا' });
+      await fixture.whenStable();
+      http.match('/api/centre').forEach((r) => r.flush(centre));
+      expect(el(fixture).querySelector('.status.success')).not.toBeNull();
     });
   });
 });

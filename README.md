@@ -122,7 +122,8 @@ Each centre has a plan (`Plans`: `basic`, `standard`, `full`, each holding all o
 (`FeatureKeys`); which plan includes which key is data (`PlanFeatures`). A centre manager may
 switch a feature of the plan on or off (`CentreFeatures`, `PUT /api/features/{key}`). A feature
 is on only when the centre is active, its plan includes the key, and the centre has not switched
-it off; features above the basic plan start off. Switching on a key outside the plan answers
+it off. Each key says whether it starts on (`OnByDefault`): `exams`, `expenses`, `teacher_payroll`,
+`advanced_branding` and `theme_switcher` start off, the rest on. Switching on a key outside the plan answers
 `409 not_in_plan`.
 
 | Key | Tier | Covers |
@@ -130,13 +131,24 @@ it off; features above the basic plan start off. Switching on a key outside the 
 | `attendance` | basic | attendance sheets |
 | `billing` | basic | charges, payments, receipts, balances, overdue report |
 | `monthly_report` | basic | the monthly report (also needs `billing`) |
-| `audit_log` | basic | the centre's view of its audit trail (`/audit`); entries are recorded either way and the platform admin still sees them |
 | `exams`, `expenses` | standard | exams and results, expenses and profit |
+| `teacher_accounts` | standard | teachers' own sign-in accounts: making them, and everything under `/api/teacher` |
+| `report_link` | standard | the link to a student's report sent to the guardian; while it is off, links already sent answer 404 |
+| `alerts` | standard | the bell and its settings |
+| `trend` | standard | the six-month chart on the managers' home page |
+| `waiting_list` | standard | waiting lists of full groups (the group's size limit is in every plan) |
+| `centre_look` | standard | the centre's colours, fonts, shape and designs; the logo and receipt footer are in every plan |
+| `theme_switcher` | standard | each user may pick, for their own browser, among the designs the platform allows (platform only, off by default) |
+| `audit_log` | full | the centre's view of its audit trail (`/audit`); entries are recorded either way and the platform admin still sees them |
 | `teacher_payroll` | full | teacher payroll |
 | `advanced_branding` | full | top navigation layout and a sign-in picture |
-| `theme_switcher` | basic | each user may pick, for their own browser, among the designs the platform allows (platform only, off by default) |
 
-`theme_switcher` is in every plan but only the platform administration switches it (a manager
+Centres made before this split keep what they had: the migration `NewPlanSplit` marks every centre
+of that day `Centres.IsEarlyCentre`, and for those the keys in `FeatureKeys.KeptByEarlyCentres` count
+as part of any plan and the plans' caps (below) never apply. New centres are never marked. That list
+is history, so a new feature is not added to it.
+
+Only the platform administration switches `theme_switcher` (a manager
 gets `409 platform_only`); it is switched from the ready-themes tab of the appearance editor on the
 centre's page, so the features list leaves it out.
 
@@ -315,14 +327,25 @@ settings, reads included, are for `PlatformSuperAdmin` only.
 
 ## Centre limits
 
-The platform caps what each centre may add (`CentreLimits`, one row per centre and key,
-tenant-filtered). No row, or `IsUnlimited`, means no check at all. The keys and their Arabic names
+Each plan brings its own caps (`PlanLimits`, in code); every other limit is open:
+
+| Plan | `students` | `staff` |
+| --- | --- | --- |
+| basic | 150 | 3 |
+| standard | 400 | 6 |
+| full | 800 | 10 |
+
+The platform may set another number, or no cap, for one centre (`CentreLimits`, one row per centre
+and key, tenant-filtered). That choice stays when the centre moves to another plan; setting the
+plan's own number removes the row, so the centre follows its plan again. `PlanLimits.Effective` is
+the one place that puts the two together. Centres from before the plans had caps have only what the
+platform set for them. The keys and their Arabic names
 live in code (`LimitKeys`), each with how its usage is counted:
 
 | Key | Counts |
 | --- | --- |
 | `students`, `teachers`, `groups`, `grades`, `subjects` | active (not archived) |
-| `staff` | active accounts of the centre |
+| `staff` | active managers and employees (teachers' own accounts are not counted) |
 | `enrollments` | current (not ended) |
 | `exams`, `charges`, `attendance_sessions` | all |
 | `expenses`, `payments`, `payouts` | not voided |
@@ -330,8 +353,9 @@ live in code (`LimitKeys`), each with how its usage is counted:
 Each create path asks `LimitService.RefusalAsync(key, adding)` before it inserts. A refusal is
 `409` with `code: "limit_reached"` and an Arabic `message` such as «وصلت للحد المسموح: ٢٠٠ طالب.»,
 which the client shows as it is. Bulk requests (generating a month's charges) count as a whole:
-if they do not all fit, nothing is added. Editing, deleting, archiving, voiding and restoring are
-never limited; archiving or voiding frees a place. Lowering a limit under current usage is
+if they do not all fit, nothing is added. Bringing back an archived student or a stopped
+staff account counts as adding one. Editing, deleting, archiving and voiding are never limited;
+archiving or voiding frees a place. Lowering a limit under current usage is
 allowed and deletes nothing; the platform page warns about it. Every change is recorded in the
 centre's trail as `platform.limit_set` with the old and new value. Centres read their own limits
 and usage at `GET /api/limits` (managers; settings tab "الحدود والاستخدام") and have no way to
@@ -433,6 +457,9 @@ Every fine-tuning value is optional: empty means "the design's own value".
 | `general` | Layout, sign-in page, receipt footer | top navigation (`2`) and a sign-in picture (`3`) need `advanced_branding`; footer up to 150 characters |
 | `themes` | The design the centre opens in, and the allowed designs | a manager sends only `default` (`required`, `out_of_range`), one the platform allows (`not_allowed`); `allowed` is the platform's (`platform_only`): 1–5 known ids (`too_many`, `out_of_range`, `duplicate`) with the default among them. Nothing stored: all five allowed |
 | — | Logo | PNG, JPEG or WebP up to 200 KB, recognised by its first bytes (`invalid_image`) |
+
+While `centre_look` is off (the basic plan) the sections `colors`, `textColors`, `fonts`, `shape` and
+`themes` are refused with `not_in_plan`, and what was stored before is kept but not applied.
 
 `advanced_branding` is a full-plan feature, off until the centre switches it on. While it is off
 the advanced choices are kept but not applied, and the sign-in picture is not served.

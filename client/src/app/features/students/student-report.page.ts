@@ -1,9 +1,11 @@
 import { DOCUMENT } from '@angular/common';
-import { Component, ElementRef, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { StudentMonthlyReport } from '../../core/api/models';
 import { ReportLinksApi } from '../../core/api/report-links.api';
 import { StudentsApi } from '../../core/api/students.api';
+import { CentreService } from '../../core/centre.service';
+import { Feature } from '../../core/features';
 import { Clock } from '../../shared/clock';
 import { failureText, readApiFailure } from '../../shared/errors';
 import { formatDate } from '../../shared/format';
@@ -36,14 +38,16 @@ const printableMm = { width: 210 - 24 - 2, height: 297 - 24 - 4 };
           label="شهر التقرير"
           (valueChange)="pickMonth($event)"
         />
-        <button
-          type="button"
-          class="secondary send-link"
-          (click)="send()"
-          [disabled]="!report() || sending()"
-        >
-          إرسال لولي الأمر
-        </button>
+        @if (linkOn()) {
+          <button
+            type="button"
+            class="secondary send-link"
+            (click)="send()"
+            [disabled]="!report() || sending()"
+          >
+            إرسال لولي الأمر
+          </button>
+        }
         <button type="button" (click)="print()" [disabled]="!report()">طباعة</button>
       </div>
     </div>
@@ -64,7 +68,7 @@ const printableMm = { width: 210 - 24 - 2, height: 297 - 24 - 4 };
 
     @if (report(); as r) {
       <label class="report-note-field no-print">
-        ملاحظة لولي الأمر تظهر في الطباعة فقط، ولا تُحفظ ولا تصل مع الرابط
+        ملاحظة لولي الأمر تظهر في الطباعة فقط، ولا تُحفظ{{ linkOn() ? ' ولا تصل مع الرابط' : '' }}
         <textarea
           id="report-note"
           rows="2"
@@ -93,6 +97,9 @@ export class StudentReportPage implements OnInit, OnDestroy {
   protected readonly report = signal<StudentMonthlyReport | null>(null);
   protected readonly error = signal<string | null>(null);
   protected readonly note = signal('');
+  private readonly centres = inject(CentreService);
+  /** The link to the report is part of the bigger plans; printing is in all of them. */
+  protected readonly linkOn = computed(() => this.centres.hasFeature(Feature.reportLink));
   protected readonly sending = signal(false);
   /** After WhatsApp opened with a link: until when it opens. */
   protected readonly sentUntil = signal<string | null>(null);

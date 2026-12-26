@@ -32,6 +32,8 @@ export interface BrandingSettings {
   /** The designs the platform allows the centre (none narrowed: all), and the one it opens in. */
   themes: ThemeChoice;
   themeSwitcherEnabled: boolean;
+  /** Colours, fonts, shape and designs of the centre's own; without it, the logo and footer only. */
+  lookEnabled: boolean;
 }
 
 export interface GeneralInput {

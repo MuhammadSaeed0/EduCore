@@ -249,4 +249,12 @@ describe('guardian monthly report', () => {
     print.mockRestore();
     harness.fixture.destroy();
   });
+
+  it('only prints when the plan has no report link', async () => {
+    useCentre(['attendance', 'exams', 'billing']);
+    const { el } = await open();
+    expect(el.querySelector('.send-link')).toBeNull();
+    expect(text(el.querySelector('.report-note-field'))).not.toContain('الرابط');
+    expect(text(el.querySelector('.page-header'))).toContain('طباعة');
+  });
 });

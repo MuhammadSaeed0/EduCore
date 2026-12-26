@@ -63,7 +63,7 @@ describe('group seats and waiting list', () => {
         { provide: Clock, useValue: { today: () => '2026-12-13' } },
       ],
     });
-    useCentre(['billing']);
+    useCentre(['billing', 'waiting_list']);
     http = TestBed.inject(HttpTestingController);
   });
 
@@ -237,5 +237,18 @@ describe('group seats and waiting list', () => {
     expect(dialog.querySelector('.status.error')!.textContent).toBe(
       'الطالب في قائمة انتظار المجموعة بالفعل.',
     );
+  });
+
+  it('just says the group is full, without a list, when the plan has none', async () => {
+    useCentre(['billing']);
+    const { harness, el } = await openPage(group, null);
+    expect(card(el)).toBeNull();
+    await pick(harness, el);
+    http
+      .expectOne('/api/groups/5/enrollments')
+      .flush({ errors: { groupId: ['group_full'] } }, { status: 409, statusText: 'Conflict' });
+    await harness.fixture.whenStable();
+    expect(el.querySelector('.status.error')!.textContent).toContain('المجموعة مكتملة');
+    expect(el.querySelector('app-join-waiting')).toBeNull();
   });
 });

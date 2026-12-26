@@ -165,7 +165,10 @@ export class HomePage implements OnInit {
   );
   /** Managers only, like the server's answer, and only when there is something to draw. */
   protected readonly showTrend = computed(
-    () => this.manager() && (this.billingOn() || this.attendanceOn()),
+    () =>
+      this.manager() &&
+      this.centres.hasFeature(Feature.trend) &&
+      (this.billingOn() || this.attendanceOn()),
   );
   protected readonly receivedToday = signal<number | null>(null);
   protected readonly monthRemaining = signal<number | null>(null);

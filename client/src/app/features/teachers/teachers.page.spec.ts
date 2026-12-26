@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { TeacherAccount } from '../../core/api/teachers.api';
 import { ConfirmService } from '../../shared/confirm';
+import { useCentre } from '../../testing/centre';
 import { signInAs, type } from '../../testing/test-helpers';
 import { TeachersPage } from './teachers.page';
 
@@ -18,6 +19,7 @@ describe('TeachersPage', () => {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
+    useCentre();
     http = TestBed.inject(HttpTestingController);
   });
 
@@ -47,6 +49,13 @@ describe('TeachersPage', () => {
     expect(el.querySelectorAll('tbody tr')).toHaveLength(2);
     expect(buttons(el)).not.toContain('مدرس جديد');
     expect(buttons(el)).not.toContain('تعديل');
+  });
+
+  it('has no sign-in accounts when the plan does not have them', async () => {
+    useCentre(['billing']);
+    const el = await render('Manager');
+    expect(buttons(el)).toContain('تعديل');
+    expect(buttons(el)).not.toContain('الحساب');
   });
 
   it('lets managers add teachers', async () => {

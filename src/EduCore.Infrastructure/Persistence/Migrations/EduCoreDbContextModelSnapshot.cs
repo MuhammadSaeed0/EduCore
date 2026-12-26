@@ -1175,6 +1175,11 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         .HasColumnType("nchar(3)")
                         .IsFixedLength();
 
+                    b.Property<bool>("IsEarlyCentre")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -1900,18 +1905,63 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
-                            PlanId = 1,
-                            FeatureKey = "audit_log"
-                        },
-                        new
-                        {
                             PlanId = 3,
-                            FeatureKey = "audit_log"
+                            FeatureKey = "teacher_accounts"
                         },
                         new
                         {
                             PlanId = 2,
-                            FeatureKey = "audit_log"
+                            FeatureKey = "teacher_accounts"
+                        },
+                        new
+                        {
+                            PlanId = 3,
+                            FeatureKey = "report_link"
+                        },
+                        new
+                        {
+                            PlanId = 2,
+                            FeatureKey = "report_link"
+                        },
+                        new
+                        {
+                            PlanId = 3,
+                            FeatureKey = "alerts"
+                        },
+                        new
+                        {
+                            PlanId = 2,
+                            FeatureKey = "alerts"
+                        },
+                        new
+                        {
+                            PlanId = 3,
+                            FeatureKey = "trend"
+                        },
+                        new
+                        {
+                            PlanId = 2,
+                            FeatureKey = "trend"
+                        },
+                        new
+                        {
+                            PlanId = 3,
+                            FeatureKey = "waiting_list"
+                        },
+                        new
+                        {
+                            PlanId = 2,
+                            FeatureKey = "waiting_list"
+                        },
+                        new
+                        {
+                            PlanId = 3,
+                            FeatureKey = "centre_look"
+                        },
+                        new
+                        {
+                            PlanId = 2,
+                            FeatureKey = "centre_look"
                         },
                         new
                         {
@@ -1941,12 +1991,12 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         new
                         {
                             PlanId = 2,
-                            FeatureKey = "advanced_branding"
+                            FeatureKey = "audit_log"
                         },
                         new
                         {
-                            PlanId = 1,
-                            FeatureKey = "theme_switcher"
+                            PlanId = 2,
+                            FeatureKey = "advanced_branding"
                         },
                         new
                         {

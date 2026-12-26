@@ -123,7 +123,7 @@ public sealed class CentreUsageTests(ApiFixture fixture)
         Assert.Equal((2, 10), (Used(a, LimitKeys.Groups), Cap(a, LimitKeys.Groups)!.Value));
         Assert.Equal(1, Used(a, LimitKeys.Teachers));
         Assert.Equal(1, Used(a, LimitKeys.Staff));
-        Assert.Null(Cap(a, LimitKeys.Staff));
+        Assert.Equal(3, Cap(a, LimitKeys.Staff));
         Assert.NotNull(a.LastActivityUtc);
         // Audit times are kept to the second.
         Assert.Equal(own.CreatedAtUtc, a.LastActivityUtc!.Value, TimeSpan.FromSeconds(1));

@@ -400,8 +400,15 @@ describe('home page', () => {
     http.expectNone('/api/reports/trend');
   });
 
+  it('leaves the last six months out when the plan does not have them', async () => {
+    useCentre(['billing', 'attendance']);
+    await signInAs('Manager');
+    expect((await renderHome()).querySelector('app-trend-chart')).toBeNull();
+    http.expectNone('/api/reports/trend');
+  });
+
   it('leaves the last six months out when the centre has neither billing nor attendance', async () => {
-    useCentre(['exams']);
+    useCentre(['exams', 'trend']);
     await signInAs('Manager');
     expect((await renderHome()).querySelector('app-trend-chart')).toBeNull();
   });

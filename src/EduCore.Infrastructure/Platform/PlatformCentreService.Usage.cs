@@ -33,12 +33,14 @@ public sealed partial class PlatformCentreService
                 c.Slug,
                 c.Name,
                 c.Status,
+                c.PlanId,
+                c.IsEarlyCentre,
                 PlanCode = c.Plan!.Code,
                 PlanName = c.Plan.Name,
                 Host = c.Domains.Where(d => d.IsPrimary).Select(d => d.HostName).FirstOrDefault(),
                 Students = db.Students.IgnoreQueryFilters(TenantFilterOnly).Count(s => s.CentreId == c.Id && s.IsActive),
                 Teachers = db.Teachers.IgnoreQueryFilters(TenantFilterOnly).Count(t => t.CentreId == c.Id && t.IsActive),
-                Staff = db.Users.Count(u => u.CentreId == c.Id && u.IsActive),
+                Staff = db.Users.Count(u => u.CentreId == c.Id && u.IsActive && u.TeacherId == null),
                 Groups = db.Groups.IgnoreQueryFilters(TenantFilterOnly).Count(g => g.CentreId == c.Id && g.IsActive),
                 Grades = db.Grades.IgnoreQueryFilters(TenantFilterOnly).Count(g => g.CentreId == c.Id && g.IsActive),
                 Subjects = db.Subjects.IgnoreQueryFilters(TenantFilterOnly).Count(s => s.CentreId == c.Id && s.IsActive),
@@ -50,8 +52,8 @@ public sealed partial class PlatformCentreService
                 Payouts = db.TeacherPayouts.IgnoreQueryFilters(TenantFilterOnly).Count(p => p.CentreId == c.Id && p.VoidedAtUtc == null),
                 Sessions = db.GroupSessions.IgnoreQueryFilters(TenantFilterOnly).Count(s => s.CentreId == c.Id),
                 Limits = db.CentreLimits.IgnoreQueryFilters(TenantFilterOnly)
-                    .Where(l => l.CentreId == c.Id && !l.IsUnlimited)
-                    .Select(l => new { l.Key, l.Value })
+                    .Where(l => l.CentreId == c.Id)
+                    .Select(l => new { l.Key, l.Value, l.IsUnlimited })
                     .ToList(),
                 LastActivityUtc = db.AuditEntries
                     .Where(a => a.CentreId == c.Id && !a.ByPlatform)
@@ -81,9 +83,10 @@ public sealed partial class PlatformCentreService
                 [LimitKeys.Payouts] = r.Payouts,
                 [LimitKeys.AttendanceSessions] = r.Sessions,
             };
-            var caps = r.Limits.ToDictionary(l => l.Key, l => l.Value);
+            var own = r.Limits.ToDictionary(l => l.Key, l => new OwnLimit(l.Value, l.IsUnlimited));
             var limits = LimitKeys.All
-                .Select(d => new CentreLimitUsage(d.Key, d.Name, usage[d.Key], caps.TryGetValue(d.Key, out var cap) ? cap : null))
+                .Select(d => new CentreLimitUsage(
+                    d.Key, d.Name, usage[d.Key], PlanLimits.Effective(r.PlanId, r.IsEarlyCentre, d.Key, own.GetValueOrDefault(d.Key))))
                 .ToList();
             return new CentreSummary(r.Id, r.Slug, r.Name, r.Status, r.PlanCode, r.PlanName, r.Host, limits, r.LastActivityUtc, standings.GetValueOrDefault(r.Id, none));
         }).ToList();

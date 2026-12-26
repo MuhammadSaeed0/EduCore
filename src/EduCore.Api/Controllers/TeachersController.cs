@@ -1,4 +1,6 @@
+using EduCore.Api.Features;
 using EduCore.Infrastructure.Academics;
+using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -42,17 +44,20 @@ public sealed class TeachersController(TeacherService teachers) : EduCoreControl
     // The teacher's own sign-in account (managers only).
 
     [HttpGet("{id:int}/account")]
+    [RequireFeature(FeatureKeys.TeacherAccounts)]
     [Authorize(Roles = Roles.Manager)]
     public async Task<ActionResult<TeacherAccountView>> Account(int id, [FromServices] TeacherAccountService accounts, CancellationToken cancellationToken) =>
         FromResult(await accounts.GetAsync(id, cancellationToken));
 
     [HttpPost("{id:int}/account")]
+    [RequireFeature(FeatureKeys.TeacherAccounts)]
     [Authorize(Roles = Roles.Manager)]
     public async Task<ActionResult<TeacherAccountView>> CreateAccount(
         int id, TeacherAccountInput request, [FromServices] TeacherAccountService accounts, CancellationToken cancellationToken) =>
         FromResult(await accounts.CreateAsync(id, request, CurrentActor().UserId, cancellationToken), created: true);
 
     [HttpPut("{id:int}/account/active")]
+    [RequireFeature(FeatureKeys.TeacherAccounts)]
     [Authorize(Roles = Roles.Manager)]
     public async Task<ActionResult<TeacherAccountView>> SetAccountActive(
         int id, StaffActiveInput request, [FromServices] TeacherAccountService accounts, CancellationToken cancellationToken) =>
@@ -60,6 +65,7 @@ public sealed class TeachersController(TeacherService teachers) : EduCoreControl
 
     /// <summary>The only time the temporary password is shown.</summary>
     [HttpPost("{id:int}/account/password")]
+    [RequireFeature(FeatureKeys.TeacherAccounts)]
     [Authorize(Roles = Roles.Manager)]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<ActionResult<TemporaryPassword>> ResetAccountPassword(
@@ -67,12 +73,14 @@ public sealed class TeachersController(TeacherService teachers) : EduCoreControl
         FromResult(await accounts.ResetPasswordAsync(id, CurrentActor().UserId, cancellationToken));
 
     [HttpPut("{id:int}/account/phones")]
+    [RequireFeature(FeatureKeys.TeacherAccounts)]
     [Authorize(Roles = Roles.Manager)]
     public async Task<ActionResult<TeacherAccountView>> SetAccountPhones(
         int id, TeacherPhonesInput request, [FromServices] TeacherAccountService accounts, CancellationToken cancellationToken) =>
         FromResult(await accounts.SetPhonesAsync(id, request, CurrentActor().UserId, cancellationToken));
 
     [HttpDelete("{id:int}/account")]
+    [RequireFeature(FeatureKeys.TeacherAccounts)]
     [Authorize(Roles = Roles.Manager)]
     public async Task<ActionResult<TeacherAccountView>> DeleteAccount(
         int id, [FromServices] TeacherAccountService accounts, CancellationToken cancellationToken) =>

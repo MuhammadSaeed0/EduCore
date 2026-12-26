@@ -3,6 +3,8 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
+import { CentreService } from '../../core/centre.service';
+import { Feature } from '../../core/features';
 import { Teacher } from '../../core/api/models';
 import { TeachersApi } from '../../core/api/teachers.api';
 import { ConfirmService } from '../../shared/confirm';
@@ -134,7 +136,9 @@ import { TeacherAccountComponent } from './teacher-account';
                 <button type="button" class="link" (click)="toggleActive(teacher)">
                   {{ teacher.isActive ? 'أرشفة' : 'استرجاع' }}
                 </button>
-                <button type="button" class="link" (click)="openAccount(teacher)">الحساب</button>
+                @if (accountsOn()) {
+                  <button type="button" class="link" (click)="openAccount(teacher)">الحساب</button>
+                }
               </td>
             }
           </tr>
@@ -151,6 +155,10 @@ export class TeachersPage implements OnInit {
   protected readonly auth = inject(AuthService);
   private readonly api = inject(TeachersApi);
   private readonly confirm = inject(ConfirmService);
+  private readonly centres = inject(CentreService);
+
+  /** Teachers sign in on their own only where the plan has it. */
+  protected readonly accountsOn = computed(() => this.centres.hasFeature(Feature.teacherAccounts));
 
   protected readonly teachers = signal<Teacher[]>([]);
   protected readonly search = signal('');

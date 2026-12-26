@@ -130,13 +130,15 @@ import { WaitingList } from './waiting-list';
         </table>
       </section>
 
-      <app-waiting-list
-        [group]="g"
-        [busy]="busy()"
-        (enroll)="enroll({ id: $event.studentId, fullName: $event.studentName })"
-        (removed)="refresh()"
-      />
-      <app-join-waiting (joined)="refresh()" />
+      @if (waitingOn()) {
+        <app-waiting-list
+          [group]="g"
+          [busy]="busy()"
+          (enroll)="enroll({ id: $event.studentId, fullName: $event.studentName })"
+          (removed)="refresh()"
+        />
+        <app-join-waiting (joined)="refresh()" />
+      }
 
       <app-session-changes [group]="g" />
 
@@ -210,6 +212,8 @@ export class GroupDetailPage implements OnInit {
   private readonly joinWaiting = viewChild(JoinWaitingDialog);
 
   protected readonly attendanceOn = computed(() => this.centres.hasFeature(Feature.attendance));
+  /** Without waiting lists a full group just says that it is full. */
+  protected readonly waitingOn = computed(() => this.centres.hasFeature(Feature.waitingList));
   protected readonly group = signal<Group | null>(null);
   protected readonly enrollments = signal<Enrollment[]>([]);
   protected readonly sessions = signal<SessionSummary[]>([]);
@@ -244,7 +248,7 @@ export class GroupDetailPage implements OnInit {
 
   enroll(student: Pick<StudentListItem, 'id' | 'fullName'>): void {
     this.change(this.api.enroll(this.id, student.id), (error) => {
-      if (!refusedAsFull(error)) {
+      if (!this.waitingOn() || !refusedAsFull(error)) {
         return false;
       }
       this.joinWaiting()?.show({

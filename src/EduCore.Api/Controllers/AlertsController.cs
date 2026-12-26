@@ -1,4 +1,6 @@
+using EduCore.Api.Features;
 using EduCore.Infrastructure.Alerts;
+using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -6,11 +8,12 @@ using Microsoft.AspNetCore.Mvc;
 namespace EduCore.Api.Controllers;
 
 /// <summary>
-/// The bell in the top bar. No feature is required: an alert of a feature that is off is left out.
+/// The bell in the top bar. An alert of another feature that is off is left out.
 /// </summary>
 [ApiController]
 [Authorize(Roles = Roles.Staff)]
 [Route("api/alerts")]
+[RequireFeature(FeatureKeys.Alerts)]
 public sealed class AlertsController(AlertService alerts) : EduCoreControllerBase
 {
     [HttpGet]

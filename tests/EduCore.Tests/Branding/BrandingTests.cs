@@ -49,7 +49,7 @@ public sealed class BrandingTests(ApiFixture fixture)
     }
 
     /// <summary>A new centre on the given plan, with a signed-in manager.</summary>
-    private async Task<Centre> CentreAsync(BrowserSession admin, int planId = Plan.BasicId, bool advanced = false)
+    private async Task<Centre> CentreAsync(BrowserSession admin, int planId = Plan.StandardId, bool advanced = false)
     {
         var slug = "b" + Guid.NewGuid().ToString("N")[..12];
         var detail = await ReadAsync<CentreDetail>(
@@ -400,7 +400,8 @@ public sealed class BrandingTests(ApiFixture fixture)
 
         await ReadAsync<BrandingSettings>(await manager.SendAsync(HttpMethod.Put, "/api/branding", Look(primaryColor: "#b45309")));
 
-        var trail = (await ReadAsync<PagedResult<AuditItem>>(await manager.GetAsync("/api/audit?area=settings"))).Items;
+        // Read on the platform site: the centre's own view of the trail is a full-plan feature.
+        var trail = (await ReadAsync<PagedResult<AuditItem>>(await admin.GetAsync($"/api/platform/centres/{centre.Id}/audit?area=settings"))).Items;
         Assert.Equal([AuditActions.BrandingSet, AuditActions.LogoSet, AuditActions.BrandingSet], trail.Select(e => e.Action));
         Assert.Equal([false, true, true], trail.Select(e => e.ByPlatform));
         Assert.Equal("Platform Admin", trail[1].ActorName);
@@ -488,7 +489,8 @@ public sealed class BrandingTests(ApiFixture fixture)
         Assert.Equal(["shams"], view.Branding.Themes.Allowed);
         Assert.Equal("shams", view.Branding.Themes.Default);
 
-        var trail = (await ReadAsync<PagedResult<AuditItem>>(await manager.GetAsync("/api/audit?area=settings"))).Items;
+        // Read on the platform site: the centre's own view of the trail is a full-plan feature.
+        var trail = (await ReadAsync<PagedResult<AuditItem>>(await admin.GetAsync($"/api/platform/centres/{centre.Id}/audit?area=settings"))).Items;
         Assert.Equal(AuditActions.BrandingSet, trail[0].Action);
         Assert.False(trail[0].ByPlatform);
         Assert.Contains("\"Themes\"", trail[0].Details, StringComparison.Ordinal);

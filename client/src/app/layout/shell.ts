@@ -312,7 +312,11 @@ export class ShellComponent {
 
   /** The bell is for the centre's own staff: neither its teachers nor the platform. */
   protected hasAlerts(): boolean {
-    return !this.centres.isPlatform() && !this.auth.isTeacher();
+    return (
+      !this.centres.isPlatform() &&
+      !this.auth.isTeacher() &&
+      this.centres.hasFeature(Feature.alerts)
+    );
   }
 
   /**
@@ -337,7 +341,9 @@ export class ShellComponent {
     const hasFeature = (item: NavItem) =>
       !item.feature || [item.feature].flat().some((f) => this.centres.hasFeature(f));
     if (this.auth.isTeacher()) {
-      return teacherNavItems.filter(hasFeature);
+      return this.centres.hasFeature(Feature.teacherAccounts)
+        ? teacherNavItems.filter(hasFeature)
+        : [];
     }
     const manager = this.auth.isManager();
     return navItems.filter(

@@ -62,6 +62,7 @@ public sealed class AlertService(
     CentreClock clock,
     AlertCache cache,
     FeatureService features,
+    LimitService limits,
     AbsenceReportService absences,
     AuditLog audit)
 {
@@ -278,19 +279,20 @@ public sealed class AlertService(
 
     private async Task<CentreAlert?> LimitsAsync(CancellationToken cancellationToken)
     {
-        var rows = await db.CentreLimits.AsNoTracking()
-            .Where(l => WatchedLimits.Contains(l.Key) && !l.IsUnlimited && l.Value > 0)
-            .Select(l => new { l.Key, l.Value })
-            .ToListAsync(cancellationToken);
         var near = new List<(AlertLimit Limit, int Band)>();
-        foreach (var row in rows.OrderBy(r => Array.IndexOf(WatchedLimits, r.Key)))
+        foreach (var key in WatchedLimits)
         {
-            var definition = LimitKeys.Find(row.Key)!;
+            if (await limits.CapAsync(key, cancellationToken) is not { } cap || cap <= 0)
+            {
+                continue;
+            }
+
+            var definition = LimitKeys.Find(key)!;
             var usage = await definition.Usage(db, tenant.CentreId, cancellationToken);
-            var band = LimitBands.FirstOrDefault(b => usage * 100L >= (long)row.Value * b);
+            var band = LimitBands.FirstOrDefault(b => usage * 100L >= (long)cap * b);
             if (band > 0)
             {
-                near.Add((new AlertLimit(row.Key, definition.Name, usage, row.Value), band));
+                near.Add((new AlertLimit(key, definition.Name, usage, cap), band));
             }
         }
 

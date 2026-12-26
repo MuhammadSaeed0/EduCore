@@ -186,7 +186,7 @@ public sealed class LimitTests(ApiFixture fixture)
 
         using (var first = JsonDocument.Parse(entries[1].Details!))
         {
-            Assert.Equal("unlimited", first.RootElement.GetProperty("old").GetString());
+            Assert.Equal("150", first.RootElement.GetProperty("old").GetString());
             Assert.Equal("10", first.RootElement.GetProperty("new").GetString());
         }
     }

@@ -5,6 +5,7 @@ using System.Text;
 using EduCore.Domain.Students;
 using EduCore.Infrastructure.Auditing;
 using EduCore.Infrastructure.Common;
+using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Messaging;
 using EduCore.Infrastructure.Persistence;
 using EduCore.Infrastructure.Tenancy;
@@ -44,10 +45,11 @@ public sealed record SharedReport(
 /// <summary>
 /// Links that open one student's monthly report without signing in. The token is 32 random bytes;
 /// only its hash is stored, it is looked up through the centre's query filter (so a link opens on
-/// its own centre's site only), and unknown, ended and stopped links all answer the same.
+/// its own centre's site only), and unknown, ended and stopped links all answer the same, as do all
+/// links while the centre's report_link feature is off.
 /// </summary>
 public sealed class ReportLinkService(
-    EduCoreDbContext db, ITenantContext tenant, StudentReportService reports, AuditLog audit, TimeProvider time)
+    EduCoreDbContext db, ITenantContext tenant, StudentReportService reports, FeatureService features, AuditLog audit, TimeProvider time)
 {
     public const int DaysOpen = 30;
 
@@ -171,7 +173,8 @@ public sealed class ReportLinkService(
 
     private async Task<ReportLink?> FindAsync(string? token, CancellationToken cancellationToken)
     {
-        if (token is null || token.Length != TokenLength || !tenant.IsResolved)
+        if (token is null || token.Length != TokenLength || !tenant.IsResolved
+            || !await features.IsEnabledAsync(FeatureKeys.ReportLink, cancellationToken))
         {
             return null;
         }

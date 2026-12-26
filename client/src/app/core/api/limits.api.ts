@@ -9,6 +9,8 @@ export interface LimitState {
   usage: number;
   value: number | null;
   isUnlimited: boolean;
+  /** What the centre's plan sets by itself; null where it sets nothing. */
+  planValue: number | null;
 }
 
 export interface LimitInput {

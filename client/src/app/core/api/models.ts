@@ -761,6 +761,8 @@ export interface PlatformCentre {
   planId: number;
   planCode: string;
   planName: string;
+  /** From before the plans had limits: keeps the features it had, on every plan, without caps. */
+  isEarlyCentre: boolean;
   domains: PlatformDomain[];
   managers: PlatformManager[];
   createdAtUtc: string;

@@ -334,6 +334,18 @@ describe('ShellComponent', () => {
     expect((await render()).querySelector('app-alert-bell')).not.toBeNull();
   });
 
+  it('has no bell when the centre’s plan has no alerts', async () => {
+    useCentre(['billing']);
+    await signInAs('Manager');
+    expect((await render()).querySelector('app-alert-bell')).toBeNull();
+  });
+
+  it('gives a teacher no pages when the plan has no teacher accounts', async () => {
+    useCentre(['attendance']);
+    await signInAs('Teacher');
+    expect(await navLabels()).toEqual([]);
+  });
+
   it.each(['Teacher', 'PlatformFull'] as const)('has no bell for %s', async (role) => {
     if (role === 'PlatformFull') {
       usePlatform();

@@ -195,7 +195,8 @@ public sealed class StudentImportTests(ApiFixture fixture)
         var preview = await ReadAsync<StudentImportPreview>(await PreviewAsync(centre.Manager, file));
         Assert.Equal([2, 3, 5, 6, 7], preview.Rows.Select(r => r.Row));
         Assert.Equal(["الصف السابع"], preview.UnknownGrades);
-        Assert.Null(preview.Room);
+        // An empty centre on the full plan.
+        Assert.Equal(800, preview.Room);
 
         var ahmed = preview.Rows[0];
         Assert.Equal(("أحمد علي", FirstSecondary, "01012345678", "01112223333", "ملاحظة"), (ahmed.FullName, ahmed.Grade, ahmed.Phone, ahmed.GuardianPhone, ahmed.Notes));

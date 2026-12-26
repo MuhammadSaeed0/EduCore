@@ -8,9 +8,9 @@ using Microsoft.EntityFrameworkCore;
 namespace EduCore.Infrastructure.Features;
 
 /// <param name="Key">Feature key.</param>
-/// <param name="Tier">Basic or full tier.</param>
+/// <param name="Tier">The smallest plan that includes it.</param>
 /// <param name="IsAvailable">False while the feature is planned but not built.</param>
-/// <param name="InPlan">Whether the centre's plan includes it.</param>
+/// <param name="InPlan">Whether the centre may use it: its plan includes it, or it kept it as an early centre.</param>
 /// <param name="IsEnabled">Whether it is on for the centre right now.</param>
 /// <param name="PlatformOnly">Only platform admins may switch it.</param>
 public sealed record FeatureState(string Key, FeatureTier Tier, bool IsAvailable, bool InPlan, bool IsEnabled, bool PlatformOnly);
@@ -21,7 +21,7 @@ public sealed record FeatureToggle(bool Enabled);
 
 /// <summary>
 /// Which features the current request's centre may use. A feature is on only when the centre
-/// is active, its plan includes the feature, and the centre has not switched it off (or, for
+/// is active, its plan includes the feature (or it kept it from before the plans were split anew), and the centre has not switched it off (or, for
 /// features off by default, has switched it on). Nothing is on without a resolved centre.
 /// Computed per request from the database, never cached across requests, so a change applies
 /// on the next request on every domain of the centre.
@@ -132,6 +132,7 @@ public sealed class FeatureService(EduCoreDbContext db, ITenantContext tenant, A
             .Select(c => new
             {
                 c.Status,
+                c.IsEarlyCentre,
                 c.Plan!.Code,
                 c.Plan.Name,
                 Keys = c.Plan.Features.Select(f => f.FeatureKey).ToList(),
@@ -147,7 +148,8 @@ public sealed class FeatureService(EduCoreDbContext db, ITenantContext tenant, A
         var active = centre.Status == Domain.Centres.CentreStatus.Active;
         var states = FeatureKeys.All.Select(feature =>
         {
-            var inPlan = centre.Keys.Contains(feature.Key);
+            var inPlan = centre.Keys.Contains(feature.Key)
+                || (centre.IsEarlyCentre && FeatureKeys.KeptByEarlyCentres.Contains(feature.Key));
             var chosen = choices.TryGetValue(feature.Key, out var enabled) ? enabled : feature.OnByDefault;
             return new FeatureState(feature.Key, feature.Tier, feature.IsAvailable, inPlan, active && inPlan && chosen, feature.PlatformOnly);
         }).ToList();

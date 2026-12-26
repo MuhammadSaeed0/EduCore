@@ -112,4 +112,13 @@ describe('SettingsPage', () => {
     expect(el.querySelector('#tab-features')!.getAttribute('aria-selected')).toBe('true');
     TestBed.inject(HttpTestingController).match(() => true);
   });
+
+  it('has no alerts tab when the plan has no alerts', async () => {
+    useCentre(['attendance', 'billing']);
+    const fixture = TestBed.createComponent(SettingsPage);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect((fixture.nativeElement as HTMLElement).querySelector('#tab-alerts')).toBeNull();
+    TestBed.inject(HttpTestingController).match(() => true);
+  });
 });

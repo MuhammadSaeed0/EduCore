@@ -1,5 +1,7 @@
 using EduCore.Api.Auth;
+using EduCore.Api.Features;
 using EduCore.Infrastructure.Academics;
+using EduCore.Infrastructure.Features;
 using EduCore.Infrastructure.Identity;
 using EduCore.Infrastructure.Students;
 using Microsoft.AspNetCore.Authorization;
@@ -69,15 +71,18 @@ public sealed class GroupsController(GroupService groups, EnrollmentService enro
         FromResult(await enrollments.EndAsync(id, enrollmentId, request?.LeftOn, cancellationToken));
 
     [HttpGet("{id:int}/waiting")]
+    [RequireFeature(FeatureKeys.WaitingList)]
     public async Task<ActionResult<IReadOnlyList<WaitingEntryView>>> Waiting(int id, CancellationToken cancellationToken) =>
         FromResult(await waiting.ListAsync(id, cancellationToken));
 
     [HttpPost("{id:int}/waiting")]
+    [RequireFeature(FeatureKeys.WaitingList)]
     [RequirePermission(StaffRights.Students)]
     public async Task<ActionResult<WaitingEntryView>> Wait(int id, WaitRequest request, CancellationToken cancellationToken) =>
         FromResult(await waiting.AddAsync(id, request?.StudentId ?? 0, request?.Note, CurrentActor(), cancellationToken), created: true);
 
     [HttpDelete("{id:int}/waiting/{entryId:int}")]
+    [RequireFeature(FeatureKeys.WaitingList)]
     [RequirePermission(StaffRights.Students)]
     public async Task<ActionResult<WaitingEntryView>> StopWaiting(int id, int entryId, CancellationToken cancellationToken) =>
         FromResult(await waiting.RemoveAsync(id, entryId, cancellationToken));

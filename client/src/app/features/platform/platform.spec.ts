@@ -36,6 +36,7 @@ const brandingSettings: BrandingSettings = {
   tokens: emptyTokens,
   themes: { allowed: ['tabler'], default: 'tabler' },
   themeSwitcherEnabled: false,
+  lookEnabled: true,
 };
 
 describe('platform pages', () => {
@@ -57,6 +58,7 @@ describe('platform pages', () => {
     planId: 1,
     planCode: 'basic',
     planName: 'Basic',
+    isEarlyCentre: false,
     domains: [
       { id: 10, hostName: 'alnoor.com', isPrimary: true },
       { id: 11, hostName: 'www.alnoor.com', isPrimary: false },
@@ -643,6 +645,7 @@ describe('platform pages', () => {
     it('changes the plan only after a different one is picked and confirmed', async () => {
       const { harness, el } = await openDetail('plan');
       const section = el.querySelector('section[aria-labelledby="plan-title"]')!;
+      expect(section.querySelector('.early-centre')).toBeNull();
       expect(button(section, 'حفظ الخطة').disabled).toBe(true);
 
       const select = section.querySelector<HTMLSelectElement>('#centre-plan')!;
@@ -659,6 +662,11 @@ describe('platform pages', () => {
       put.flush({ ...centre, planId: 2, planCode: 'full', planName: 'Full' });
       await harness.fixture.whenStable();
       expect(section.querySelector('strong')!.textContent).toBe('الكاملة');
+    });
+
+    it('says when a centre is from before the plans had limits', async () => {
+      const { el } = await openDetail('plan', { ...centre, isEarlyCentre: true });
+      expect(el.querySelector('.early-centre')!.textContent).toContain('حدود الخطط لا تنطبق');
     });
 
     it('adds a manager with a temporary password and reloads the list', async () => {

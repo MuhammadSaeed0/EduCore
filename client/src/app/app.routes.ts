@@ -108,52 +108,59 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'groups' },
       {
-        path: 'groups',
-        loadComponent: () =>
-          import('./features/teaching/my-groups.page').then((m) => m.MyGroupsPage),
-      },
-      {
-        path: 'groups/:id',
-        loadComponent: () => import('./features/teaching/my-group.page').then((m) => m.MyGroupPage),
-      },
-      {
-        path: 'groups/:id/students/:studentId',
-        loadComponent: () =>
-          import('./features/teaching/my-student.page').then((m) => m.MyStudentPage),
-      },
-      {
-        path: 'groups/:id/attendance/:date',
-        canActivate: [featureGuard(Feature.attendance)],
-        canDeactivate: [unsavedChangesGuard],
-        loadComponent: () =>
-          import('./features/attendance/attendance.page').then((m) => m.AttendancePage),
-      },
-      {
-        path: 'attendance',
-        canActivate: [featureGuard(Feature.attendance)],
-        loadComponent: () => import('./features/teaching/my-day.page').then((m) => m.MyDayPage),
-      },
-      {
-        path: 'timetable',
-        loadComponent: () =>
-          import('./features/timetable/timetable.page').then((m) => m.TimetablePage),
-      },
-      {
-        path: 'exams',
-        canActivate: [featureGuard(Feature.exams)],
-        loadComponent: () => import('./features/exams/exams.page').then((m) => m.ExamsPage),
-      },
-      {
-        path: 'exams/:id',
-        canActivate: [featureGuard(Feature.exams)],
-        canDeactivate: [unsavedChangesGuard],
-        loadComponent: () =>
-          import('./features/exams/exam-sheet.page').then((m) => m.ExamSheetPage),
-      },
-      {
-        path: 'my-pay',
-        canActivate: [featureGuard(Feature.teacherPayroll)],
-        loadComponent: () => import('./features/teaching/my-pay.page').then((m) => m.MyPayPage),
+        path: '',
+        canActivateChild: [featureGuard(Feature.teacherAccounts)],
+        children: [
+          {
+            path: 'groups',
+            loadComponent: () =>
+              import('./features/teaching/my-groups.page').then((m) => m.MyGroupsPage),
+          },
+          {
+            path: 'groups/:id',
+            loadComponent: () =>
+              import('./features/teaching/my-group.page').then((m) => m.MyGroupPage),
+          },
+          {
+            path: 'groups/:id/students/:studentId',
+            loadComponent: () =>
+              import('./features/teaching/my-student.page').then((m) => m.MyStudentPage),
+          },
+          {
+            path: 'groups/:id/attendance/:date',
+            canActivate: [featureGuard(Feature.attendance)],
+            canDeactivate: [unsavedChangesGuard],
+            loadComponent: () =>
+              import('./features/attendance/attendance.page').then((m) => m.AttendancePage),
+          },
+          {
+            path: 'attendance',
+            canActivate: [featureGuard(Feature.attendance)],
+            loadComponent: () => import('./features/teaching/my-day.page').then((m) => m.MyDayPage),
+          },
+          {
+            path: 'timetable',
+            loadComponent: () =>
+              import('./features/timetable/timetable.page').then((m) => m.TimetablePage),
+          },
+          {
+            path: 'exams',
+            canActivate: [featureGuard(Feature.exams)],
+            loadComponent: () => import('./features/exams/exams.page').then((m) => m.ExamsPage),
+          },
+          {
+            path: 'exams/:id',
+            canActivate: [featureGuard(Feature.exams)],
+            canDeactivate: [unsavedChangesGuard],
+            loadComponent: () =>
+              import('./features/exams/exam-sheet.page').then((m) => m.ExamSheetPage),
+          },
+          {
+            path: 'my-pay',
+            canActivate: [featureGuard(Feature.teacherPayroll)],
+            loadComponent: () => import('./features/teaching/my-pay.page').then((m) => m.MyPayPage),
+          },
+        ],
       },
       { path: 'password', loadComponent: passwordPage },
       { path: 'unavailable', data: { reason: 'feature' }, loadComponent: notFoundPage },

@@ -44,7 +44,7 @@ public sealed class MasterManagerTests(ApiFixture fixture)
         var slug = "m" + Guid.NewGuid().ToString("N")[..12];
         var host = slug + ".test";
         var detail = await ReadAsync<CentreDetail>(
-            await admin.PostAsync("/api/platform/centres", new { slug, name = "Centre " + slug, hostName = host, planId = Plan.BasicId }),
+            await admin.PostAsync("/api/platform/centres", new { slug, name = "Centre " + slug, hostName = host, planId = Plan.FullId }),
             HttpStatusCode.Created);
         var owner = await ReadAsync<ManagerView>(
             await admin.PostAsync($"/api/platform/centres/{detail.Id}/managers", new { fullName = "Owner", email = $"owner@{host}", password = TestUsers.Password }),

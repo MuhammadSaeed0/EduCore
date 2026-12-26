@@ -102,16 +102,16 @@ public sealed class FeatureTests(ApiFixture fixture)
     private static string Month => CentreData.ChargeMonth.ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
     [Fact]
-    public async Task Basic_features_start_on_and_full_plan_features_start_off()
+    public async Task Every_plan_starts_with_its_features_as_the_registry_says()
     {
         using var alnoor = await AlnoorEmployeeAsync();
         var full = await ReadAsync<CentreFeatures>(await alnoor.GetAsync("/api/features"));
         Assert.Equal("full", full.PlanCode);
         Assert.All(full.Features, f => Assert.True(f.InPlan));
         Assert.All(full.Features.Where(f => f.Tier == FeatureTier.Basic && !f.PlatformOnly), f => Assert.True(f.IsEnabled));
-        Assert.All(full.Features.Where(f => f.Tier != FeatureTier.Basic), f => Assert.False(f.IsEnabled));
+        Assert.All(full.Features, f => Assert.Equal(FeatureKeys.Find(f.Key)!.OnByDefault, f.IsEnabled));
 
-        // The design switcher is in every plan but off until the platform switches it on.
+        // The design switcher is in the plan but off until the platform switches it on.
         var switcher = full.Features.Single(f => f.Key == FeatureKeys.ThemeSwitcher);
         Assert.True(switcher.InPlan);
         Assert.False(switcher.IsEnabled);
@@ -123,7 +123,12 @@ public sealed class FeatureTests(ApiFixture fixture)
         Assert.All(basic.Features.Where(f => f.Tier != FeatureTier.Basic), f => Assert.False(f.InPlan));
 
         var centre = await ReadAsync<CentreInfoResponse>(await alnoor.GetAsync("/api/centre"));
-        Assert.Equal([FeatureKeys.Attendance, FeatureKeys.AuditLog, FeatureKeys.Billing, FeatureKeys.MonthlyReport], centre.Features.Order());
+        Assert.Equal(
+            [
+                FeatureKeys.Alerts, FeatureKeys.Attendance, FeatureKeys.AuditLog, FeatureKeys.Billing, FeatureKeys.CentreLook,
+                FeatureKeys.MonthlyReport, FeatureKeys.ReportLink, FeatureKeys.TeacherAccounts, FeatureKeys.Trend, FeatureKeys.WaitingList,
+            ],
+            centre.Features.Order(StringComparer.Ordinal));
     }
 
     // Scenario 3: a feature that is off cannot be reached through the API, by anyone in the centre.
@@ -257,24 +262,18 @@ public sealed class FeatureTests(ApiFixture fixture)
         typeof(StudentImportController),
         typeof(StudentsController),
         typeof(SubjectsController),
+        // The teachers themselves; the actions of their sign-in accounts name their feature.
         typeof(TeachersController),
-        // A teacher's own groups are core like the groups list; its attendance, exams and pay
-        // actions name their features one by one.
-        typeof(TeacherPortalController),
         typeof(UsersController),
         // Job titles belong with the staff accounts.
         typeof(StaffTitlesController),
         // A copy of the centre's own data is part of every plan: it is the centre's data.
         typeof(CentreExportController),
-        // The bell is core; the service leaves out the alerts of features the centre does not have.
-        typeof(AlertsController),
-        // A link shows the student's own report, core like the report in StudentsController, whose
-        // sections are left out when their feature is off.
+        // The staff actions name their feature. The page a family opens does not, so that a link
+        // answers "not found" rather than naming the centre's plan; the service checks the feature.
         typeof(ReportLinksController),
         // Cancelled and make-up sessions are part of a group's schedule, core like the groups.
         typeof(SessionChangesController),
-        // The home page's six months; the service leaves out the series of features that are off.
-        typeof(TrendController),
     ];
 
     [Fact]

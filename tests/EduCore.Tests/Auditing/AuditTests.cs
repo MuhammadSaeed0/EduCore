@@ -204,6 +204,26 @@ public sealed class AuditTests(ApiFixture fixture)
     [Fact]
     public async Task A_manager_sees_only_their_own_centre_trail()
     {
+        // Mostakbal needs the trail too for this test; it is on the basic plan.
+        await SetPlanAsync(Plan.FullId);
+        try
+        {
+            await EachSeesItsOwnTrailAsync();
+        }
+        finally
+        {
+            await SetPlanAsync(Plan.BasicId);
+        }
+
+        async Task SetPlanAsync(int planId)
+        {
+            await using var db = fixture.CreateDbContext();
+            await db.Centres.Where(c => c.Id == fixture.Centres.Mostakbal.Id).ExecuteUpdateAsync(s => s.SetProperty(c => c.PlanId, planId));
+        }
+    }
+
+    private async Task EachSeesItsOwnTrailAsync()
+    {
         using var alnoor = await SignInAsync("alnoor.test", "manager@alnoor.test");
         using var mostakbal = await SignInAsync("mostakbal.test", "manager@mostakbal.test");
         var alnoorStudent = await StudentAsync(alnoor, fixture.Alnoor);

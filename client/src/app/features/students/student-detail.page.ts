@@ -141,7 +141,9 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
           @if (waitingFor(); as groupName) {
             <p class="status" role="status">أُضيف إلى قائمة انتظار {{ groupName }}.</p>
           }
-          <app-join-waiting (joined)="onWaiting()" />
+          @if (waitingOn()) {
+            <app-join-waiting (joined)="onWaiting()" />
+          }
         }
 
         <table appCardLabels class="data">
@@ -432,7 +434,7 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
         </section>
       }
 
-      @if (auth.isManager()) {
+      @if (auth.isManager() && reportLinkOn()) {
         <app-report-links [studentId]="s.id" />
       }
     }
@@ -454,6 +456,9 @@ export class StudentDetailPage implements OnInit {
   private id = 0;
 
   protected readonly attendanceOn = computed(() => this.centres.hasFeature(Feature.attendance));
+  protected readonly reportLinkOn = computed(() => this.centres.hasFeature(Feature.reportLink));
+  /** Without waiting lists a full group just says that it is full. */
+  protected readonly waitingOn = computed(() => this.centres.hasFeature(Feature.waitingList));
   protected readonly examsOn = computed(() => this.centres.hasFeature(Feature.exams));
   protected readonly exams = signal<StudentExamItem[]>([]);
   protected readonly formatScore = formatScore;
@@ -568,7 +573,7 @@ export class StudentDetailPage implements OnInit {
       this.groupsApi.enroll(groupId, student.id, this.enrollDate() || null),
       done,
       (error) => {
-        if (!refusedAsFull(error)) {
+        if (!this.waitingOn() || !refusedAsFull(error)) {
           return false;
         }
         this.joinWaiting()?.show({

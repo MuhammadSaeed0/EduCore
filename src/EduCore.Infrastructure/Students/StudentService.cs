@@ -329,6 +329,11 @@ public sealed class StudentService(EduCoreDbContext db, CentreClock clock, Audit
             return Result<StudentView>.NotFound();
         }
 
+        if (active && !student.IsActive && await limits.RefusalAsync(LimitKeys.Students, 1, cancellationToken) is { } refusal)
+        {
+            return Result<StudentView>.LimitReached(refusal);
+        }
+
         if (student.IsActive != active)
         {
             audit.Record(active ? AuditActions.StudentRestored : AuditActions.StudentArchived, "student", student.Id, new { Name = student.FullName });

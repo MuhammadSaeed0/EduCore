@@ -19,6 +19,7 @@ namespace EduCore.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/teacher")]
+[RequireFeature(FeatureKeys.TeacherAccounts)]
 [Authorize(Roles = Roles.Teacher)]
 public sealed class TeacherPortalController(TeacherScope scope, TeacherPortalService portal, SessionChangeService changes, CentreClock clock) : EduCoreControllerBase
 {

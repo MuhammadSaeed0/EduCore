@@ -36,6 +36,7 @@ public sealed record DomainView(int Id, string HostName, bool IsPrimary);
 /// <param name="IsOwner">The centre's owner: its first manager, a master manager nobody in the centre may change.</param>
 public sealed record ManagerView(int Id, string FullName, string? Email, string? Phone, bool IsActive, bool IsOwner = false);
 
+/// <param name="IsEarlyCentre">Joined before the plans were split anew: keeps what every centre had then, with no plan limits.</param>
 public sealed record CentreDetail(
     int Id,
     string Slug,
@@ -50,7 +51,8 @@ public sealed record CentreDetail(
     IReadOnlyList<DomainView> Domains,
     IReadOnlyList<ManagerView> Managers,
     DateTime CreatedAtUtc,
-    DateTime? UpdatedAtUtc);
+    DateTime? UpdatedAtUtc,
+    bool IsEarlyCentre = false);
 
 public sealed record NewCentreInput(string? Slug, string? Name, string? Phone, string? Address, string? HostName, int? PlanId);
 
@@ -104,6 +106,7 @@ public sealed partial class PlatformCentreService(
                 PlanName = c.Plan.Name,
                 c.CreatedAtUtc,
                 c.UpdatedAtUtc,
+                c.IsEarlyCentre,
             })
             .FirstOrDefaultAsync(cancellationToken);
         if (centre is null)
@@ -129,7 +132,8 @@ public sealed partial class PlatformCentreService(
 
         return Result<CentreDetail>.Ok(new CentreDetail(
             centre.Id, centre.Slug, centre.Name, centre.Phone, centre.Address, centre.Currency, centre.Status,
-            centre.PlanId, centre.PlanCode, centre.PlanName, domains, managers, centre.CreatedAtUtc, centre.UpdatedAtUtc));
+            centre.PlanId, centre.PlanCode, centre.PlanName, domains, managers, centre.CreatedAtUtc, centre.UpdatedAtUtc,
+            centre.IsEarlyCentre));
     }
 
     /// <summary>
