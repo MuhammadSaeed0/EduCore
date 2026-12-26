@@ -34,6 +34,10 @@ import { ReportTabsComponent } from './report-tabs';
         <dl class="details">
           <dt>النقدية المستلمة</dt>
           <dd class="cash">{{ money(r.cashReceivedPiasters) }}</dd>
+          @if (r.refundedPiasters > 0) {
+            <dt>المردود للطلاب</dt>
+            <dd class="refunded">{{ money(r.refundedPiasters) }}</dd>
+          }
           <dt>المصروفات</dt>
           <dd class="spent">{{ money(r.expensesPiasters) }}</dd>
           <dt>المصروف للمدرسين</dt>
@@ -43,7 +47,7 @@ import { ReportTabsComponent } from './report-tabs';
         </dl>
         <p class="muted">
           النقدية المستلمة هي الإيصالات المدفوعة خلال الشهر، والمصروفات والمبالغ المصروفة للمدرسين
-          هي المسجلة بتاريخ في الشهر. الملغى منها لا يدخل في الحساب.
+          والمردود للطلاب هي المسجلة بتاريخ في الشهر. الملغى منها لا يدخل في الحساب.
         </p>
       </section>
 

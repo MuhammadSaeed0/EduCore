@@ -77,6 +77,8 @@ const payment: Payment = {
       groupName: 'رياضيات أولى',
       month: '2026-12-01',
       amountPiasters: 20000,
+      refundedPiasters: 0,
+      chargeRemainingPiasters: 10000,
     },
     {
       chargeId: 3,
@@ -84,8 +86,12 @@ const payment: Payment = {
       groupName: 'رياضيات أولى',
       month: '2027-01-01',
       amountPiasters: 5000,
+      refundedPiasters: 0,
+      chargeRemainingPiasters: 25000,
     },
   ],
+  refundedPiasters: 0,
+  refunds: [],
 };
 
 describe('billing pages', () => {
@@ -385,6 +391,128 @@ describe('billing pages', () => {
       expect(el.querySelector('h1 .badge')!.textContent).toBe('ملغي');
       expect(el.textContent).toContain('السبب: مبلغ مكرر');
       expect(el.querySelector('#void-reason')).toBeNull();
+    });
+
+    const refundedPayment: Payment = {
+      ...payment,
+      allocations: [
+        { ...payment.allocations[0], refundedPiasters: 5000, chargeRemainingPiasters: 15000 },
+        payment.allocations[1],
+      ],
+      refundedPiasters: 5000,
+      refunds: [
+        {
+          id: 3,
+          chargeId: 2,
+          groupName: 'رياضيات أولى',
+          month: '2026-12-01',
+          amountPiasters: 5000,
+          refundedOn: '2026-12-13',
+          method: 2,
+          reason: 'غاب أسبوعين',
+          recordedByName: 'المدير',
+          createdAtUtc: '2026-12-13T12:00:00Z',
+        },
+      ],
+    };
+
+    it('lets a manager give part of one month back, saying first what is left on the student', async () => {
+      const { harness, el } = await openReceipt('Manager');
+      const settle = () => harness.fixture.whenStable();
+      button(el, 'رد مبلغ').click();
+      await settle();
+      const dialog = el.querySelector<HTMLElement>('dialog.refund')!;
+      expect(dialog.querySelector('#refund-max')!.textContent).toContain('200\u00a0ج.م');
+      expect(dialog.querySelector('.refund-outcome')).toBeNull();
+
+      // More than the month was paid from this receipt.
+      type(dialog.querySelector('#refund-amount')!, '201');
+      type(dialog.querySelector('#refund-reason')!, 'غاب أسبوعين');
+      button(dialog, 'رد المبلغ').click();
+      await settle();
+      expect(dialog.querySelector('[role=alert]')!.textContent).toContain('200\u00a0ج.م');
+
+      type(dialog.querySelector('#refund-amount')!, '50');
+      await settle();
+      // 100 was still owed; giving 50 back makes it 150.
+      expect(dialog.querySelector('.refund-outcome')!.textContent).toBe(
+        'سيصبح الباقي على الطالب عن ديسمبر 2026: 150\u00a0ج.م.',
+      );
+      dialog.querySelector<HTMLInputElement>('input[value=yes]')!.click();
+      await settle();
+      expect(dialog.querySelector('.refund-outcome')!.textContent).toBe(
+        'لن يبقى على الطالب شيء عن ديسمبر 2026، ويُسجَّل 150\u00a0ج.م خصمًا.',
+      );
+      dialog.querySelector<HTMLInputElement>('input[value=no]')!.click();
+      choose(dialog.querySelector('#refund-method')!, 'فودافون كاش أو محفظة');
+      button(dialog, 'رد المبلغ').click();
+      const request = http.expectOne('/api/payments/40/refunds');
+      expect(request.request.body).toEqual({
+        chargeId: 2,
+        amountPiasters: 5000,
+        refundedOn: '2026-12-13',
+        reason: 'غاب أسبوعين',
+        method: 2,
+        discountRemainder: false,
+      });
+      request.flush(refundedPayment);
+      await settle();
+
+      expect(el.querySelector('dialog.refund form')).toBeNull();
+      const line = el.querySelector('.receipt table.refunds tbody tr')!.textContent!;
+      for (const part of ['13/12/2026', 'ديسمبر 2026', 'غاب أسبوعين', 'المدير', '50\u00a0ج.م']) {
+        expect(line).toContain(part);
+      }
+      expect(el.querySelector('.receipt .after-refunds')!.textContent).toContain('200\u00a0ج.م');
+      // Voiding it now would count the money twice.
+      expect(el.querySelector('#void-reason')).toBeNull();
+      expect(el.querySelector('.cannot-void')).not.toBeNull();
+    });
+
+    it('sends the month chosen and the rest as a discount, and explains a refusal', async () => {
+      const { harness, el } = await openReceipt('Manager');
+      button(el, 'رد مبلغ').click();
+      await harness.fixture.whenStable();
+      const dialog = el.querySelector<HTMLElement>('dialog.refund')!;
+      const month = dialog.querySelector<HTMLSelectElement>('#refund-charge')!;
+      month.value = '3';
+      month.dispatchEvent(new Event('change'));
+      await harness.fixture.whenStable();
+      expect(dialog.querySelector('#refund-max')!.textContent).toContain('50\u00a0ج.م');
+
+      type(dialog.querySelector('#refund-amount')!, '50');
+      button(dialog, 'رد المبلغ').click();
+      await harness.fixture.whenStable();
+      expect(dialog.querySelector('[role=alert]')!.textContent).toBe('اكتب سبب الرد.');
+
+      type(dialog.querySelector('#refund-reason')!, 'لن يحضر');
+      dialog.querySelector<HTMLInputElement>('input[value=yes]')!.click();
+      button(dialog, 'رد المبلغ').click();
+      const request = http.expectOne('/api/payments/40/refunds');
+      expect(request.request.body).toMatchObject({ chargeId: 3, discountRemainder: true });
+      request.flush(
+        { errors: { discountRemainder: ['month_closed'] } },
+        { status: 400, statusText: 'Bad Request' },
+      );
+      await harness.fixture.whenStable();
+      expect(dialog.querySelector('[role=alert]')!.textContent).toContain('شهر هذا الاشتراك مقفول');
+    });
+
+    it('offers no refund to employees, whatever their permissions', async () => {
+      const { el } = await openReceipt('Employee', payment, ['payments', 'void_receipts']);
+      expect(el.querySelector('.receipt-toolbar')!.textContent).not.toContain('رد مبلغ');
+    });
+
+    it('offers no refund once everything was given back', async () => {
+      const { el } = await openReceipt('Manager', {
+        ...refundedPayment,
+        allocations: payment.allocations.map((a) => ({
+          ...a,
+          refundedPiasters: a.amountPiasters,
+        })),
+      });
+      expect(el.querySelector('.receipt-toolbar')!.textContent).not.toContain('رد مبلغ');
+      expect(el.querySelector('table.refunds')).not.toBeNull();
     });
   });
 

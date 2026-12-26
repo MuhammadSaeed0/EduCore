@@ -24,7 +24,34 @@ public sealed record PaymentInput(
 
 public sealed record VoidInput(string? Reason);
 
-public sealed record AllocationView(int ChargeId, int GroupId, string GroupName, DateOnly Month, int AmountPiasters);
+/// <param name="ChargeId">Which of the payment's charges the money comes off.</param>
+/// <param name="RefundedOn">Today when not given.</param>
+/// <param name="Method">Cash when not given.</param>
+/// <param name="DiscountRemainder">Write off whatever is then left of the charge as a discount, so nothing is owed for it.</param>
+public sealed record RefundInput(
+    int ChargeId,
+    int AmountPiasters,
+    DateOnly? RefundedOn,
+    string? Reason,
+    PaymentMethod? Method = null,
+    bool DiscountRemainder = false);
+
+/// <param name="RefundedPiasters">Given back so far out of this amount.</param>
+/// <param name="ChargeRemainingPiasters">What the charge still owes now.</param>
+public sealed record AllocationView(
+    int ChargeId, int GroupId, string GroupName, DateOnly Month, int AmountPiasters, int RefundedPiasters, int ChargeRemainingPiasters);
+
+public sealed record RefundView(
+    int Id,
+    int ChargeId,
+    string GroupName,
+    DateOnly Month,
+    int AmountPiasters,
+    DateOnly RefundedOn,
+    PaymentMethod Method,
+    string Reason,
+    string RecordedByName,
+    DateTime CreatedAtUtc);
 
 public sealed record PaymentView(
     int Id,
@@ -42,7 +69,9 @@ public sealed record PaymentView(
     DateTime? VoidedAtUtc,
     string? VoidedByName,
     string? VoidReason,
-    IReadOnlyList<AllocationView> Allocations);
+    IReadOnlyList<AllocationView> Allocations,
+    int RefundedPiasters,
+    IReadOnlyList<RefundView> Refunds);
 
 public sealed record PaymentListItem(
     int Id,
@@ -53,7 +82,8 @@ public sealed record PaymentListItem(
     DateOnly PaidOn,
     PaymentMethod Method,
     string RecordedByName,
-    bool IsVoided);
+    bool IsVoided,
+    int RefundedPiasters);
 
 public sealed record PaymentQuery(
     int? StudentId = null,
@@ -75,13 +105,15 @@ public sealed record PaymentRecorder(int UserId, string Name);
 
 /// <param name="AmountPiasters">Received over every matching payment, voided ones never counted.</param>
 /// <param name="Recorders">Who received payments in the period, whatever the other filters.</param>
+/// <param name="RefundedPiasters">Given back out of those payments, whenever it was given back.</param>
 public sealed record PaymentPage(
     IReadOnlyList<PaymentListItem> Items,
     int Total,
     int Page,
     int PageSize,
     long AmountPiasters,
-    IReadOnlyList<PaymentRecorder> Recorders);
+    IReadOnlyList<PaymentRecorder> Recorders,
+    long RefundedPiasters);
 
 /// <summary>A student's account.</summary>
 /// <param name="DuePiasters">Unpaid amount of charges up to the current month.</param>
@@ -332,6 +364,12 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
             return Result<PaymentView>.Conflict("id", ErrorCodes.AlreadyVoided);
         }
 
+        // Read after the charges: a refund saved since then changed one of them, and this save fails.
+        if (await db.Refunds.AnyAsync(r => r.PaymentId == id, cancellationToken))
+        {
+            return Result<PaymentView>.Conflict("id", ErrorCodes.HasRefunds);
+        }
+
         if (await books.IsClosedAsync(payment.PaidOn, cancellationToken))
         {
             return Result<PaymentView>.Conflict("id", ErrorCodes.MonthClosed);
@@ -348,6 +386,131 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
 
         audit.Record(AuditActions.PaymentVoided, "payment", payment.ReceiptNumber,
             new { payment.StudentId, payment.AmountPiasters, payment.Method, Reason = reason });
+
+        await db.SaveChangesAsync(cancellationToken);
+        db.ChangeTracker.Clear();
+        return await GetAsync(id, cancellationToken);
+    }
+
+    /// <summary>
+    /// Gives back part (or all) of what a payment put on one of its charges (managers). The payment
+    /// keeps its amount; the money goes out on the refund's own date, and the charge is unpaid by
+    /// that much again unless what is left of it is written off as a discount.
+    /// </summary>
+    public async Task<Result<PaymentView>> RefundAsync(int id, RefundInput input, Actor actor, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(actor);
+
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                return await books.WriteAsync("id", ct => RefundLockedAsync(id, input, actor, ct), cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException) when (attempt < Attempts)
+            {
+                // Another refund, void or payment changed the charge meanwhile; check again.
+                db.ChangeTracker.Clear();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                db.ChangeTracker.Clear();
+                return Result<PaymentView>.Conflict("id", ErrorCodes.Busy);
+            }
+        }
+    }
+
+    private async Task<Result<PaymentView>> RefundLockedAsync(int id, RefundInput input, Actor actor, CancellationToken cancellationToken)
+    {
+        // The charge is read before the refunds of it: one saved in between changed the charge, so this save fails.
+        var payment = await db.Payments.Include(p => p.Allocations).ThenInclude(a => a.Charge)
+            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
+        if (payment is null)
+        {
+            return Result<PaymentView>.NotFound();
+        }
+
+        if (payment.IsVoided)
+        {
+            return Result<PaymentView>.Conflict("id", ErrorCodes.AlreadyVoided);
+        }
+
+        var errors = new ValidationErrors();
+        var reason = Input.RequiredText(input.Reason, Refund.ReasonMaxLength, "reason", errors);
+        var method = input.Method ?? PaymentMethod.Cash;
+        if (!Enum.IsDefined(method))
+        {
+            errors.Add("method", ErrorCodes.OutOfRange);
+        }
+
+        var refundedOn = input.RefundedOn ?? clock.Today;
+        if (refundedOn > clock.Today)
+        {
+            errors.Add("refundedOn", ErrorCodes.InFuture);
+        }
+        else if (refundedOn < payment.PaidOn)
+        {
+            errors.Add("refundedOn", ErrorCodes.BeforePayment);
+        }
+        else if (await books.IsClosedAsync(refundedOn, cancellationToken))
+        {
+            errors.Add("refundedOn", ErrorCodes.MonthClosed);
+        }
+
+        var allocation = payment.Allocations.FirstOrDefault(a => a.ChargeId == input.ChargeId);
+        if (allocation is null)
+        {
+            errors.Add("chargeId", ErrorCodes.NotFound);
+        }
+        else if (input.AmountPiasters <= 0)
+        {
+            errors.Add("amountPiasters", ErrorCodes.OutOfRange);
+        }
+        else
+        {
+            var refunded = await db.Refunds.Where(r => r.PaymentId == id && r.ChargeId == input.ChargeId)
+                .SumAsync(r => (int?)r.AmountPiasters, cancellationToken) ?? 0;
+            if (input.AmountPiasters > allocation.AmountPiasters - refunded)
+            {
+                errors.Add("amountPiasters", ErrorCodes.ExceedsPaid);
+            }
+        }
+
+        // The same rule as any discount: a closed month's charges keep theirs.
+        if (input.DiscountRemainder && allocation is not null && await books.IsClosedAsync(allocation.Charge!.Month, cancellationToken))
+        {
+            errors.Add("discountRemainder", ErrorCodes.MonthClosed);
+        }
+
+        if (errors.Any)
+        {
+            return Result<PaymentView>.Invalid(errors);
+        }
+
+        var charge = allocation!.Charge!;
+        charge.PaidPiasters -= input.AmountPiasters;
+        db.Refunds.Add(new Refund
+        {
+            PaymentId = id,
+            ChargeId = charge.Id,
+            AmountPiasters = input.AmountPiasters,
+            RefundedOn = refundedOn,
+            Method = method,
+            Reason = reason,
+            RecordedByUserId = actor.UserId,
+            RecordedByName = Truncate(actor.Name),
+        });
+        audit.Record(AuditActions.PaymentRefunded, "payment", payment.ReceiptNumber,
+            new { payment.StudentId, input.AmountPiasters, RefundedOn = refundedOn, Method = method, Month = Months.Format(charge.Month), Reason = reason });
+
+        if (input.DiscountRemainder)
+        {
+            charge.DiscountPiasters += charge.RemainingPiasters;
+            charge.DiscountReason ??= reason;
+            audit.Record(AuditActions.ChargeDiscountSet, "charge", charge.Id,
+                new { charge.StudentId, charge.GroupId, Month = Months.Format(charge.Month), charge.DiscountPiasters, Reason = charge.DiscountReason });
+        }
 
         await db.SaveChangesAsync(cancellationToken);
         db.ChangeTracker.Clear();
@@ -376,7 +539,16 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
                 p.VoidReason,
                 p.Allocations
                     .OrderBy(a => a.Charge!.Month).ThenBy(a => a.Charge!.Group!.Name)
-                    .Select(a => new AllocationView(a.ChargeId, a.Charge!.GroupId, a.Charge.Group!.Name, a.Charge.Month, a.AmountPiasters))
+                    .Select(a => new AllocationView(
+                        a.ChargeId, a.Charge!.GroupId, a.Charge.Group!.Name, a.Charge.Month, a.AmountPiasters,
+                        p.Refunds.Where(r => r.ChargeId == a.ChargeId).Sum(r => (int?)r.AmountPiasters) ?? 0,
+                        a.Charge.AmountPiasters - a.Charge.DiscountPiasters - a.Charge.PaidPiasters))
+                    .ToList(),
+                p.Refunds.Sum(r => (int?)r.AmountPiasters) ?? 0,
+                p.Refunds
+                    .OrderBy(r => r.RefundedOn).ThenBy(r => r.Id)
+                    .Select(r => new RefundView(
+                        r.Id, r.ChargeId, r.Charge!.Group!.Name, r.Charge.Month, r.AmountPiasters, r.RefundedOn, r.Method, r.Reason, r.RecordedByName, r.CreatedAtUtc))
                     .ToList()))
             .FirstOrDefaultAsync(cancellationToken);
         return payment is null ? Result<PaymentView>.NotFound() : Result<PaymentView>.Ok(payment);
@@ -430,6 +602,8 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
         payments = await SearchAsync(payments, query.Search, cancellationToken);
 
         var amount = await payments.Where(p => p.VoidedAtUtc == null).SumAsync(p => (long?)p.AmountPiasters, cancellationToken) ?? 0;
+        // A refunded payment is never voided, so every refund of the matching payments counts.
+        var refunded = await payments.SelectMany(p => p.Refunds).SumAsync(r => (long?)r.AmountPiasters, cancellationToken) ?? 0;
         if (!query.IncludeVoided)
         {
             payments = payments.Where(p => p.VoidedAtUtc == null);
@@ -440,9 +614,10 @@ public sealed class PaymentService(EduCoreDbContext db, CentreClock clock, Audit
             .OrderByDescending(p => p.ReceiptNumber)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(p => new PaymentListItem(p.Id, p.ReceiptNumber, p.StudentId, p.Student!.FullName, p.AmountPiasters, p.PaidOn, p.Method, p.RecordedByName, p.VoidedAtUtc != null))
+            .Select(p => new PaymentListItem(p.Id, p.ReceiptNumber, p.StudentId, p.Student!.FullName, p.AmountPiasters, p.PaidOn, p.Method, p.RecordedByName, p.VoidedAtUtc != null,
+                p.Refunds.Sum(r => (int?)r.AmountPiasters) ?? 0))
             .ToListAsync(cancellationToken);
-        return new PaymentPage(items, total, page, pageSize, amount, [.. recorders.OrderBy(r => r.Name, StringComparer.Ordinal)]);
+        return new PaymentPage(items, total, page, pageSize, amount, [.. recorders.OrderBy(r => r.Name, StringComparer.Ordinal)], refunded);
     }
 
     /// <summary>

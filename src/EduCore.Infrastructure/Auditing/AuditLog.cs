@@ -23,6 +23,7 @@ public static class AuditActions
 {
     public const string PaymentCreated = "payments.created";
     public const string PaymentVoided = "payments.voided";
+    public const string PaymentRefunded = "payments.refunded";
     public const string PaymentReminderSent = "payments.reminder_sent";
     public const string ReminderTemplateSet = "settings.reminder_template_set";
     public const string ExpenseCreated = "expenses.created";

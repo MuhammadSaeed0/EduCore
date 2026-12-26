@@ -52,6 +52,14 @@ import { ReportTabsComponent } from './report-tabs';
           <dd>{{ money(r.remainingPiasters) }}</dd>
           <dt>المستلم في الشهر</dt>
           <dd>{{ money(r.cashReceivedPiasters) }}</dd>
+          @if (r.refundedPiasters > 0) {
+            <dt>المردود للطلاب في الشهر</dt>
+            <dd class="refunded">{{ money(r.refundedPiasters) }}</dd>
+            <dt>صافي المستلم</dt>
+            <dd class="received-net" [class.loss]="r.cashReceivedPiasters < r.refundedPiasters">
+              {{ money(r.cashReceivedPiasters - r.refundedPiasters) }}
+            </dd>
+          }
           <dt>منه نقدي</dt>
           <dd class="cash">{{ money(cashOf(r.methods)) }}</dd>
           <dt>عدد الإيصالات</dt>
@@ -59,7 +67,8 @@ import { ReportTabsComponent } from './report-tabs';
         </dl>
         <p class="muted">
           المحصل هو ما دُفع لاشتراكات هذا الشهر في أي وقت. المستلم هو كل ما دُفع خلال الشهر، أيًّا كانت
-          الشهور التي دُفع عنها وأيًّا كانت طريقة الدفع. الإيصالات الملغاة لا تدخل في الحساب.
+          الشهور التي دُفع عنها وأيًّا كانت طريقة الدفع. الإيصالات الملغاة لا تدخل في الحساب. المبلغ
+          المردود يُحسب في الشهر الذي رُد فيه.
         </p>
       </section>
 
@@ -71,6 +80,9 @@ import { ReportTabsComponent } from './report-tabs';
               <th scope="col">طريقة الدفع</th>
               <th scope="col">عدد الإيصالات</th>
               <th scope="col">المبلغ</th>
+              @if (r.refundedPiasters > 0) {
+                <th scope="col">المردود</th>
+              }
             </tr>
           </thead>
           <tbody>
@@ -79,6 +91,9 @@ import { ReportTabsComponent } from './report-tabs';
                 <td>{{ methodNames[line.method] }}</td>
                 <td>{{ line.payments }}</td>
                 <td>{{ money(line.amountPiasters) }}</td>
+                @if (r.refundedPiasters > 0) {
+                  <td>{{ money(line.refundedPiasters) }}</td>
+                }
               </tr>
             } @empty {
               <tr>

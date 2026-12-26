@@ -130,6 +130,15 @@ public static class ErrorCodes
     public const string ExceedsRemaining = "exceeds_remaining";
     public const string BelowPaid = "below_paid";
     public const string AlreadyVoided = "already_voided";
+
+    /// <summary>More than what is left of the payment on that charge.</summary>
+    public const string ExceedsPaid = "exceeds_paid";
+
+    /// <summary>A refund cannot be dated before the payment it gives back.</summary>
+    public const string BeforePayment = "before_payment";
+
+    /// <summary>Part of the payment was given back, so it cannot be voided.</summary>
+    public const string HasRefunds = "has_refunds";
     public const string BelowScores = "below_scores";
     public const string Busy = "busy";
     public const string NotInPlan = "not_in_plan";

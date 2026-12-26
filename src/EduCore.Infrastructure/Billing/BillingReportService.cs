@@ -39,8 +39,8 @@ public sealed record MonthlyGroupLine(
     int CollectedPiasters,
     int RemainingPiasters);
 
-/// <summary>Received by one method (payments not voided); every method is listed, unused ones as zero.</summary>
-public sealed record MethodLine(PaymentMethod Method, int Payments, int AmountPiasters);
+/// <summary>Received by one method (payments not voided) and given back by it; every method is listed, unused ones as zero.</summary>
+public sealed record MethodLine(PaymentMethod Method, int Payments, int AmountPiasters, int RefundedPiasters);
 
 public sealed record MonthlyTeacherLine(int TeacherId, string TeacherName, int Groups, int NetPiasters, int CollectedPiasters, int RemainingPiasters);
 
@@ -52,6 +52,7 @@ public sealed record MonthlyTeacherLine(int TeacherId, string TeacherName, int G
 /// </para>
 /// <para>
 /// Cash received is different: payments (not voided) dated in the month, whatever months they paid for.
+/// Refunded is what was given back in the month, whenever it had been paid.
 /// </para>
 /// </summary>
 public sealed record MonthlyReport(
@@ -65,6 +66,7 @@ public sealed record MonthlyReport(
     int CashReceivedPiasters,
     int Payments,
     int VoidedPayments,
+    int RefundedPiasters,
     IReadOnlyList<MethodLine> Methods,
     IReadOnlyList<MonthlyGroupLine> Groups,
     IReadOnlyList<MonthlyTeacherLine> Teachers);
@@ -83,9 +85,23 @@ public sealed record DailyReceipt(
     DateTime CreatedAtUtc,
     bool IsVoided);
 
+/// <summary>Money given back that day, whenever it had been paid.</summary>
+public sealed record DailyRefund(
+    int Id,
+    int PaymentId,
+    int ReceiptNumber,
+    int StudentId,
+    string StudentName,
+    int AmountPiasters,
+    PaymentMethod Method,
+    string Reason,
+    string RecordedByName,
+    DateTime CreatedAtUtc);
+
 /// <summary>
-/// One day's cash, by payment date; <see cref="Methods"/> splits what was received by how it was
-/// paid, so the cash in the drawer is clear. <see cref="ExpensesPiasters"/> and <see cref="PayoutsPiasters"/>
+/// One day's cash, by payment date; <see cref="Methods"/> splits what was received and given back
+/// by how it was paid, so the cash in the drawer is clear. Everyone who sees the page sees the
+/// refunds: they came out of the same drawer. <see cref="ExpensesPiasters"/> and <see cref="PayoutsPiasters"/>
 /// are null when not shown (only managers see them, each when its feature is on);
 /// <see cref="NetPiasters"/> subtracts only what is shown.
 /// </summary>
@@ -94,12 +110,14 @@ public sealed record DailyCashReport(
     int ReceivedPiasters,
     int Payments,
     int VoidedPayments,
+    int RefundedPiasters,
     int? ExpensesPiasters,
     int? PayoutsPiasters,
     int NetPiasters,
     IReadOnlyList<MethodLine> Methods,
     IReadOnlyList<DailyRecorderLine> Recorders,
-    IReadOnlyList<DailyReceipt> Receipts);
+    IReadOnlyList<DailyReceipt> Receipts,
+    IReadOnlyList<DailyRefund> Refunds);
 
 public sealed class BillingReportService(EduCoreDbContext db, CentreClock clock)
 {
@@ -233,7 +251,12 @@ public sealed class BillingReportService(EduCoreDbContext db, CentreClock clock)
             .Select(g => new { g.Key.Voided, g.Key.Method, Count = g.Count(), Amount = g.Sum(p => p.AmountPiasters) })
             .ToListAsync(cancellationToken);
         var counted = cash.Where(c => !c.Voided).ToList();
-        var methods = ByMethod(counted.Select(c => (c.Method, c.Count, c.Amount)));
+        var refunds = await db.Refunds.AsNoTracking()
+            .Where(r => r.RefundedOn >= month && r.RefundedOn < next)
+            .GroupBy(r => r.Method)
+            .Select(g => new { Method = g.Key, Amount = g.Sum(r => r.AmountPiasters) })
+            .ToListAsync(cancellationToken);
+        var methods = ByMethod(counted.Select(c => (c.Method, c.Count, c.Amount)), refunds.Select(r => (r.Method, r.Amount)));
 
         return Result<MonthlyReport>.Ok(new MonthlyReport(
             month,
@@ -246,6 +269,7 @@ public sealed class BillingReportService(EduCoreDbContext db, CentreClock clock)
             counted.Sum(c => c.Amount),
             counted.Sum(c => c.Count),
             cash.Where(c => c.Voided).Sum(c => c.Count),
+            refunds.Sum(r => r.Amount),
             methods,
             groups,
             teachers));
@@ -291,6 +315,14 @@ public sealed class BillingReportService(EduCoreDbContext db, CentreClock clock)
             .OrderByDescending(l => l.AmountPiasters).ThenBy(l => l.Name, StringComparer.Ordinal)
             .ToList();
 
+        var refunds = await db.Refunds.AsNoTracking()
+            .Where(r => r.RefundedOn == date)
+            .OrderBy(r => r.Id)
+            .Select(r => new DailyRefund(
+                r.Id, r.PaymentId, r.Payment!.ReceiptNumber, r.Payment.StudentId, r.Payment.Student!.FullName,
+                r.AmountPiasters, r.Method, r.Reason, r.RecordedByName, r.CreatedAtUtc))
+            .ToListAsync(cancellationToken);
+
         int? expenses = withExpenses
             ? await db.Expenses.AsNoTracking().Where(e => e.SpentOn == date && e.VoidedAtUtc == null)
                 .SumAsync(e => (int?)e.AmountPiasters, cancellationToken) ?? 0
@@ -301,26 +333,32 @@ public sealed class BillingReportService(EduCoreDbContext db, CentreClock clock)
             : null;
 
         var received = counted.Sum(p => p.Receipt.AmountPiasters);
+        var refunded = refunds.Sum(r => r.AmountPiasters);
         return Result<DailyCashReport>.Ok(new DailyCashReport(
             date,
             received,
             counted.Count,
             payments.Count - counted.Count,
+            refunded,
             expenses,
             payouts,
-            received - (expenses ?? 0) - (payouts ?? 0),
-            ByMethod(counted.Select(p => (p.Receipt.Method, 1, p.Receipt.AmountPiasters))),
+            received - refunded - (expenses ?? 0) - (payouts ?? 0),
+            ByMethod(counted.Select(p => (p.Receipt.Method, 1, p.Receipt.AmountPiasters)), refunds.Select(r => (r.Method, r.AmountPiasters))),
             recorders,
-            [.. payments.Select(p => p.Receipt)]));
+            [.. payments.Select(p => p.Receipt)],
+            refunds));
     }
 
-    /// <summary>Every method in order, with its count and amount (zero when unused).</summary>
-    private static List<MethodLine> ByMethod(IEnumerable<(PaymentMethod Method, int Count, int Amount)> rows)
+    /// <summary>Every method in order, with its count, amount and refunds (zero when unused).</summary>
+    private static List<MethodLine> ByMethod(
+        IEnumerable<(PaymentMethod Method, int Count, int Amount)> rows, IEnumerable<(PaymentMethod Method, int Amount)> refunds)
     {
         var list = rows.ToList();
+        var back = refunds.ToList();
         return [.. Enum.GetValues<PaymentMethod>().Select(m => new MethodLine(
             m,
             list.Where(r => r.Method == m).Sum(r => r.Count),
-            list.Where(r => r.Method == m).Sum(r => r.Amount)))];
+            list.Where(r => r.Method == m).Sum(r => r.Amount),
+            back.Where(r => r.Method == m).Sum(r => r.Amount)))];
     }
 }

@@ -64,6 +64,7 @@ export interface ExpenseInput {
 export interface ProfitReport {
   month: string;
   cashReceivedPiasters: number;
+  refundedPiasters: number;
   expensesPiasters: number;
   teacherPayoutsPiasters: number;
   netPiasters: number;

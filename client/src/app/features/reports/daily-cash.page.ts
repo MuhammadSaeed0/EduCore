@@ -50,6 +50,10 @@ import { DateInput } from '../../shared/date-input';
             <dt>إيصالات ملغاة</dt>
             <dd class="voided">{{ r.voidedPayments }}</dd>
           }
+          @if (r.refundedPiasters > 0) {
+            <dt>المردود للطلاب</dt>
+            <dd class="refunded">{{ money(r.refundedPiasters) }}</dd>
+          }
           @if (r.expensesPiasters !== null) {
             <dt>المصروفات</dt>
             <dd class="spent">{{ money(r.expensesPiasters) }}</dd>
@@ -64,7 +68,8 @@ import { DateInput } from '../../shared/date-input';
           }
         </dl>
         <p class="muted">
-          الحساب بتاريخ الدفع المكتوب في الإيصال. الإيصالات الملغاة لا تدخل في المستلم.
+          الحساب بتاريخ الدفع المكتوب في الإيصال. الإيصالات الملغاة لا تدخل في المستلم. المبلغ
+          المردود يُحسب في يوم رده، ويُخصم من النقدي لو رُد نقدًا.
         </p>
       </section>
 
@@ -76,6 +81,9 @@ import { DateInput } from '../../shared/date-input';
               <th scope="col">طريقة الدفع</th>
               <th scope="col">عدد الإيصالات</th>
               <th scope="col">المبلغ</th>
+              @if (r.refundedPiasters > 0) {
+                <th scope="col">المردود</th>
+              }
             </tr>
           </thead>
           <tbody>
@@ -84,6 +92,9 @@ import { DateInput } from '../../shared/date-input';
                 <td>{{ methodNames[line.method] }}</td>
                 <td>{{ line.payments }}</td>
                 <td>{{ money(line.amountPiasters) }}</td>
+                @if (r.refundedPiasters > 0) {
+                  <td>{{ money(line.refundedPiasters) }}</td>
+                }
               </tr>
             } @empty {
               <tr>
@@ -156,6 +167,40 @@ import { DateInput } from '../../shared/date-input';
           </tbody>
         </table>
       </section>
+
+      @if (r.refunds.length > 0) {
+        <section class="card" aria-labelledby="refunds-title">
+          <h2 id="refunds-title">المبالغ المردودة</h2>
+          <table appCardLabels class="data refunds">
+            <thead>
+              <tr>
+                <th scope="col">رقم الإيصال</th>
+                <th scope="col">الطالب</th>
+                <th scope="col">المبلغ</th>
+                <th scope="col">طريقة الرد</th>
+                <th scope="col">السبب</th>
+                <th scope="col">الموظف</th>
+                <th scope="col">وقت التسجيل</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (f of r.refunds; track f.id) {
+                <tr [attr.data-refund]="f.id">
+                  <td>
+                    <a [routerLink]="['/payments', f.paymentId]">{{ f.receiptNumber }}</a>
+                  </td>
+                  <td>{{ f.studentName }}</td>
+                  <td>{{ money(f.amountPiasters) }}</td>
+                  <td>{{ methodNames[f.method] }}</td>
+                  <td>{{ f.reason }}</td>
+                  <td>{{ f.recordedByName }}</td>
+                  <td dir="ltr">{{ time(f.createdAtUtc) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </section>
+      }
     }
   `,
 })
@@ -168,7 +213,10 @@ export class DailyCashPage implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly hasOutgoing = computed(() => {
     const r = this.report();
-    return r !== null && (r.expensesPiasters !== null || r.payoutsPiasters !== null);
+    return (
+      r !== null &&
+      (r.refundedPiasters > 0 || r.expensesPiasters !== null || r.payoutsPiasters !== null)
+    );
   });
 
   private request: { unsubscribe(): void } | null = null;

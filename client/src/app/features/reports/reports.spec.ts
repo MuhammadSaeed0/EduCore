@@ -68,12 +68,13 @@ const report: MonthlyReport = {
   cashReceivedPiasters: 65000,
   payments: 4,
   voidedPayments: 1,
+  refundedPiasters: 0,
   methods: [
-    { method: 1, payments: 3, amountPiasters: 40000 },
-    { method: 2, payments: 1, amountPiasters: 25000 },
-    { method: 3, payments: 0, amountPiasters: 0 },
-    { method: 4, payments: 0, amountPiasters: 0 },
-    { method: 5, payments: 0, amountPiasters: 0 },
+    { method: 1, payments: 3, amountPiasters: 40000, refundedPiasters: 0 },
+    { method: 2, payments: 1, amountPiasters: 25000, refundedPiasters: 0 },
+    { method: 3, payments: 0, amountPiasters: 0, refundedPiasters: 0 },
+    { method: 4, payments: 0, amountPiasters: 0, refundedPiasters: 0 },
+    { method: 5, payments: 0, amountPiasters: 0, refundedPiasters: 0 },
   ],
   groups: [
     {
@@ -106,15 +107,16 @@ const daily: DailyCashReport = {
   receivedPiasters: 55000,
   payments: 2,
   voidedPayments: 1,
+  refundedPiasters: 0,
   expensesPiasters: null,
   payoutsPiasters: null,
   netPiasters: 55000,
   methods: [
-    { method: 1, payments: 1, amountPiasters: 30000 },
-    { method: 2, payments: 0, amountPiasters: 0 },
-    { method: 3, payments: 1, amountPiasters: 25000 },
-    { method: 4, payments: 0, amountPiasters: 0 },
-    { method: 5, payments: 0, amountPiasters: 0 },
+    { method: 1, payments: 1, amountPiasters: 30000, refundedPiasters: 0 },
+    { method: 2, payments: 0, amountPiasters: 0, refundedPiasters: 0 },
+    { method: 3, payments: 1, amountPiasters: 25000, refundedPiasters: 0 },
+    { method: 4, payments: 0, amountPiasters: 0, refundedPiasters: 0 },
+    { method: 5, payments: 0, amountPiasters: 0, refundedPiasters: 0 },
   ],
   recorders: [
     { userId: 2, name: 'منى السيد', payments: 1, amountPiasters: 30000 },
@@ -155,6 +157,7 @@ const daily: DailyCashReport = {
       isVoided: false,
     },
   ],
+  refunds: [],
 };
 
 describe('report pages', () => {
@@ -412,6 +415,7 @@ describe('report pages', () => {
     http.expectOne('/api/reports/profit?month=2026-12').flush({
       month: '2026-12-01',
       cashReceivedPiasters: 650000,
+      refundedPiasters: 0,
       expensesPiasters: 500000,
       teacherPayoutsPiasters: 20000,
       netPiasters: 130000,
@@ -441,6 +445,7 @@ describe('report pages', () => {
     http.expectOne('/api/reports/profit?month=2026-11').flush({
       month: '2026-11-01',
       cashReceivedPiasters: 0,
+      refundedPiasters: 0,
       expensesPiasters: 30000,
       teacherPayoutsPiasters: 0,
       netPiasters: -30000,
@@ -537,6 +542,76 @@ describe('report pages', () => {
       expect(text(el, 'table.recorders tbody')).toBe('لم تُستلم مدفوعات في هذا اليوم.');
       expect(text(el, 'table.methods tbody')).toBe('لم تُستلم مدفوعات في هذا اليوم.');
       expect(text(el, 'dd.cash')).toBe('0\u00a0ج.م');
+    });
+
+    it('takes the day’s refunds out of the drawer and lists them, for employees as well', async () => {
+      await signInAs('Employee');
+      const harness = await RouterTestingHarness.create('/reports/daily');
+      http.expectOne('/api/reports/daily?date=2026-12-13').flush({
+        ...daily,
+        refundedPiasters: 45000,
+        netPiasters: 10000,
+        // 350 of the cash went back, and 100 by a wallet nobody paid with that day.
+        methods: daily.methods.map((m) => ({
+          ...m,
+          refundedPiasters: m.method === 1 ? 35000 : m.method === 2 ? 10000 : 0,
+        })),
+        refunds: [
+          {
+            id: 9,
+            paymentId: 33,
+            receiptNumber: 90,
+            studentId: 7,
+            studentName: 'سارة محمود',
+            amountPiasters: 35000,
+            method: 1,
+            reason: 'لن يكمل',
+            recordedByName: 'أحمد المدير',
+            createdAtUtc: '2026-12-13T09:00:00',
+          },
+        ],
+      });
+      await harness.fixture.whenStable();
+      const el = harness.routeNativeElement!;
+      expect(text(el, 'dd.refunded')).toBe('450\u00a0ج.م');
+      expect(text(el, 'dd.net')).toBe('100\u00a0ج.م');
+      expect(text(el, 'dd.cash')).toBe('\u200e-50\u00a0ج.م');
+      expect(rows(el.querySelector('table.methods')!)).toEqual([
+        ['نقدي', '1', '300\u00a0ج.م', '350\u00a0ج.م'],
+        ['فودافون كاش أو محفظة', '0', '0\u00a0ج.م', '100\u00a0ج.م'],
+        ['إنستاباي', '1', '250\u00a0ج.م', '0\u00a0ج.م'],
+      ]);
+      expect(rows(el.querySelector('table.refunds')!)).toEqual([
+        ['90', 'سارة محمود', '350\u00a0ج.م', 'نقدي', 'لن يكمل', 'أحمد المدير', '11:00'],
+      ]);
+      expect(el.querySelector('table.refunds a')!.getAttribute('href')).toBe('/payments/33');
+    });
+
+    it('shows the month’s refunds in the monthly and profit reports', async () => {
+      await signInAs('Manager');
+      let harness = await RouterTestingHarness.create('/reports/monthly');
+      http
+        .expectOne('/api/reports/monthly?month=2026-12')
+        .flush({ ...report, refundedPiasters: 15000 });
+      await harness.fixture.whenStable();
+      let el = harness.routeNativeElement!;
+      expect(text(el, 'dd.refunded')).toBe('150\u00a0ج.م');
+      expect(text(el, 'dd.received-net')).toBe('500\u00a0ج.م');
+
+      await harness.navigateByUrl('/reports/profit');
+      http.expectOne('/api/reports/profit?month=2026-12').flush({
+        month: '2026-12-01',
+        cashReceivedPiasters: 10000,
+        refundedPiasters: 15000,
+        expensesPiasters: 0,
+        teacherPayoutsPiasters: 0,
+        netPiasters: -5000,
+        categories: [],
+      });
+      await harness.fixture.whenStable();
+      el = harness.routeNativeElement!;
+      expect(text(el, 'dd.refunded')).toBe('150\u00a0ج.م');
+      expect(el.querySelector('dd.net')!.classList).toContain('loss');
     });
 
     it('shows why the server refused the day', async () => {

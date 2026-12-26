@@ -326,8 +326,8 @@ public sealed class ListExportTests(ApiFixture fixture)
 
         var csv = await CsvAsync(await manager.PostAsync("/api/payments/export?from=2026-09-01&to=2026-09-30&method=1"));
         Assert.Equal($"payments-{centre.Slug}-{Today}.csv", csv.FileName);
-        Assert.Equal(["رقم الإيصال", "التاريخ", "الطالب", "المبلغ", "طريقة الدفع", "استلمها", "الحالة"], csv.Header);
-        Assert.Equal(["1", "03/09/2026", "Export Student", "100.00", "نقدي", "Export Manager", "سارية"], csv.Rows.Single());
+        Assert.Equal(["رقم الإيصال", "التاريخ", "الطالب", "المبلغ", "طريقة الدفع", "استلمها", "الحالة", "المردود منها"], csv.Header);
+        Assert.Equal(["1", "03/09/2026", "Export Student", "100.00", "نقدي", "Export Manager", "سارية", "0.00"], csv.Rows.Single());
 
         Assert.Empty((await CsvAsync(await manager.PostAsync("/api/payments/export?from=2026-10-01"))).Rows);
         Assert.Empty((await CsvAsync(await manager.PostAsync("/api/payments/export?method=3"))).Rows);

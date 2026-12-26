@@ -100,6 +100,12 @@ const pageSize = 50;
 
     @if (page(); as p) {
       <p class="total">إجمالي المستلم في هذه الفترة: {{ money(p.amountPiasters) }}</p>
+      @if (p.refundedPiasters > 0) {
+        <p class="muted total-refunded">
+          رُد منها للطلاب: {{ money(p.refundedPiasters) }}، والصافي
+          {{ money(p.amountPiasters - p.refundedPiasters) }}.
+        </p>
+      }
       @if (query().includeVoided) {
         <p class="muted total-note">الإيصالات الملغاة تظهر في القائمة ولا تدخل في الإجمالي.</p>
       }
@@ -123,6 +129,9 @@ const pageSize = 50;
               <a [routerLink]="['/payments', p.id]" dir="ltr">{{ p.receiptNumber }}</a>
               @if (p.isVoided) {
                 <span class="badge">ملغي</span>
+              }
+              @if (p.refundedPiasters > 0) {
+                <span class="badge">رُد {{ money(p.refundedPiasters) }}</span>
               }
             </td>
             <td class="phone-meta" dir="ltr">{{ date(p.paidOn) }}</td>

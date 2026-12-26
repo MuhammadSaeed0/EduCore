@@ -86,7 +86,7 @@ public sealed class ChargesController(ChargeService charges) : EduCoreController
         FromResult(await charges.SetDiscountAsync(id, request, cancellationToken));
 }
 
-/// <summary>Payments. Staff read them; recording and voiding each need their permission.</summary>
+/// <summary>Payments. Staff read them; recording and voiding each need their permission; refunds are for managers.</summary>
 [ApiController]
 [Route("api")]
 [Authorize(Roles = Roles.Staff)]
@@ -141,12 +141,12 @@ public sealed class PaymentsController(PaymentService payments) : EduCoreControl
             return TooManyRows();
         }
 
-        var sheet = new CsvSheet("رقم الإيصال", "التاريخ", "الطالب", "المبلغ", "طريقة الدفع", "استلمها", "الحالة");
+        var sheet = new CsvSheet("رقم الإيصال", "التاريخ", "الطالب", "المبلغ", "طريقة الدفع", "استلمها", "الحالة", "المردود منها");
         foreach (var p in list.Items)
         {
             sheet.Add(
                 Number(p.ReceiptNumber), Date(p.PaidOn), Text(p.StudentName), Money(p.AmountPiasters), Text(ExportNames.Method(p.Method)),
-                Text(p.RecordedByName), Text(p.IsVoided ? "ملغاة" : "سارية"));
+                Text(p.RecordedByName), Text(p.IsVoided ? "ملغاة" : "سارية"), Money(p.RefundedPiasters));
         }
 
         return await CsvAsync(export, ExportLists.Payments, new { studentId, from, to, includeVoided, search, recordedBy, method }, sheet, cancellationToken);
@@ -176,6 +176,12 @@ public sealed class PaymentsController(PaymentService payments) : EduCoreControl
     [RequirePermission(StaffRights.VoidReceipts)]
     public async Task<ActionResult<PaymentView>> Void(int id, VoidInput request, CancellationToken cancellationToken) =>
         FromResult(await payments.VoidAsync(id, request, CurrentActor(), cancellationToken));
+
+    /// <summary>Gives part of a payment back. Managers only: money going out is not one of the employee permissions.</summary>
+    [HttpPost("payments/{id:int}/refunds")]
+    [Authorize(Roles = Roles.Manager)]
+    public async Task<ActionResult<PaymentView>> Refund(int id, RefundInput request, CancellationToken cancellationToken) =>
+        FromResult(await payments.RefundAsync(id, request, CurrentActor(), cancellationToken));
 
     [HttpGet("students/{id:int}/balance")]
     public async Task<ActionResult<StudentBalance>> Balance(int id, CancellationToken cancellationToken) =>

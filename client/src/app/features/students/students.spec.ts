@@ -105,6 +105,7 @@ const balance: StudentBalance = {
       method: 1,
       recordedByName: 'موظف',
       isVoided: true,
+      refundedPiasters: 0,
     },
   ],
   siblings: [],

@@ -86,6 +86,7 @@ public static class ExportNames
     {
         ["payments.created"] = "تسجيل دفعة",
         ["payments.voided"] = "إلغاء دفعة",
+        ["payments.refunded"] = "رد مبلغ من دفعة",
         ["payments.reminder_sent"] = "تذكير بالدفع على واتساب",
         ["charges.generated"] = "إنشاء اشتراكات الشهر",
         ["expenses.created"] = "تسجيل مصروف",

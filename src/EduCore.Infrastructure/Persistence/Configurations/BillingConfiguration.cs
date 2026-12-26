@@ -103,3 +103,36 @@ internal sealed class PaymentAllocationConfiguration : IEntityTypeConfiguration<
         builder.ToTable(t => t.HasCheckConstraint("CK_PaymentAllocations_Amount", "[AmountPiasters] > 0"));
     }
 }
+
+internal sealed class RefundConfiguration : IEntityTypeConfiguration<Refund>
+{
+    public void Configure(EntityTypeBuilder<Refund> builder)
+    {
+        builder.ConfigureTenantTable("Refunds");
+        builder.Property(r => r.Reason).HasMaxLength(Refund.ReasonMaxLength).IsRequired();
+        builder.Property(r => r.RecordedByName).HasMaxLength(Refund.UserNameMaxLength).IsRequired();
+        builder.Property(r => r.CreatedAtUtc).HasColumnType("datetime2(0)");
+
+        builder.HasOne(r => r.Payment).WithMany(p => p.Refunds)
+            .HasForeignKey(r => new { r.CentreId, r.PaymentId })
+            .HasPrincipalKey(p => new { p.CentreId, p.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(r => r.Charge).WithMany()
+            .HasForeignKey(r => new { r.CentreId, r.ChargeId })
+            .HasPrincipalKey(c => new { c.CentreId, c.Id })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ApplicationUser>().WithMany()
+            .HasForeignKey(r => r.RecordedByUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(r => new { r.CentreId, r.PaymentId });
+        builder.HasIndex(r => new { r.CentreId, r.ChargeId });
+        builder.HasIndex(r => new { r.CentreId, r.RefundedOn });
+
+        builder.ToTable(t =>
+        {
+            t.HasCheckConstraint("CK_Refunds_Amount", "[AmountPiasters] > 0");
+            t.HasCheckConstraint("CK_Refunds_Method", "[Method] BETWEEN 1 AND 5");
+        });
+    }
+}

@@ -44,12 +44,13 @@ public sealed record ExpenseCategoryLine(ExpenseCategory Category, int Count, in
 
 /// <summary>
 /// Money in and out in one month, by date: payments (not voided) dated in the month, minus
-/// expenses and teacher payouts (not voided) dated in the month. Not the same as the monthly
+/// refunds, expenses and teacher payouts (not voided) dated in the month. Not the same as the monthly
 /// report's "collected", which is about the month's charges whenever paid.
 /// </summary>
 public sealed record ProfitReport(
     DateOnly Month,
     int CashReceivedPiasters,
+    int RefundedPiasters,
     int ExpensesPiasters,
     int TeacherPayoutsPiasters,
     int NetPiasters,
@@ -247,6 +248,9 @@ public sealed class ExpenseService(EduCoreDbContext db, CentreClock clock, Audit
         var cash = await db.Payments.AsNoTracking()
             .Where(p => p.PaidOn >= month && p.PaidOn < next && p.VoidedAtUtc == null)
             .SumAsync(p => (int?)p.AmountPiasters, cancellationToken) ?? 0;
+        var refunded = await db.Refunds.AsNoTracking()
+            .Where(r => r.RefundedOn >= month && r.RefundedOn < next)
+            .SumAsync(r => (int?)r.AmountPiasters, cancellationToken) ?? 0;
         var categories = await db.Expenses.AsNoTracking()
             .Where(e => e.SpentOn >= month && e.SpentOn < next && e.VoidedAtUtc == null)
             .GroupBy(e => e.Category)
@@ -259,7 +263,7 @@ public sealed class ExpenseService(EduCoreDbContext db, CentreClock clock, Audit
             .SumAsync(p => (int?)p.AmountPiasters, cancellationToken) ?? 0;
 
         var spent = categories.Sum(c => c.AmountPiasters);
-        return Result<ProfitReport>.Ok(new ProfitReport(month, cash, spent, payouts, cash - spent - payouts, categories));
+        return Result<ProfitReport>.Ok(new ProfitReport(month, cash, refunded, spent, payouts, cash - refunded - spent - payouts, categories));
     }
 
     private static readonly System.Linq.Expressions.Expression<Func<Expense, ExpenseView>> View = e => new ExpenseView(

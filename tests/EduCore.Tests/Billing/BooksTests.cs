@@ -346,6 +346,9 @@ public sealed class BooksTests(ApiFixture fixture)
             Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(await SpendAsync(manager, Today), "id", HttpStatusCode.Conflict));
             Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(await PayTeacherAsync(manager, centre.Data, September, Today), "id", HttpStatusCode.Conflict));
             Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(await manager.PostAsync($"/api/payments/{centre.Data.PaymentId}/void", reason), "id", HttpStatusCode.Conflict));
+            Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(
+                await manager.PostAsync($"/api/payments/{centre.Data.PaymentId}/refunds", new { chargeId = centre.Data.ChargeId, amountPiasters = 100, reason = "Back" }),
+                "id", HttpStatusCode.Conflict));
             Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(await manager.PostAsync($"/api/expenses/{centre.ExpenseId}/void", reason), "id", HttpStatusCode.Conflict));
             Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(await manager.PostAsync($"/api/payroll/payouts/{centre.PayoutId}/void", reason), "id", HttpStatusCode.Conflict));
             Assert.Equal([ErrorCodes.Busy], await ErrorsAsync(await manager.PostAsync("/api/charges/generate?month=2026-10", new { }), "month", HttpStatusCode.Conflict));

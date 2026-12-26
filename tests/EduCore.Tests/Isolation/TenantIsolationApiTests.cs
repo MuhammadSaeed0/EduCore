@@ -288,6 +288,16 @@ public sealed class TenantIsolationApiTests(ApiFixture fixture)
         using var voided = await browser.PostAsync($"/api/payments/{Other.PaymentId}/void", new { reason = "not ours" });
         Assert.Equal(HttpStatusCode.NotFound, voided.StatusCode);
 
+        using var refunded = await browser.PostAsync(
+            $"/api/payments/{Other.PaymentId}/refunds", new { chargeId = Other.ChargeId, amountPiasters = 100, reason = "not ours" });
+        Assert.Equal(HttpStatusCode.NotFound, refunded.StatusCode);
+
+        // Our own payment with their charge.
+        using var refundedCharge = await browser.PostAsync(
+            $"/api/payments/{Own.PaymentId}/refunds", new { chargeId = Other.ChargeId, amountPiasters = 100, reason = "not ours" });
+        Assert.Equal(HttpStatusCode.BadRequest, refundedCharge.StatusCode);
+        Assert.Contains("not_found", await ErrorCodesAsync(refundedCharge, "chargeId"));
+
         using var discounted = await browser.SendAsync(HttpMethod.Put, $"/api/charges/{Other.ChargeId}/discount", new { discountPiasters = 100 });
         Assert.Equal(HttpStatusCode.NotFound, discounted.StatusCode);
 

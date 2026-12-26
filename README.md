@@ -106,7 +106,8 @@ a test scans `src/` for them. Money is stored in piasters (integers).
 Billing rules that the database itself enforces:
 
 - A monthly charge cannot be paid beyond its net amount (`CK_MonthlyCharges_Paid`).
-- `MonthlyCharges.Version` is a `rowversion`: two payments or voids that read the same charge
+- A refund (`Refunds`) belongs to one payment and one of the charges it paid, and is above zero.
+- `MonthlyCharges.Version` is a `rowversion`: two payments, voids or refunds that read the same charge
   cannot both save, so a lost update cannot overpay it. The losing request retries, then answers
   `409 busy`.
 - Receipt numbers are unique per centre and taken under a per-centre lock, so payments made at
@@ -392,7 +393,7 @@ throws on any update or delete of one.
 
 | Area | Actions |
 | --- | --- |
-| `payments` | `created`, `voided` (receipt number, amount, reason) |
+| `payments` | `created`, `voided`, `refunded` (receipt number, amount, reason; for a refund also its date, method and month) |
 | `charges` | `generated` (month, how many), `discount_set` (charge, amount, reason) |
 | `books` | `month_closed` (month), `month_reopened` (month, reason) |
 | `students` | student and group archived / restored (only when the state changes), enrollment ended |
@@ -535,6 +536,24 @@ EGP (`shared/amount-words.ts`, e.g. "فقط مائتان وخمسون جنيهً
 paper size, A5 or an 80 mm receipt printer, is chosen on the receipt page and remembered on that
 device (`localStorage`), since each desk has its own printer.
 
+### Refunds
+
+`POST /api/payments/{id}/refunds` gives back part of what a payment put on one of its charges
+(`chargeId`, `amountPiasters`, `reason`; `refundedOn` is today and `method` is cash unless sent).
+Managers only: it is not one of the employees' permissions.
+
+- The refunds of a payment's charge never pass what the payment put on it (`exceeds_paid`), a voided
+  payment is not refunded (`already_voided`), and a refunded one is not voided (`has_refunds`). The
+  date is not before the payment (`before_payment`), in the future or in a closed month.
+- The payment keeps its amount; the charge's paid amount goes down, so it is owed again. With
+  `discountRemainder` whatever is then left of the charge becomes a discount and nothing is owed
+  for it; that is refused when the charge's own month is closed.
+- The money goes out on the refund's date: the daily cash, the month's received money and the profit
+  subtract it there, by its own method. A percentage paid to a teacher follows the charge's paid
+  amount.
+- Refunds are never edited or deleted. One made by mistake is put right with a new payment. They
+  show and print under the receipt they came from.
+
 ## Daily cash
 
 `GET /api/reports/daily?date=yyyy-MM-dd` (today by default; never a future day) is for closing the
@@ -543,6 +562,7 @@ dated that day (`paidOn`), the total of those not voided, the same total per per
 them (largest first), and every receipt of the day in number order with the voided ones marked.
 For managers it also subtracts the expenses and teacher payouts dated that day, each only when its
 feature is on (`expensesPiasters` / `payoutsPiasters` are null otherwise, and so not subtracted).
+The day's refunds are listed and subtracted for everyone, since they left the same drawer.
 In the client: the "خزنة اليوم" tab under reports, with a print button.
 
 ## Possible duplicate students
@@ -584,7 +604,7 @@ filter by age.
 A manager closes a month once it is over (`POST /api/books/{yyyy-MM}/close`, billing feature,
 managers only). Closed months lock the money dated in them, by the date the money moved:
 
-- payments by `paidOn`, expenses by `spentOn`, teacher payouts by `paidOn`: none can be recorded
+- payments by `paidOn`, refunds by `refundedOn`, expenses by `spentOn`, teacher payouts by `paidOn`: none can be recorded
   or voided in a closed month (`month_closed`);
 - the month's charges can no longer be generated, and their discounts can no longer change.
 
@@ -630,7 +650,7 @@ audit trail (`expenses`). `GET /api/expenses?from&to&category` lists newest firs
 of the counting ones over the whole filter.
 
 `GET /api/reports/profit?month=yyyy-MM` is money in and out by date: payments (not voided) dated
-in the month, minus expenses (not voided) dated in the month, with expenses per category. This
+in the month, minus refunds and expenses (not voided) dated in the month, with expenses per category. This
 differs from the monthly report's "collected", which is about the month's charges whenever paid.
 Teacher payouts (below) dated in the month are subtracted too, on their own line.
 In the client: "المصروفات" (menu) and the "صافي الربح" tab under reports.

@@ -138,6 +138,16 @@ public sealed class TenantIsolationDataTests(ApiFixture fixture)
                 [("@own", fixture.Users.AlnoorManager.Id), ("@other", fixture.Mostakbal.StudentId)]
             ),
             (
+                "INSERT INTO Refunds (CentreId, PaymentId, ChargeId, AmountPiasters, RefundedOn, Method, Reason, RecordedByUserId, RecordedByName, CreatedAtUtc) " +
+                "VALUES (@centre, @other, @own, 100, '2026-09-10', 1, N'x', @user, N'x', SYSUTCDATETIME())",
+                [("@own", fixture.Alnoor.ChargeId), ("@other", fixture.Mostakbal.PaymentId), ("@user", fixture.Users.AlnoorManager.Id)]
+            ),
+            (
+                "INSERT INTO Refunds (CentreId, PaymentId, ChargeId, AmountPiasters, RefundedOn, Method, Reason, RecordedByUserId, RecordedByName, CreatedAtUtc) " +
+                "VALUES (@centre, @own, @other, 100, '2026-09-10', 1, N'x', @user, N'x', SYSUTCDATETIME())",
+                [("@own", fixture.Alnoor.PaymentId), ("@other", fixture.Mostakbal.ChargeId), ("@user", fixture.Users.AlnoorManager.Id)]
+            ),
+            (
                 "INSERT INTO AttendanceRecords (CentreId, SessionId, StudentId, Status) VALUES (@centre, @own, @other, 1)",
                 [("@own", fixture.Alnoor.SessionId), ("@other", fixture.Mostakbal.StudentId)]
             ),

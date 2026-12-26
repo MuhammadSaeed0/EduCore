@@ -674,6 +674,69 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EduCore.Domain.Billing.Refund", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("AmountPiasters")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CentreId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ChargeId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2(0)");
+
+                    b.Property<int>("Method")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PaymentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("RecordedByName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("RecordedByUserId")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("RefundedOn")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CentreId", "Id")
+                        .HasName("AK_Refunds_CentreId_Id");
+
+                    b.HasIndex("RecordedByUserId");
+
+                    b.HasIndex("CentreId", "ChargeId");
+
+                    b.HasIndex("CentreId", "PaymentId");
+
+                    b.HasIndex("CentreId", "RefundedOn");
+
+                    b.ToTable("Refunds", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Refunds_Amount", "[AmountPiasters] > 0");
+
+                            t.HasCheckConstraint("CK_Refunds_Method", "[Method] BETWEEN 1 AND 5");
+                        });
+                });
+
             modelBuilder.Entity("EduCore.Domain.Branding.CentreBranding", b =>
                 {
                     b.Property<int>("Id")
@@ -2611,6 +2674,39 @@ namespace EduCore.Infrastructure.Persistence.Migrations
                     b.Navigation("Payment");
                 });
 
+            modelBuilder.Entity("EduCore.Domain.Billing.Refund", b =>
+                {
+                    b.HasOne("EduCore.Domain.Centres.Centre", null)
+                        .WithMany()
+                        .HasForeignKey("CentreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("RecordedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Domain.Billing.MonthlyCharge", "Charge")
+                        .WithMany()
+                        .HasForeignKey("CentreId", "ChargeId")
+                        .HasPrincipalKey("CentreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EduCore.Domain.Billing.Payment", "Payment")
+                        .WithMany("Refunds")
+                        .HasForeignKey("CentreId", "PaymentId")
+                        .HasPrincipalKey("CentreId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Charge");
+
+                    b.Navigation("Payment");
+                });
+
             modelBuilder.Entity("EduCore.Domain.Branding.CentreBranding", b =>
                 {
                     b.HasOne("EduCore.Domain.Centres.Centre", null)
@@ -2977,6 +3073,8 @@ namespace EduCore.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("EduCore.Domain.Billing.Payment", b =>
                 {
                     b.Navigation("Allocations");
+
+                    b.Navigation("Refunds");
                 });
 
             modelBuilder.Entity("EduCore.Domain.Centres.Centre", b =>

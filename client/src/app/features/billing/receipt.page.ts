@@ -5,11 +5,12 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { Permission } from '../../core/permissions';
 import { BillingApi } from '../../core/api/billing.api';
-import { Payment } from '../../core/api/models';
+import { Payment, Refund } from '../../core/api/models';
 import { CentreService } from '../../core/centre.service';
 import { ConfirmService } from '../../shared/confirm';
 import { failureText, readApiFailure } from '../../shared/errors';
 import { amountInWords } from '../../shared/amount-words';
+import { RefundDialog, refundable } from './refund-dialog';
 import { formatDate, formatMoney, formatMonth, paymentMethodNames } from '../../shared/format';
 
 export const voidReasonMaxLength = 200;
@@ -31,10 +32,13 @@ function readPaper(): Paper {
   }
 }
 
-/** A payment's receipt, ready to print. Managers can void it; it then stays here marked as voided. */
+/**
+ * A payment's receipt, ready to print. Managers can void it; it then stays here marked as voided.
+ * They can also give part of it back; the refunds show under it and print with it.
+ */
 @Component({
   selector: 'app-receipt-page',
-  imports: [CardLabelsDirective, RouterLink],
+  imports: [CardLabelsDirective, RouterLink, RefundDialog],
   template: `
     @if (error(); as message) {
       <p class="status error" role="alert">{{ message }}</p>
@@ -58,6 +62,9 @@ function readPaper(): Paper {
             [queryParams]="{ studentId: p.studentId }"
             >دفعة أخرى</a
           >
+        }
+        @if (canRefund()) {
+          <button type="button" class="secondary" (click)="refundDialog.show()">رد مبلغ</button>
         }
       </div>
 
@@ -125,6 +132,33 @@ function readPaper(): Paper {
           <p class="in-words">{{ inWords(p.amountPiasters) }}</p>
         }
 
+        @if (p.refunds.length > 0) {
+          <h2 class="refunds-title">مبالغ رُدت من هذا الإيصال</h2>
+          <table appCardLabels class="data refunds">
+            <thead>
+              <tr>
+                <th scope="col">تاريخ الرد</th>
+                <th scope="col">البيان</th>
+                <th scope="col">المبلغ</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of p.refunds; track r.id) {
+                <tr>
+                  <td dir="ltr">{{ date(r.refundedOn) }}</td>
+                  <td>
+                    <span>{{ refundText(r) }}</span>
+                  </td>
+                  <td>{{ money(r.amountPiasters) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          <p class="total after-refunds">
+            الصافي بعد الرد: {{ money(p.amountPiasters - p.refundedPiasters) }}
+          </p>
+        }
+
         @if (p.isVoided) {
           <p class="status error">ألغاه {{ p.voidedByName }}. السبب: {{ p.voidReason }}</p>
         }
@@ -133,7 +167,18 @@ function readPaper(): Paper {
         }
       </article>
 
-      @if (auth.can(permission.voidReceipts) && !p.isVoided) {
+      <app-refund-dialog
+        #refundDialog
+        class="no-print"
+        [payment]="p"
+        (refunded)="payment.set($event)"
+      />
+
+      @if (auth.can(permission.voidReceipts) && !p.isVoided && p.refunds.length > 0) {
+        <p class="muted no-print cannot-void">
+          لا يمكن إلغاء هذا الإيصال لأن جزءًا منه رُد. لو كان الرد بالخطأ، سجّل دفعة جديدة بالمبلغ.
+        </p>
+      } @else if (auth.can(permission.voidReceipts) && !p.isVoided) {
         <section class="card no-print" aria-labelledby="void-title">
           <h2 id="void-title">إلغاء الإيصال</h2>
           <p class="muted">
@@ -179,6 +224,16 @@ export class ReceiptPage implements OnInit, OnDestroy {
     const c = this.centre.centre();
     return [c?.address, c?.phone].filter(Boolean).join(' · ');
   });
+  /** Giving money back is for managers, and never part of the employees' permissions. */
+  protected readonly canRefund = computed(() => {
+    const p = this.payment();
+    return (
+      p !== null &&
+      !p.isVoided &&
+      this.auth.isManager() &&
+      p.allocations.some((a) => refundable(a) > 0)
+    );
+  });
   private readonly doc = inject(DOCUMENT);
   private pageStyle: HTMLStyleElement | null = null;
 
@@ -208,6 +263,11 @@ export class ReceiptPage implements OnInit, OnDestroy {
     this.pageStyle ??= this.doc.head.appendChild(this.doc.createElement('style'));
     this.pageStyle.textContent = pageSizes[this.paper()];
     window.print();
+  }
+
+  protected refundText(refund: Refund): string {
+    const how = `${formatMonth(refund.month)} · ${paymentMethodNames[refund.method]}`;
+    return `${how}. ${refund.reason}. سلّمه ${refund.recordedByName}.`;
   }
 
   protected inWords(piasters: number): string {

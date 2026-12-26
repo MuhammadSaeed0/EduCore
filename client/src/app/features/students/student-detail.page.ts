@@ -279,6 +279,9 @@ import { WhatsAppReminderComponent, reachableOnWhatsApp } from '../../shared/wha
                       @if (p.isVoided) {
                         <span class="badge">ملغي</span>
                       }
+                      @if (p.refundedPiasters > 0) {
+                        <span class="badge">رُد {{ money(p.refundedPiasters) }}</span>
+                      }
                     </td>
                     <td dir="ltr">{{ date(p.paidOn) }}</td>
                     <td>{{ money(p.amountPiasters) }}</td>

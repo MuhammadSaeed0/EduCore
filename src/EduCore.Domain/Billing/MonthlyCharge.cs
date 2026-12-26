@@ -7,8 +7,8 @@ namespace EduCore.Domain.Billing;
 /// <summary>
 /// What a student owes for one group in one month. The amount is copied from the group's fee
 /// when the charge is created, so later fee changes do not rewrite past months.
-/// <see cref="PaidPiasters"/> is the total of allocations from payments that are not voided; the
-/// database refuses a value above the net amount, and <see cref="Version"/> makes concurrent
+/// <see cref="PaidPiasters"/> is the total of allocations from payments that are not voided,
+/// less what was refunded of them; the database refuses a value above the net amount, and <see cref="Version"/> makes concurrent
 /// payments on the same charge fail instead of overpaying it.
 /// </summary>
 public class MonthlyCharge : ITenantEntity

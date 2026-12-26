@@ -44,6 +44,8 @@ public class Payment : ITenantEntity
 
     public List<PaymentAllocation> Allocations { get; set; } = [];
 
+    public List<Refund> Refunds { get; set; } = [];
+
     public DateTime CreatedAtUtc { get; set; }
 
     public DateTime? VoidedAtUtc { get; set; }

@@ -17,6 +17,7 @@ import {
   PaymentInput,
   PaymentPage,
   PaymentQuery,
+  RefundInput,
   StudentBalance,
 } from './models';
 
@@ -76,6 +77,11 @@ export class BillingApi {
 
   void(id: number, reason: string): Observable<Payment> {
     return this.http.post<Payment>(`/api/payments/${id}/void`, { reason });
+  }
+
+  /** Gives part of a payment back (managers); answers with the payment as it is now. */
+  refund(id: number, input: RefundInput): Observable<Payment> {
+    return this.http.post<Payment>(`/api/payments/${id}/refunds`, input);
   }
 
   balance(studentId: number): Observable<StudentBalance> {

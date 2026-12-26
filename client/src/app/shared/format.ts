@@ -182,14 +182,15 @@ export const paymentMethodNames: Record<PaymentMethod, string> = {
 
 export const paymentMethods: PaymentMethod[] = [1, 2, 3, 4, 5];
 
-/** What came in as cash, the money in the drawer, from a split by method. */
+/** Cash that came in less cash given back, the money in the drawer, from a split by method. */
 export function cashPiasters(lines: MethodLine[]): number {
-  return lines.find((l) => l.method === 1)?.amountPiasters ?? 0;
+  const cash = lines.find((l) => l.method === 1);
+  return cash ? cash.amountPiasters - cash.refundedPiasters : 0;
 }
 
-/** The methods that were used, in their order. */
+/** The methods that were used, to pay or to give back, in their order. */
 export function usedMethods(lines: MethodLine[]): MethodLine[] {
-  return lines.filter((l) => l.payments > 0);
+  return lines.filter((l) => l.payments > 0 || l.refundedPiasters > 0);
 }
 
 export const attendanceNames: Record<AttendanceStatus, string> = {

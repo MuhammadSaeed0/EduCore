@@ -72,6 +72,8 @@ public class EduCoreDbContext(DbContextOptions<EduCoreDbContext> options, ITenan
 
     public DbSet<PaymentAllocation> PaymentAllocations => Set<PaymentAllocation>();
 
+    public DbSet<Refund> Refunds => Set<Refund>();
+
     public DbSet<ClosedMonth> ClosedMonths => Set<ClosedMonth>();
 
     public DbSet<GuardianReminder> GuardianReminders => Set<GuardianReminder>();

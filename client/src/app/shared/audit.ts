@@ -32,6 +32,7 @@ export const auditAreaNames: Record<AuditArea, string> = {
 export const actionNames: Record<string, string> = {
   'payments.created': 'تسجيل دفعة',
   'payments.voided': 'إلغاء دفعة',
+  'payments.refunded': 'رد مبلغ من دفعة',
   'payments.reminder_sent': 'تذكير بالدفع على واتساب',
   'charges.generated': 'إنشاء اشتراكات الشهر',
   'expenses.created': 'تسجيل مصروف',
@@ -267,6 +268,11 @@ function describe(item: AuditItem): string {
       return `إيصال رقم ${ref} بمبلغ ${money(d['amountPiasters'])}`;
     case 'payments.voided':
       return withReason(`إيصال رقم ${ref} بمبلغ ${money(d['amountPiasters'])}`, d['reason']);
+    case 'payments.refunded':
+      return withReason(
+        `${money(d['amountPiasters'])} من إيصال رقم ${ref} عن ${formatMonth(text(d['month']))}`,
+        d['reason'],
+      );
     case 'payments.reminder_sent':
       return `${text(d['fullName'])}، المستحق ${money(d['remainingPiasters'])}`;
     case 'students.absence_reminder_sent':
