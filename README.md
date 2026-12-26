@@ -354,7 +354,7 @@ Each create path asks `LimitService.RefusalAsync(key, adding)` before it inserts
 `409` with `code: "limit_reached"` and an Arabic `message` such as «وصلت للحد المسموح: ٢٠٠ طالب.»,
 which the client shows as it is. Bulk requests (generating a month's charges) count as a whole:
 if they do not all fit, nothing is added. Bringing back an archived student or a stopped
-staff account counts as adding one. Editing, deleting, archiving and voiding are never limited;
+staff account counts as adding one, except in centres from before the split. Editing, deleting, archiving and voiding are never limited;
 archiving or voiding frees a place. Lowering a limit under current usage is
 allowed and deletes nothing; the platform page warns about it. Every change is recorded in the
 centre's trail as `platform.limit_set` with the old and new value. Centres read their own limits

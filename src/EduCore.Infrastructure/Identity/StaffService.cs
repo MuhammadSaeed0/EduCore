@@ -317,7 +317,7 @@ public sealed class StaffService(
                 return null;
             }
 
-            if (active && await limits.RefusalAsync(LimitKeys.Staff, 1, cancellationToken) is { } refusal)
+            if (active && await limits.ReturnRefusalAsync(LimitKeys.Staff, cancellationToken) is { } refusal)
             {
                 return Result<StaffView>.LimitReached(refusal);
             }

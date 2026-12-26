@@ -323,6 +323,32 @@ public sealed class PlanSplitTests(ApiFixture fixture)
         Assert.Equal("وصلت للحد المسموح: ٦ حساب.", await RefusalAsync(await centre.Manager.SendAsync(HttpMethod.Put, active, new { active = true })));
     }
 
+    /// <summary>Early centres could always bring one back over a cap the platform set; that stays.</summary>
+    [Fact]
+    public async Task An_early_centre_still_brings_back_a_student_or_an_account_over_the_platforms_cap()
+    {
+        using var admin = await AdminAsync();
+        using var centre = await CentreAsync(admin, Plan.BasicId);
+        await using (var db = fixture.CreateDbContext())
+        {
+            await db.Centres.Where(c => c.Id == centre.Id).ExecuteUpdateAsync(c => c.SetProperty(x => x.IsEarlyCentre, true));
+        }
+
+        var student = await ReadAsync<Item>(await AddStudentAsync(centre, "Early Student"), HttpStatusCode.Created);
+        var account = await ReadAsync<Item>(await centre.Manager.PostAsync("/api/users",
+            new { fullName = "Early Staff", phone = "01020000009", role = "Employee", password = TestUsers.Password }), HttpStatusCode.Created);
+        var active = $"/api/users/{account.Id}/active";
+        Assert.Equal(HttpStatusCode.OK, (await centre.Manager.PostAsync($"/api/students/{student.Id}/archive")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await centre.Manager.SendAsync(HttpMethod.Put, active, new { active = false })).StatusCode);
+        await SetAsync(admin, centre.Id, LimitKeys.Students, 0);
+        await SetAsync(admin, centre.Id, LimitKeys.Staff, 1);
+
+        // Adding stops at the platform's cap, as it always did.
+        await RefusalAsync(await AddStudentAsync(centre, "One More"));
+        Assert.Equal(HttpStatusCode.OK, (await centre.Manager.PostAsync($"/api/students/{student.Id}/restore")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await centre.Manager.SendAsync(HttpMethod.Put, active, new { active = true })).StatusCode);
+    }
+
     [Fact]
     public async Task The_platform_may_set_another_cap_or_none_and_go_back_to_the_plans()
     {

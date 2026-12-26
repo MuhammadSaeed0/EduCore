@@ -71,8 +71,8 @@ public sealed record LimitsInput(IReadOnlyList<LimitInput>? Limits);
 
 /// <summary>
 /// The centre's caps on what it creates, checked on the server in each create path before the
-/// insert, and before an archived student or a stopped staff account comes back. They come from its
-/// plan (<see cref="PlanLimits"/>) unless the platform sets its own through a scope bound to the
+/// insert, and before an archived student or a stopped staff account comes back
+/// (<see cref="ReturnRefusalAsync"/>). They come from its plan (<see cref="PlanLimits"/>) unless the platform sets its own through a scope bound to the
 /// centre; the centre reads them. Editing and deleting are never limited, and a cap below the
 /// current usage deletes nothing.
 /// </summary>
@@ -149,6 +149,13 @@ public sealed class LimitService(EduCoreDbContext db, ITenantContext tenant, Aud
 
         return message;
     }
+
+    /// <summary>
+    /// The refusal for one archived or stopped record coming back: it takes a slot like a new one.
+    /// Not in centres from before the plans had caps, which could always bring one back.
+    /// </summary>
+    public async Task<string?> ReturnRefusalAsync(string key, CancellationToken cancellationToken = default) =>
+        (await PlanAsync(cancellationToken)).IsEarlyCentre ? null : await RefusalAsync(key, 1, cancellationToken);
 
     /// <summary>Platform only: saves the limits sent, each change recorded with its old and new value.</summary>
     public async Task<Result<IReadOnlyList<LimitState>>> SetAsync(LimitsInput input, int? actorUserId, CancellationToken cancellationToken = default)
